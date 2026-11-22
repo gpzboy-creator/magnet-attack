@@ -119,6 +119,8 @@
 
 **22.11 — נקודת ההתחלה של הערב ✅:** `src/game/eveningStart.ts` (+בדיקה). דירוג תמונת הפוזה בקיר הפרחים עבר ל-`arrival.onPoseShot` (`arrivalPhase.ts`). שלב הזוגיות נכתב במודולים משלו (`coupleShoot.ts`, `render/coupleShoot.ts`), ובקובץ הראשי נשארו רק קריאות. הקובץ הראשי לא גדל: 5,079.
 
+**22.11 — קלט הקנבס (`canvasInput.ts`) + מולטי-טאץ' + הגנת R + `localStorage` ✅:** קלט מקלדת/עכבר/מגע פורק מ-`IsoArenaCanvas.tsx` ל-`src/game/canvasInput.ts` (הקובץ הראשי 5,068 → 4,983, `stateLets` 63 → 59). תוקן באג מולטי-טאץ' (מעקב לפי `touch.identifier` ב-`changedTouches` כדי שהאגודל השמאלי על הג'ויסטיק לא יחסום צילום בימין), מקש `R` מאתחל עכשיו רק מהשהיה/סיום ולא באמצע משחק (`shouldRestartOnKeyR`), ונוספה שמירה ל-`localStorage` ב-`src/game/storage.ts` (`bestScore`, `bestStars`, `muted`, `photographerScale`, `mobileControlsOverride`) עם בדיקות ב-`canvasInput.test.ts` ו-`storage.test.ts`.
+
 **הבא בתור (מומלץ):** לפי REFACTOR_MAP — אזור הבא בתור. במשחק: צעד 4, שלב הזוגיות (קודם סקיצה של הפינות).
 
 **איך מתקדמים:** משימה ייעודית אחת בונה את השלד — `src/game/gameState.ts` (טיפוס + יצירה) ו-`src/game/systems.ts` (רשימת השלבים) — ומעבירה אליו נושא ראשון. אחרי זה, כל פירוק "העבר, אל תשנה" מעביר את המשתנים של האזור ללוח המצב ואת הקוד שלו לשלב ברשימה, במקום להשאיר אותם בקומפוננטה. דוגמה למצב הרצוי בקטן: ביקורי הבר (`hallBarVisits.ts`) — 2 שורות בלולאה, כל השאר במודול.

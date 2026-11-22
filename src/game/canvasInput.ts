@@ -3,6 +3,14 @@
  * Extracted from IsoArenaCanvas.tsx (area 7 in docs/REFACTOR_MAP.md).
  */
 
+import type { GameState } from './rules.ts';
+
+export interface TouchPoint {
+  readonly identifier: number;
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
 export interface CanvasInputState {
   keysHeld: Set<string>;
   keysJustPressed: Set<string>;
@@ -10,6 +18,8 @@ export interface CanvasInputState {
   mouseJustPressed: boolean;
   pointerScreenX: number;
   pointerScreenY: number;
+  /** Touch identifier currently holding the right-side shoot gesture, or null. */
+  activeTouchId: number | null;
 }
 
 export function createCanvasInput(initialX: number, initialY: number): CanvasInputState {
@@ -20,6 +30,7 @@ export function createCanvasInput(initialX: number, initialY: number): CanvasInp
     mouseJustPressed: false,
     pointerScreenX: initialX,
     pointerScreenY: initialY,
+    activeTouchId: null,
   };
 }
 
@@ -28,6 +39,69 @@ export function clearCanvasInput(input: CanvasInputState): void {
   input.keysJustPressed.clear();
   input.mouseDown = false;
   input.mouseJustPressed = false;
+  input.activeTouchId = null;
+}
+
+/**
+ * Multi-touch safe touchstart: tracks the right-side shooting finger by identifier so a left-thumb
+ * virtual joystick touch never blocks or hijacks tap-to-shoot.
+ */
+export function handleCanvasTouchStart(
+  input: CanvasInputState,
+  changedTouches: ArrayLike<TouchPoint>,
+  viewW: number
+): void {
+  if (input.activeTouchId !== null) return;
+  for (let i = 0; i < changedTouches.length; i++) {
+    const t = changedTouches[i];
+    if (t.clientX >= viewW * 0.45) {
+      input.activeTouchId = t.identifier;
+      input.pointerScreenX = t.clientX;
+      input.pointerScreenY = t.clientY;
+      input.mouseDown = true;
+      input.mouseJustPressed = true;
+      return;
+    }
+  }
+}
+
+/** Multi-touch safe touchmove: only updates aim from the active shooting touch. */
+export function handleCanvasTouchMove(
+  input: CanvasInputState,
+  changedTouches: ArrayLike<TouchPoint>
+): void {
+  if (input.activeTouchId === null) return;
+  for (let i = 0; i < changedTouches.length; i++) {
+    const t = changedTouches[i];
+    if (t.identifier === input.activeTouchId) {
+      input.pointerScreenX = t.clientX;
+      input.pointerScreenY = t.clientY;
+      return;
+    }
+  }
+}
+
+/** Multi-touch safe touchend/touchcancel: releases shooting only when the tracked finger lifts. */
+export function handleCanvasTouchEnd(
+  input: CanvasInputState,
+  changedTouches: ArrayLike<TouchPoint>
+): void {
+  if (input.activeTouchId === null) return;
+  for (let i = 0; i < changedTouches.length; i++) {
+    if (changedTouches[i].identifier === input.activeTouchId) {
+      input.activeTouchId = null;
+      input.mouseDown = false;
+      return;
+    }
+  }
+}
+
+/**
+ * [R] restarts only from Pause or Game Over — never during active gameplay, where R sits right
+ * next to E and W and an accidental tap would wipe an entire wedding run.
+ */
+export function shouldRestartOnKeyR(gameState: GameState): boolean {
+  return gameState === 'paused' || gameState === 'gameover';
 }
 
 export function attachCanvasInput(
@@ -66,30 +140,15 @@ export function attachCanvasInput(
   };
 
   const onTouchStart = (e: TouchEvent) => {
-    if (e.touches.length > 0) {
-      const t = e.touches[0];
-      input.pointerScreenX = t.clientX;
-      input.pointerScreenY = t.clientY;
-      // If touching on right half of screen without UI button, trigger photo snap
-      if (t.clientX >= getViewW() * 0.45) {
-        input.mouseDown = true;
-        input.mouseJustPressed = true;
-      }
-    }
+    handleCanvasTouchStart(input, e.changedTouches, getViewW());
   };
 
   const onTouchMove = (e: TouchEvent) => {
-    if (e.touches.length > 0) {
-      const t = e.touches[0];
-      input.pointerScreenX = t.clientX;
-      input.pointerScreenY = t.clientY;
-    }
+    handleCanvasTouchMove(input, e.changedTouches);
   };
 
   const onTouchEnd = (e: TouchEvent) => {
-    if (e.touches.length === 0) {
-      input.mouseDown = false;
-    }
+    handleCanvasTouchEnd(input, e.changedTouches);
   };
 
   const onVisChange = () => {

@@ -18,6 +18,8 @@ import {
   loadPhotographerSheetPng,
 } from './game/spriteExtractor';
 import { sound } from './game/sound';
+import { shouldRestartOnKeyR } from './game/canvasInput';
+import { loadSavedData, recordRunResult, saveSavedData } from './game/storage';
 import { GameHud, HudSnapshot } from './components/GameHud';
 import { IsoArenaCanvas } from './components/IsoArenaCanvas';
 import { MobileControls, VirtualInputState } from './components/MobileControls';
@@ -56,8 +58,13 @@ export default function App() {
     return 'title';
   });
 
-  const [characterConfig, setCharacterConfig] =
-    useState<CharacterAndSizeConfig>(DEFAULT_CHARACTER_AND_SIZE_CONFIG);
+  const [initialSaved] = useState(() => loadSavedData());
+  const savedBestRef = useRef(initialSaved.bestScore);
+
+  const [characterConfig, setCharacterConfig] = useState<CharacterAndSizeConfig>(() => ({
+    ...DEFAULT_CHARACTER_AND_SIZE_CONFIG,
+    photographerScale: initialSaved.photographerScale,
+  }));
 
   // The photographer's sprite sheet. Starts EMPTY (the photographer is not drawn) until the PixelLab
   // sheet has loaded — never show the old procedural character in the meantime.
@@ -85,7 +92,10 @@ export default function App() {
     };
   }, []);
 
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(() => {
+    sound.muted = initialSaved.muted;
+    return initialSaved.muted;
+  });
   const [weaponMode, setWeaponMode] = useState<'pulse' | 'scatter'>('pulse');
   const [selectedFrame, setSelectedFrame] = useState<MagnetFrameId>('gold');
   const [runId, setRunId] = useState(1);
@@ -93,7 +103,7 @@ export default function App() {
   const [endSummary, setEndSummary] = useState({
     victory: false,
     score: 0,
-    bestScore: 0,
+    bestScore: initialSaved.bestScore,
     wave: 1,
     kills: 0,
     evening: null as EveningSummary | null,
@@ -105,7 +115,7 @@ export default function App() {
     ghostHp: 100,
     dashCharge: 1,
     score: 0,
-    bestScore: 0,
+    bestScore: initialSaved.bestScore,
     combo: 0,
     wave: 1,
     weaponMode: 'pulse',
@@ -144,6 +154,7 @@ export default function App() {
   const handleToggleMute = useCallback(() => {
     sound.muted = !sound.muted;
     setMuted(sound.muted);
+    saveSavedData({ muted: sound.muted });
   }, []);
 
   const handleDownloadSprite = useCallback(() => {
@@ -162,12 +173,16 @@ export default function App() {
   ]);
 
   const handleAdjustScale = useCallback((delta: number) => {
-    setCharacterConfig((prev) => ({
-      ...prev,
-      photographerScale: Number(
+    setCharacterConfig((prev) => {
+      const nextScale = Number(
         Math.max(0.6, Math.min(2.4, prev.photographerScale + delta)).toFixed(2)
-      ),
-    }));
+      );
+      saveSavedData({ photographerScale: nextScale });
+      return {
+        ...prev,
+        photographerScale: nextScale,
+      };
+    });
   }, []);
 
   const [stationTrigger, setStationTrigger] = useState(0);
@@ -221,7 +236,7 @@ export default function App() {
       if (p.get('mobile') === '1' || p.get('touch') === '1') return true;
       if (p.get('mobile') === '0') return false;
     }
-    return null;
+    return initialSaved.mobileControlsOverride;
   });
 
   const [isMobileScreen, setIsMobileScreen] = useState(() => {
@@ -249,13 +264,23 @@ export default function App() {
   const showMobileControls =
     mobileControlsOverride !== null ? mobileControlsOverride : isMobileScreen;
 
+  const handleHudUpdate = useCallback((snapshot: HudSnapshot) => {
+    if (snapshot.bestScore > savedBestRef.current) {
+      savedBestRef.current = Math.round(snapshot.bestScore);
+      saveSavedData({ bestScore: savedBestRef.current });
+    }
+    setHud(snapshot);
+  }, []);
+
   const handleGameOver = useCallback(
     (victory: boolean, finalScore: number, wave: number, kills: number, evening?: EveningSummary | null) => {
       document.body.dataset.state = 'gameover';
+      const saved = recordRunResult(finalScore, evening?.stars ?? 0);
+      savedBestRef.current = saved.bestScore;
       setEndSummary((prev) => ({
         victory,
         score: finalScore,
-        bestScore: Math.max(prev.bestScore, finalScore),
+        bestScore: Math.max(prev.bestScore, saved.bestScore, finalScore),
         wave,
         kills,
         evening: evening ?? null,
@@ -294,7 +319,11 @@ export default function App() {
       }
 
       if (gameState === 'gameover') {
-        if (e.code === 'Enter' || e.code === 'Space') {
+        if (
+          e.code === 'Enter' ||
+          e.code === 'Space' ||
+          (e.code === 'KeyR' && shouldRestartOnKeyR(gameState))
+        ) {
           e.preventDefault();
           handleStartGame();
         }
@@ -321,7 +350,7 @@ export default function App() {
         setIsWorkstationModalOpen((v) => !v);
       } else if (e.code === 'KeyM') {
         handleToggleMute();
-      } else if (e.code === 'KeyR') {
+      } else if (e.code === 'KeyR' && shouldRestartOnKeyR(gameState)) {
         handleStartGame();
       } else if (e.code === 'Digit1') {
         setWeaponMode('pulse');
@@ -368,7 +397,7 @@ export default function App() {
         virtualInputRef={virtualInputRef}
         onOpenBoardModal={() => setIsBoardModalOpen(true)}
         onOpenWorkstationModal={() => setIsWorkstationModalOpen(true)}
-        onHudUpdate={setHud}
+        onHudUpdate={handleHudUpdate}
         onGameOver={handleGameOver}
       />
 
@@ -380,9 +409,11 @@ export default function App() {
           photographerScale={characterConfig.photographerScale}
           showMobileControls={showMobileControls}
           onToggleMobileControls={() =>
-            setMobileControlsOverride((prev) =>
-              prev !== null ? !prev : !isMobileScreen
-            )
+            setMobileControlsOverride((prev) => {
+              const next = prev !== null ? !prev : !isMobileScreen;
+              saveSavedData({ mobileControlsOverride: next });
+              return next;
+            })
           }
           onAdjustScale={handleAdjustScale}
           onToggleMute={handleToggleMute}
