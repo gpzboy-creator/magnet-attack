@@ -6,24 +6,25 @@
  */
 
 import { worldToIso } from '../game/rules';
-import { PARKED_CARS, PARKED_CAR_SPRITES } from '../game/venueOutside';
+import { PARKED_CARS } from '../game/venueOutside';
 
 /** Sprite pixels → screen: the renders are 270 px wide where the photographer's car is drawn 200 wide. */
 const SPRITE_SCALE = 200 / 270;
 /** The front windshield's lower corner (fractions of the sprite's width / height), per view. */
 const PERMIT_AT = { front: { u: 0.36, v: 0.4 }, rear: { u: 0.71, v: 0.17 } };
 
-/** Both views of every model: parked-front-<name>.png and parked-<name>.png (rear), keyed `front:<name>` / `rear:<name>`. */
+/** The views the lot uses: parked-front-<name>.png / parked-<name>.png (rear), keyed `front:<name>` / `rear:<name>`. */
 export function loadParkedCarImages(base: string, alive: () => boolean): Map<string, HTMLImageElement> {
   const imgs = new Map<string, HTMLImageElement>();
-  for (const name of PARKED_CAR_SPRITES) {
-    for (const [view, file] of [['front', `parked-front-${name}`], ['rear', `parked-${name}`]]) {
-      const img = new Image();
-      img.onload = () => {
-        if (alive()) imgs.set(`${view}:${name}`, img);
-      };
-      img.src = `${base}assets/aistudio/${file}.png`;
-    }
+  const used = new Set(PARKED_CARS.map((c) => `${c.rear ? 'rear' : 'front'}:${c.sprite}`));
+  for (const key of used) {
+    const [view, name] = key.split(':');
+    const file = view === 'rear' ? `parked-${name}` : `parked-front-${name}`;
+    const img = new Image();
+    img.onload = () => {
+      if (alive()) imgs.set(key, img);
+    };
+    img.src = `${base}assets/aistudio/${file}.png`;
   }
   return imgs;
 }

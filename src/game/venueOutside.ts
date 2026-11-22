@@ -172,6 +172,7 @@ export const RESERVED_STALLS: Array<{ x: number; y: number; kind: ReservedKind }
 export const PARKED_CAR_SPRITES = [
   'white', 'black-suv', 'red-hatch', 'silver-van', 'blue-hybrid', 'yellow-taxi', 'beige-sedan',
   'mazda-6', 'mazda-5', 'terios',
+  'wedding', // the couple's car (front view only), in their reserved stall
 ] as const;
 export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
 /** Models that look alike from a distance count as the same when mixing the lot. */
@@ -181,6 +182,8 @@ export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite;
   // vendors' parking by the service door: the caterer's van and the DJ's car
   { ...VENDOR_STALLS[0], sprite: 'white', rear: true },
   { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: true },
+  // the couple's wedding car in their reserved stall: white SUV, roses on the grille, tulle on the hood
+  { x: STALLS_ROW_B[0].x, y: STALLS_ROW_B[0].y, sprite: 'wedding' },
   // guests' lot: each car a little off-centre in its stall, some stalls free, some front and some rear
   // toward the viewer, never the same model (or a look-alike) next to itself (venueOutside.test.ts); badge = disabled permit
   { x: STALLS_ROW_A[0].x + -7, y: STALLS_ROW_A[0].y + -5, sprite: 'silver-van', badge: true },

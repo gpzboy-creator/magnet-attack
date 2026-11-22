@@ -45,6 +45,7 @@ for pair in (NAMES if len(sys.argv) <= 3 else []):
 
 # 22.11b: new models in both views (raw: <src_dir>/front_<raw>_0.png, rear_<raw>_0.png → parked-front-<name>.png, parked-<name>.png)
 NEW_MODELS = ['mazda6:mazda-6', 'mazda5:mazda-5', 'terios:terios']
+# the couple's wedding car: front view only (raw front_wedding_0.png), cropped the same way
 if len(sys.argv) > 3 and sys.argv[3] == 'new':
     for pair in NEW_MODELS:
         s, d = pair.split(':')

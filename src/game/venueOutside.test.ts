@@ -106,11 +106,12 @@ test('parking (22.11): 36 stalls, reserved stalls by the plaza, a walkable sidew
   assert.equal(rows.flat().length, 36);
   const kinds = v.RESERVED_STALLS.map((r) => r.kind).sort();
   assert.deepEqual(kinds, ['accessible', 'aisle', 'couple', 'family', 'van']);
-  // the access aisle and the couple's stall stay empty; cars in accessible stalls carry a permit
+  // the access aisle stays empty, the couple's stall has their wedding car; cars in accessible stalls carry a permit
   const at = (s: { x: number; y: number }) => v.PARKED_CARS.find((c) => Math.abs(c.x - s.x) < 20 && Math.abs(c.y - s.y) < 20);
   for (const r of v.RESERVED_STALLS) {
     const car = at(r);
-    if (r.kind === 'aisle' || r.kind === 'couple') assert.equal(car, undefined, r.kind);
+    if (r.kind === 'aisle') assert.equal(car, undefined, r.kind);
+    if (r.kind === 'couple') assert.equal(car?.sprite, 'wedding', 'the couple\'s stall holds the wedding car');
     if (car && (r.kind === 'accessible' || r.kind === 'van')) assert.equal(car.badge, true);
   }
   assert.equal(at(v.PLAYER_CAR), undefined, 'no guest car on the photographer\'s stall');
