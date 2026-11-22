@@ -110,7 +110,7 @@ import { deskFootprint, drawWorkstationDesk } from '../render/workstationDesk';
 import { pushWorkstationChair } from '../render/workstationChair';
 import { pushHallTables } from '../render/hallTables';
 import { pushReceptionBar } from '../render/receptionBar';
-import { pushParkedCars } from '../render/parkedCars';
+import { loadParkedCarImages, pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
@@ -134,7 +134,6 @@ import {
   HALL_EXIT,
   OUTSIDE_OBSTACLES,
   PLAYER_CAR,
-  PARKED_CAR_SPRITES,
   PLAYER_CAR_TRUNK_SPOT,
   doorwaySlideTarget,
   drawOutsideGround,
@@ -715,17 +714,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
       };
       img.src = `${import.meta.env?.BASE_URL ?? '/'}${CHUPPAH_SPRITE.file}`;
     }
-    const parkedCarImgs = new Map<string, HTMLImageElement>();
-    {
-      const base = import.meta.env?.BASE_URL ?? '/';
-      for (const name of PARKED_CAR_SPRITES) {
-        const img = new Image();
-        img.onload = () => {
-          if (!seatedSheetDisposed) parkedCarImgs.set(name, img);
-        };
-        img.src = `${base}assets/aistudio/parked-front-${name}.png`;
-      }
-    }
+    const parkedCarImgs = loadParkedCarImages(import.meta.env?.BASE_URL ?? '/', () => !seatedSheetDisposed); // both views (render/parkedCars.ts)
     let shutterFlashLeft = 0;
     let sinceLastShot = 99;
     let castSheet: CastSheet | null = null;

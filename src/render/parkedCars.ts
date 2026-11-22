@@ -1,17 +1,32 @@
 /**
  * Guests' parked cars (PixelLab sprites; moved out of IsoArenaCanvas.tsx): a soft shadow, then the
- * car, front toward the viewer (22.11; only the photographer's own car shows its trunk), at the same
+ * car, some front and some rear toward the viewer (22.11), at the same
  * pixel scale as the photographer's car. A car in an accessible stall shows a blue disabled-parking
  * permit inside the front windshield.
  */
 
 import { worldToIso } from '../game/rules';
-import { PARKED_CARS } from '../game/venueOutside';
+import { PARKED_CARS, PARKED_CAR_SPRITES } from '../game/venueOutside';
 
 /** Sprite pixels → screen: the renders are 270 px wide where the photographer's car is drawn 200 wide. */
 const SPRITE_SCALE = 200 / 270;
-/** The lower corner of the front windshield in a front-view car sprite (fractions of its width / height). */
-const PERMIT_AT = { u: 0.36, v: 0.4 };
+/** The front windshield's lower corner (fractions of the sprite's width / height), per view. */
+const PERMIT_AT = { front: { u: 0.36, v: 0.4 }, rear: { u: 0.71, v: 0.17 } };
+
+/** Both views of every model: parked-front-<name>.png and parked-<name>.png (rear), keyed `front:<name>` / `rear:<name>`. */
+export function loadParkedCarImages(base: string, alive: () => boolean): Map<string, HTMLImageElement> {
+  const imgs = new Map<string, HTMLImageElement>();
+  for (const name of PARKED_CAR_SPRITES) {
+    for (const [view, file] of [['front', `parked-front-${name}`], ['rear', `parked-${name}`]]) {
+      const img = new Image();
+      img.onload = () => {
+        if (alive()) imgs.set(`${view}:${name}`, img);
+      };
+      img.src = `${base}assets/aistudio/${file}.png`;
+    }
+  }
+  return imgs;
+}
 
 function drawPermit(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillStyle = '#1d4ed8';
@@ -37,7 +52,8 @@ export function pushParkedCars(
     drawables.push({
       sortY: pIso.y + 30,
       draw: () => {
-        const img = imgs.get(pc.sprite);
+        const view = pc.rear ? 'rear' : 'front';
+        const img = imgs.get(`${view}:${pc.sprite}`);
         const cx = originX + pIso.x;
         const cy = originY + pIso.y;
         ctx.save();
@@ -50,7 +66,7 @@ export function pushParkedCars(
           const h = img.height * SPRITE_SCALE;
           ctx.imageSmoothingEnabled = true;
           ctx.drawImage(img, Math.round(cx - w * 0.5), Math.round(cy - h * 0.6), Math.round(w), Math.round(h));
-          if (pc.badge) drawPermit(ctx, cx - w * 0.5 + PERMIT_AT.u * w, cy - h * 0.6 + PERMIT_AT.v * h);
+          if (pc.badge) drawPermit(ctx, cx - w * 0.5 + PERMIT_AT[view].u * w, cy - h * 0.6 + PERMIT_AT[view].v * h);
         }
         ctx.restore();
       },

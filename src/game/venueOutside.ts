@@ -173,33 +173,35 @@ export const PARKED_CAR_SPRITES = [
   'white', 'black-suv', 'red-hatch', 'silver-van', 'blue-hybrid', 'yellow-taxi', 'beige-sedan',
 ] as const;
 export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
-export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean }> = [
+/** `rear`: the car shows its back to the viewer (backed out of view, like the photographer's car); otherwise its front. */
+export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean }> = [
   // vendors' parking by the service door: the caterer's van and the DJ's car
-  { ...VENDOR_STALLS[0], sprite: 'white' },
-  { ...VENDOR_STALLS[1], sprite: 'silver-van' },
-  // guests' lot: each car a little off-centre in its stall, some stalls free; badge = disabled permit
+  { ...VENDOR_STALLS[0], sprite: 'white', rear: true },
+  { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: true },
+  // guests' lot: each car a little off-centre in its stall, some stalls free, some front and some rear
+  // toward the viewer; badge = disabled permit
   { x: STALLS_ROW_A[0].x + 0, y: STALLS_ROW_A[0].y + 4, sprite: 'beige-sedan', badge: true },
   { x: STALLS_ROW_A[2].x + 7, y: STALLS_ROW_A[2].y + 2, sprite: 'silver-van', badge: true },
-  { x: STALLS_ROW_A[4].x + -1, y: STALLS_ROW_A[4].y + 0, sprite: 'black-suv' },
+  { x: STALLS_ROW_A[4].x + -1, y: STALLS_ROW_A[4].y + 0, sprite: 'black-suv', rear: true },
   { x: STALLS_ROW_A[5].x + 6, y: STALLS_ROW_A[5].y + -2, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_A[8].x + -2, y: STALLS_ROW_A[8].y + -4, sprite: 'white' },
+  { x: STALLS_ROW_A[8].x + -2, y: STALLS_ROW_A[8].y + -4, sprite: 'white', rear: true },
   { x: STALLS_ROW_B[1].x + 5, y: STALLS_ROW_B[1].y + 5, sprite: 'white' },
-  { x: STALLS_ROW_B[2].x + -3, y: STALLS_ROW_B[2].y + 3, sprite: 'red-hatch' },
+  { x: STALLS_ROW_B[2].x + -3, y: STALLS_ROW_B[2].y + 3, sprite: 'red-hatch', rear: true },
   { x: STALLS_ROW_B[4].x + 4, y: STALLS_ROW_B[4].y + 1, sprite: 'yellow-taxi' },
   { x: STALLS_ROW_B[5].x + -4, y: STALLS_ROW_B[5].y + -1, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_B[7].x + 3, y: STALLS_ROW_B[7].y + -3, sprite: 'beige-sedan' },
+  { x: STALLS_ROW_B[7].x + 3, y: STALLS_ROW_B[7].y + -3, sprite: 'beige-sedan', rear: true },
   { x: STALLS_ROW_B[8].x + -5, y: STALLS_ROW_B[8].y + -5, sprite: 'red-hatch' },
   { x: STALLS_ROW_C[0].x + 2, y: STALLS_ROW_C[0].y + 4, sprite: 'silver-van' },
   { x: STALLS_ROW_C[2].x + -6, y: STALLS_ROW_C[2].y + 2, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_C[3].x + 1, y: STALLS_ROW_C[3].y + 0, sprite: 'white' },
+  { x: STALLS_ROW_C[3].x + 1, y: STALLS_ROW_C[3].y + 0, sprite: 'white', rear: true },
   { x: STALLS_ROW_C[5].x + -7, y: STALLS_ROW_C[5].y + -2, sprite: 'black-suv' },
-  { x: STALLS_ROW_C[6].x + 0, y: STALLS_ROW_C[6].y + -4, sprite: 'beige-sedan' },
-  { x: STALLS_ROW_C[8].x + 7, y: STALLS_ROW_C[8].y + 5, sprite: 'yellow-taxi' },
+  { x: STALLS_ROW_C[6].x + 0, y: STALLS_ROW_C[6].y + -4, sprite: 'beige-sedan', rear: true },
+  { x: STALLS_ROW_C[8].x + 7, y: STALLS_ROW_C[8].y + 5, sprite: 'yellow-taxi', rear: true },
   { x: STALLS_ROW_D[0].x + -1, y: STALLS_ROW_D[0].y + 3, sprite: 'red-hatch' },
-  { x: STALLS_ROW_D[1].x + 6, y: STALLS_ROW_D[1].y + 1, sprite: 'white' },
+  { x: STALLS_ROW_D[1].x + 6, y: STALLS_ROW_D[1].y + 1, sprite: 'white', rear: true },
   { x: STALLS_ROW_D[3].x + -2, y: STALLS_ROW_D[3].y + -1, sprite: 'blue-hybrid' },
   { x: STALLS_ROW_D[4].x + 5, y: STALLS_ROW_D[4].y + -3, sprite: 'beige-sedan' },
-  { x: STALLS_ROW_D[6].x + -3, y: STALLS_ROW_D[6].y + -5, sprite: 'black-suv' },
+  { x: STALLS_ROW_D[6].x + -3, y: STALLS_ROW_D[6].y + -5, sprite: 'black-suv', rear: true },
   { x: STALLS_ROW_D[8].x + 4, y: STALLS_ROW_D[8].y + 4, sprite: 'white' },
 ];
 
