@@ -66,7 +66,7 @@
 | 4 | עמדת מגנטים + לוח | 1141–1610, 4840–5467 | `src/game/workstationFlow.ts`, `src/render/workstation.ts`, `src/render/magnetBoard.ts` | איזון | 🟡 19.11: העברה/הדפסה/חיתוך (`transferCardToComputer`…`cutAtWorkstation`) עברו ל-`src/game/workstationFlow.ts`, תור ההדפסה ב-`src/game/printQueue.ts`; ציור העמדה והלוח עדיין בקובץ הראשי |
 | 5 | צילום + הבזק + ניקוד | 3334–3581, 6031–6074, 6135–6164 | `src/game/shooting.ts` | דירוג תמונה S/A/B | ⬜ |
 | 6 | קבלת פנים (שלב) | 1838–2035, 6103–6135, 6430–6464 | `src/game/arrivalPhase.ts`, `src/render/phaseOverlay.ts` | כשנוגעים בשלבים | ✅ 18.11: לוגיקה ב-`src/game/arrivalPhase.ts`, ציור (טבעות פוזה, כרטיס שלב, פס קבלת פנים) ב-`src/render/arrivalOverlay.ts` |
-| 7 | שחקן + מצלמה + קלט | 600–700, 2891–3163, 5521–5777 | `src/engine/input.ts`, `src/game/playerMove.ts`, `src/render/player.ts` | מצב אורך / PWA | ⬜ |
+| 7 | שחקן + מצלמה + קלט | 600–700, 2891–3163, 5521–5777 | `src/game/canvasInput.ts`, `src/game/playerMove.ts`, `src/render/player.ts` | מצב אורך / PWA | 🟡 22.11: הקלט (מקלדת/עכבר/מגע) עבר ל-`src/game/canvasInput.ts`; תנועת השחקן וציורו עדיין בקובץ הראשי |
 | 8 | אפקטים | 700–1010, 4373–4447, 6164–6430 | `src/render/effects.ts` | כשנוגעים באפקטים | ⬜ |
 | 9 | טיפוסים וקבועים | 214–460 | `src/game/actors.ts`, `src/game/hallLayout.ts` | עם הפירוק הראשון שצריך אותם | ⬜ |
 

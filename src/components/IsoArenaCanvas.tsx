@@ -117,6 +117,7 @@ import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
 import { HALL_BAR_BOX } from '../game/hallBar';
 import { updateGuestAtBar } from '../game/hallBarVisits';
+import { attachCanvasInput, clearCanvasInput } from '../game/canvasInput';
 import { createGameState } from '../game/gameState';
 import { createEveningFlow } from '../game/eveningFlow';
 import { createCoupleShoot } from '../game/coupleShoot';
@@ -473,88 +474,12 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
     const ro = new ResizeObserver(updateSize);
     ro.observe(document.body);
 
-    const keysHeld = new Set<string>();
-    const keysJustPressed = new Set<string>();
-    let mouseDown = false;
-    let mouseJustPressed = false;
-    let pointerScreenX = viewW * 0.6;
-    let pointerScreenY = viewH * 0.45;
-
-    const clearInputs = () => {
-      keysHeld.clear();
-      keysJustPressed.clear();
-      mouseDown = false;
-      mouseJustPressed = false;
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      keysHeld.add(e.code);
-      keysJustPressed.add(e.code);
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      keysHeld.delete(e.code);
-    };
-
-    const onMouseMove = (e: MouseEvent) => {
-      pointerScreenX = e.clientX;
-      pointerScreenY = e.clientY;
-    };
-
-    const onMouseDown = (e: MouseEvent) => {
-      if (e.button === 0) {
-        mouseDown = true;
-        mouseJustPressed = true;
-      }
-    };
-
-    const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 0) mouseDown = false;
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        const t = e.touches[0];
-        pointerScreenX = t.clientX;
-        pointerScreenY = t.clientY;
-        // If touching on right half of screen without UI button, trigger photo snap
-        if (t.clientX >= viewW * 0.45) {
-          mouseDown = true;
-          mouseJustPressed = true;
-        }
-      }
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        const t = e.touches[0];
-        pointerScreenX = t.clientX;
-        pointerScreenY = t.clientY;
-      }
-    };
-
-    const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length === 0) {
-        mouseDown = false;
-      }
-    };
-
-    const onVisChange = () => {
-      if (document.hidden) clearInputs();
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mouseup', onMouseUp);
-    window.addEventListener('blur', clearInputs);
-    document.addEventListener('visibilitychange', onVisChange);
-    canvas.addEventListener('touchstart', onTouchStart, { passive: true });
-    canvas.addEventListener('touchmove', onTouchMove, { passive: true });
-    canvas.addEventListener('touchend', onTouchEnd, { passive: true });
-    canvas.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    const { input, detach: detachInput } = attachCanvasInput(
+      canvas,
+      () => viewW,
+      viewW * 0.6,
+      viewH * 0.45
+    );
 
     const particles: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({
       active: false,
@@ -1178,7 +1103,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
       const nowMs = performance.now();
       if (nowMs - lastStationExecMs < 120) return;
       lastStationExecMs = nowMs;
-      keysJustPressed.delete('KeyE');
+      input.keysJustPressed.delete('KeyE');
 
       // 1. If near the Tripod Magnet Board and holding cut magnets -> Stick them onto the board!
       if (player.isNearBoard && player.cutMagnetsInHand > 0) {
@@ -1560,7 +1485,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
     }
 
     const resetRun = () => {
-      clearInputs();
+      clearCanvasInput(input);
       player.x = 10;
       player.y = 65;
       player.vx = 0;
@@ -2332,7 +2257,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
           const vInput = virtualInputInternalRef.current?.current;
           const wantsAction =
             Boolean(vInput?.triggerStation) ||
-            ((player.isNearStation || player.isNearBoard) && keysJustPressed.has('KeyE'));
+            ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
 
           if (vInput?.triggerStation) {
             vInput.triggerStation = false;
@@ -2341,7 +2266,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
           if (wantsAction && (player.isNearStation || player.isNearBoard)) {
             executeStationProduction();
           }
-          if (keysJustPressed.has('KeyQ')) {
+          if (input.keysJustPressed.has('KeyQ')) {
             const n = mood.promiseLastShot(moodBook, gameClock);
             player.stationFeedbackText = n > 0 ? `🤝 זה למגנט! הבטחת ל-${n} ${n === 1 ? 'אורח' : 'אורחים'} — עכשיו לעמוד בזה` : '🤝 מבטיחים מגנט רק מיד אחרי צילום 📸';
             player.stationFeedbackTimer = 2.4;
@@ -2349,9 +2274,9 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
           }
 
           if (
-            keysJustPressed.has('Space') ||
-            keysJustPressed.has('ShiftLeft') ||
-            keysJustPressed.has('ShiftRight') ||
+            input.keysJustPressed.has('Space') ||
+            input.keysJustPressed.has('ShiftLeft') ||
+            input.keysJustPressed.has('ShiftRight') ||
             Boolean(vInput?.isDashing)
           ) {
             if (vInput?.isDashing) {
@@ -2364,7 +2289,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
 
           const joyX = vInput?.moveX || 0;
           const joyY = vInput?.moveY || 0;
-          const moveResult = computeCombinedMovementVector(keysHeld, joyX, joyY);
+          const moveResult = computeCombinedMovementVector(input.keysHeld, joyX, joyY);
           const normMoveX = moveResult.normMoveX;
           const normMoveY = moveResult.normMoveY;
 
@@ -2542,25 +2467,25 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
           const playerIso = worldToIso(player.x, player.y);
           const playerScreenX = viewW * 0.5 + (playerIso.x - camX) * worldZoom;
           const playerScreenY = viewH * 0.52 + (playerIso.y - camY - 28) * worldZoom;
-          const aimDx = pointerScreenX - playerScreenX;
-          const aimDy = pointerScreenY - playerScreenY;
+          const aimDx = input.pointerScreenX - playerScreenX;
+          const aimDy = input.pointerScreenY - playerScreenY;
           let aimScreenAngle = Math.atan2(aimDy, aimDx);
 
           // Photography Snapping (Flash click & capturing photos into camera)
           const wantsShoot =
-            mouseDown ||
-            mouseJustPressed ||
-            keysHeld.has('KeyJ') ||
-            keysHeld.has('KeyF') ||
+            input.mouseDown ||
+            input.mouseJustPressed ||
+            input.keysHeld.has('KeyJ') ||
+            input.keysHeld.has('KeyF') ||
             Boolean(vInput?.isShooting);
 
           // If seated on the workstation chair, face the workstation table ('NE')!
           if (player.isSeatedAtStation && !wantsShoot) {
             player.direction = 'NE';
-          } else if (moveResult.isMoving && !mouseDown && !vInput?.isShooting) {
+          } else if (moveResult.isMoving && !input.mouseDown && !vInput?.isShooting) {
             aimScreenAngle = moveResult.screenAngle;
             player.direction = angleToIsoDirection(moveResult.screenAngle);
-          } else if (vInput?.isShooting && moveResult.isMoving && !mouseDown) {
+          } else if (vInput?.isShooting && moveResult.isMoving && !input.mouseDown) {
             aimScreenAngle = moveResult.screenAngle;
             player.direction = angleToIsoDirection(moveResult.screenAngle);
           } else {
@@ -3460,8 +3385,8 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
         if (p.life <= 0) p.active = false;
       }
 
-      keysJustPressed.clear();
-      mouseJustPressed = false;
+      input.keysJustPressed.clear();
+      input.mouseJustPressed = false;
 
       // ========================================================================
       // RENDER ISOMETRIC "חצר המלכה" (HATZAR HAMALKA) PIXEL-ART VENUE & DANCE FLOOR
@@ -5028,7 +4953,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
       if (isHeadless) {
         setTimeout(() => {
           rafId = requestAnimationFrame(tick);
-        }, keysHeld.size > 0 ? 30 : 120);
+        }, input.keysHeld.size > 0 ? 30 : 120);
       } else {
         rafId = requestAnimationFrame(tick);
       }
@@ -5041,17 +4966,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
       cancelAnimationFrame(rafId);
       seatedSheetDisposed = true;
       ro.disconnect();
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mouseup', onMouseUp);
-      window.removeEventListener('blur', clearInputs);
-      document.removeEventListener('visibilitychange', onVisChange);
-      canvas.removeEventListener('touchstart', onTouchStart);
-      canvas.removeEventListener('touchmove', onTouchMove);
-      canvas.removeEventListener('touchend', onTouchEnd);
-      canvas.removeEventListener('touchcancel', onTouchEnd);
+      detachInput();
     };
   }, []);
 
