@@ -171,6 +171,7 @@ export const RESERVED_STALLS: Array<{ x: number; y: number; kind: ReservedKind }
 /** Guests' cars filling the other stalls (PixelLab hi-bit renders, same angle as the player's car). */
 export const PARKED_CAR_SPRITES = [
   'white', 'black-suv', 'red-hatch', 'silver-van', 'blue-hybrid', 'yellow-taxi', 'beige-sedan',
+  'mazda-6', 'mazda-5', 'terios',
 ] as const;
 export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
 /** `rear`: the car shows its back to the viewer (backed out of view, like the photographer's car); otherwise its front. */
@@ -203,6 +204,10 @@ export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite;
   { x: STALLS_ROW_D[4].x + 5, y: STALLS_ROW_D[4].y + -3, sprite: 'beige-sedan' },
   { x: STALLS_ROW_D[6].x + -3, y: STALLS_ROW_D[6].y + -5, sprite: 'black-suv', rear: true },
   { x: STALLS_ROW_D[8].x + 4, y: STALLS_ROW_D[8].y + 4, sprite: 'white' },
+  { x: STALLS_ROW_A[7].x + 3, y: STALLS_ROW_A[7].y + -2, sprite: 'terios' },
+  { x: STALLS_ROW_C[4].x + -4, y: STALLS_ROW_C[4].y + 3, sprite: 'mazda-6', rear: true },
+  { x: STALLS_ROW_D[5].x + 2, y: STALLS_ROW_D[5].y + -2, sprite: 'mazda-5' },
+  { x: STALLS_ROW_B[6].x + -2, y: STALLS_ROW_B[6].y + 4, sprite: 'mazda-5', rear: true },
 ];
 
 function carBox(c: { x: number; y: number }) {
