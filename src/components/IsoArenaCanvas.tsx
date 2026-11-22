@@ -723,7 +723,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
         img.onload = () => {
           if (!seatedSheetDisposed) parkedCarImgs.set(name, img);
         };
-        img.src = `${base}assets/aistudio/parked-${name}.png`;
+        img.src = `${base}assets/aistudio/parked-front-${name}.png`;
       }
     }
     let shutterFlashLeft = 0;

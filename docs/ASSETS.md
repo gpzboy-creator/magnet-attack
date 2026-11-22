@@ -29,8 +29,7 @@
 | קובץ | מקור | פרמטרים | עיבוד | עלות |
 |---|---|---|---|---|
 | `aistudio/car-closed.png`, `car-open.png` | תמונות PixelLab של שחר (רכב הצלם) | — | `tools/make_car_sprites.py` (הסרת רקע משובץ ב-flood fill) | — |
-| `aistudio/parked-white.png` | PixelLab `generate-with-style-v2`, רפרנס `car-closed.png` | "a white four-door sedan car, parked, isometric 3/4 top-down view seen from the rear-left exactly like the reference car…", seed 7 | `tools/make_parked_cars.py` (חיתוך) | 15 |
-| `aistudio/parked-{black-suv,red-hatch,silver-van,blue-hybrid,yellow-taxi,beige-sedan}.png` | אותו דבר, רק הרכב בתיאור מתחלף | seed 11 | `tools/make_parked_cars.py` (למונית: כתם לבן → צל) | 15 כל אחד |
+| `aistudio/parked-front-{white,black-suv,red-hatch,silver-van,blue-hybrid,yellow-taxi,beige-sedan}.png` | רכבי האורחים בחניה, החזית אל הצופה (22.11; החליפו את המבט מאחור). PixelLab `generate-with-style-v2`, רפרנס סגנון `room-sofa.png` + `bar.png` (רפרנס של רכב מועתק עם הזווית שלו — ניסיון אחד נשרף על זה) | "a modern <car> seen from the front: front view of the car, the headlights, grille, front bumper with license plate and the front windshield face the viewer at the bottom-left of the image, the rear is hidden at the top-right, isometric 3/4 top-down pixel art, parked, single car, no ground, no shadow", seed 11 | `tools/pixellab_style_jobs.py` (יצירה), `tools/make_parked_cars.py` (חיתוך; ל-SUV ולמונית: כתם לבן → צל); `render/parkedCars.ts` | 15 כל אחד, 135 כולל 2 ניסיונות |
 
 ## חפצים ומבנים
 

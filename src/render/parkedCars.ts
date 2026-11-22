@@ -1,14 +1,17 @@
 /**
  * Guests' parked cars (PixelLab sprites; moved out of IsoArenaCanvas.tsx): a soft shadow, then the
- * car at the same angle and scale as the photographer's car. A car in an accessible stall shows a
- * blue disabled-parking permit inside the front windshield (Shahar, 22.11).
+ * car, front toward the viewer (22.11; only the photographer's own car shows its trunk), at the same
+ * pixel scale as the photographer's car. A car in an accessible stall shows a blue disabled-parking
+ * permit inside the front windshield.
  */
 
 import { worldToIso } from '../game/rules';
 import { PARKED_CARS } from '../game/venueOutside';
 
-/** Where the front windshield shows in a rear-left car sprite (fractions of the sprite's width / height). */
-const PERMIT_AT = { u: 0.71, v: 0.17 };
+/** Sprite pixels → screen: the renders are 270 px wide where the photographer's car is drawn 200 wide. */
+const SPRITE_SCALE = 200 / 270;
+/** The lower corner of the front windshield in a front-view car sprite (fractions of its width / height). */
+const PERMIT_AT = { u: 0.36, v: 0.4 };
 
 function drawPermit(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillStyle = '#1d4ed8';
@@ -43,8 +46,8 @@ export function pushParkedCars(
         ctx.ellipse(cx - 4, cy + 6, 92, 44, 0, 0, Math.PI * 2);
         ctx.fill();
         if (img) {
-          const w = 200;
-          const h = (img.height / img.width) * w;
+          const w = img.width * SPRITE_SCALE;
+          const h = img.height * SPRITE_SCALE;
           ctx.imageSmoothingEnabled = true;
           ctx.drawImage(img, Math.round(cx - w * 0.5), Math.round(cy - h * 0.6), Math.round(w), Math.round(h));
           if (pc.badge) drawPermit(ctx, cx - w * 0.5 + PERMIT_AT.u * w, cy - h * 0.6 + PERMIT_AT.v * h);
