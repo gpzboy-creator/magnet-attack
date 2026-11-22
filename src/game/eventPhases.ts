@@ -2,6 +2,7 @@
  * The phases of the wedding evening, like a real event (pure logic, tested).
  * Their order is set by the wedding program (weddingProgram.ts); eveningFlow.ts starts each one.
  *
+ *   couple_shoot — the couple arrives by car; the bride alone in the suite, then three corners (coupleShoot.ts).
  *   arrival  — guests arrive through the courtyard into the lobby, stop at the photo wall to pose,
  *              then walk into the hall and sit down. Shoot every guest while they pose.
  *   ceremony — the chuppah (ceremonyPhase.ts): the groom, then the bride, walk in with their parents.
@@ -11,7 +12,7 @@
  *   dancing2 — the second dance set; the stars come at its end.
  */
 
-export type EventPhaseId = 'arrival' | 'ceremony' | 'slow_dance' | 'dancing' | 'dinner' | 'dancing2';
+export type EventPhaseId = 'couple_shoot' | 'arrival' | 'ceremony' | 'slow_dance' | 'dancing' | 'dinner' | 'dancing2';
 
 /** Phases played inside the hall (after the guests walked in and sat down). */
 export function isHallPhase(id: EventPhaseId): boolean {
@@ -43,6 +44,11 @@ export interface EventPhaseInfo {
 }
 
 export const EVENT_PHASES: EventPhaseInfo[] = [
+  {
+    id: 'couple_shoot',
+    titleHe: '💍 זוגיות',
+    goalHe: 'הזוג מגיע. צלם את הכלה בחדר, ואז קח אותם לשלוש פינות',
+  },
   {
     id: 'arrival',
     titleHe: '🚪 קבלת פנים',

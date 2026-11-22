@@ -9,7 +9,7 @@
 
 import type { WeddingGuestActor } from './guestActor';
 import { angleToIsoDirection, moveTowardPoint, worldToIso } from './rules';
-import { ARRIVAL, arrivalSchedule } from './eventPhases';
+import { ARRIVAL, arrivalSchedule, rateArrivalShot } from './eventPhases';
 import {
   ARRIVAL_ENTRY,
   BENCHES,
@@ -126,6 +126,8 @@ export interface ArrivalController {
   update(dt: number, phaseTime: number): void;
   /** The bride & groom: in the suite during the reception, walking to the chuppah in the ceremony. */
   stepCouple(couple: WeddingGuestActor[], dt: number): void;
+  /** A photo hit `guest`: if they were posing at the flower wall, rate it (gold in the sweet spot) and count it. */
+  onPoseShot(guest: WeddingGuestActor): 'gold' | 'ok' | null;
   readonly ceremonyStage: CeremonyStage;
   readonly ceremonyLabelHe: string;
   /** The guests in the yard go to the chuppah. */
@@ -495,6 +497,16 @@ export function createArrival(host: ArrivalHost): ArrivalController {
   }
 
   return {
+    onPoseShot(guest: WeddingGuestActor) {
+      if (!guest.arrival || guest.arrival.state !== 'posing' || guest.arrival.photographed) return null;
+      const q = rateArrivalShot(guest.arrival.poseT);
+      if (!q) return null;
+      guest.arrival.photographed = true;
+      stats.photographed++;
+      if (q === 'gold') stats.gold++;
+      guest.celebrateTimer = 1.2;
+      return q;
+    },
     stepCouple(couple: WeddingGuestActor[], dt: number) {
       idleCoupleInSuite(couple, dt); // places them in the suite once, ticks their timers
       ceremony.stepCouple(couple, dt);

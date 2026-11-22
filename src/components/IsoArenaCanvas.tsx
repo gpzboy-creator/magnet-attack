@@ -112,12 +112,14 @@ import { pushHallTables } from '../render/hallTables';
 import { pushReceptionBar } from '../render/receptionBar';
 import { pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
+import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
 import { HALL_BAR_BOX } from '../game/hallBar';
 import { updateGuestAtBar } from '../game/hallBarVisits';
 import { createGameState } from '../game/gameState';
 import { createEveningFlow } from '../game/eveningFlow';
+import { createCoupleShoot } from '../game/coupleShoot';
 import { eveningStartSpot } from '../game/eveningStart';
 import { everyoneUp, seatEveryone, stepCrowd } from '../game/crowdControl';
 import { COUPLE_ROAM_SPOTS, createCoupleHall, isCoupleAtChuppah } from '../game/coupleHall';
@@ -127,7 +129,7 @@ import { pushDrinkWaiters } from '../render/drinkWaiters';
 import { constrainToWalkable, insideHallFloor, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
 import { drawGuestHearts } from '../render/guestHearts';
-import { isDancePhase, isHallPhase, rateArrivalShot } from '../game/eventPhases';
+import { isDancePhase, isHallPhase } from '../game/eventPhases';
 import {
   HALL_EXIT,
   OUTSIDE_OBSTACLES,
@@ -980,8 +982,11 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
     // Big floating score labels for whole-frame scoring (Hebrew)
     const frameLabels: Array<{ text: string; sub: string; x: number; y: number; life: number; color: string }> = [];
     const state = createGameState(); // the state board (gameState.ts); areas move into it one by one
+    const coupleShoot = createCoupleShoot(() => flow.advance()); // the couple shoot, first phase of the evening
     const flow = createEveningFlow(state.evening, {
       arrival,
+      startCoupleShoot: () => coupleShoot.start(vipCouple),
+      skipCoupleShoot: () => coupleShoot.skip(),
       coupleToHall: () => startEntrance(coupleEntrance, vipCouple),
       danceSetSec: () => mood.MOOD.danceSetSec,
       debugPhaseSec: () => Number(new URLSearchParams(window.location.search).get('evening')) || null,
@@ -1512,7 +1517,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
         eveningSummary = null;
         mood.registerGuests(moodBook, guests.map((g) => g.id));
         arrivalPlayerPlaced = false;
-        flow.startArrival();
+        flow.startEvening();
       }
     };
 
@@ -3216,7 +3221,8 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
             frameLabels[li].y -= simDt * 14;
             if (frameLabels[li].life <= 0) frameLabels.splice(li, 1);
           }
-          if (!isHallPhase(state.evening.phase)) arrival.stepCouple(vipCouple, simDt); // in the suite, then to the chuppah (ceremonyPhase.ts)
+          if (state.evening.phase === 'couple_shoot') coupleShoot.step(vipCouple, simDt, player); // car → bride in the suite → corners (coupleShoot.ts)
+          else if (!isHallPhase(state.evening.phase)) arrival.stepCouple(vipCouple, simDt); // in the suite, then to the chuppah (ceremonyPhase.ts)
           else if (!stepEntrance(coupleEntrance, vipCouple, simDt)) coupleHall.update(vipCouple, simDt, state.evening, player);
 
           // ====================================================================
@@ -3246,6 +3252,8 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
                 guest.hitFlashTimer = 0.16;
                 guest.celebrateTimer = 1.1;
                 guest.photoCount++;
+                const couplePhoto = coupleShoot.onShot(guest, vipCouple, player); // couple shoot: score only, no magnet
+                if (couplePhoto) { score += couplePhoto.score; bestScore = Math.max(bestScore, score); addFrameLabel(couplePhoto.icon, guest.x, guest.y, couplePhoto.color, couplePhoto.textHe); break; }
 
                 // Check Magnet Frame Preference Match
                 const activeFrame = selectedFrameRef.current;
@@ -3307,18 +3315,9 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
                   chuppahCelebrateTimer = 1.8;
                 }
 
-                // ARRIVAL: a guest photographed while posing at the flower wall (gold in the sweet spot)
-                if (guest.arrival && guest.arrival.state === 'posing' && !guest.arrival.photographed) {
-                  const q = rateArrivalShot(guest.arrival.poseT);
-                  if (q) {
-                    guest.arrival.photographed = true;
-                    arrival.stats.photographed++;
-                    if (q === 'gold') arrival.stats.gold++;
-                    if (q === 'gold') mood.onArrivalGold(moodBook, guest.id);
-                    addFrameLabel(q === 'gold' ? '+❤' : '📸', guest.x, guest.y, q === 'gold' ? '#fbbf24' : '#e2e8f0', q === 'gold' ? '✨ תמונת זהב בכניסה!' : '📸 תמונת כניסה');
-                    guest.celebrateTimer = 1.2;
-                  }
-                }
+                const poseShot = arrival.onPoseShot(guest); // a guest posing at the flower wall (arrivalPhase.ts)
+                if (poseShot === 'gold') mood.onArrivalGold(moodBook, guest.id);
+                if (poseShot) addFrameLabel(poseShot === 'gold' ? '+❤' : '📸', guest.x, guest.y, poseShot === 'gold' ? '#fbbf24' : '#e2e8f0', poseShot === 'gold' ? '✨ תמונת זהב בכניסה!' : '📸 תמונת כניסה');
 
                 // Mini photo thumbnail flies to photographer's camera bag!
                 spawnFlyingThumb(
@@ -4586,6 +4585,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
             },
           });
           pushParkedCars(drawables, ctx, originX, originY, parkedCarImgs); // guests' cars (render/parkedCars.ts)
+          pushCoupleShootMarks(drawables, ctx, originX, originY, coupleShoot, vipCouple); // gold rings + "כאן" (render/coupleShoot.ts)
           // The reception garden's bar (PixelLab) — src/render/receptionBar.ts
           pushReceptionBar(drawables, ctx, originX, originY, propImgs.get('bar') ?? null, discoBeatPhase / 2.8);
           // Lobby, courtyard and parking props (doors, plants, fountain, olive trees, lamps, signs)
@@ -4970,7 +4970,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
 
       // EVENT PHASE: title card when a phase starts + live arrival progress (screen space, arrivalOverlay.ts)
       if (stateRef.current === 'playing') {
-        drawPhaseOverlay(ctx, viewW, viewH, state.evening.phase, state.evening.phaseIntroTimer, state.evening.phase === 'arrival' ? receptionLabelHe(arrival.stats, arrival.comingCount, arrival.yardCount) : state.evening.phase === 'ceremony' ? arrival.ceremonyLabelHe : null);
+        drawPhaseOverlay(ctx, viewW, viewH, state.evening.phase, state.evening.phaseIntroTimer, state.evening.phase === 'couple_shoot' ? coupleShoot.labelHe : state.evening.phase === 'arrival' ? receptionLabelHe(arrival.stats, arrival.comingCount, arrival.yardCount) : state.evening.phase === 'ceremony' ? arrival.ceremonyLabelHe : null);
       }
 
       // Update HUD at regular cadence

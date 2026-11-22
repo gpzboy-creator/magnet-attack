@@ -12,13 +12,16 @@ import type { EveningState } from './gameState.ts';
 import { HALL_PHASE, PHASE_INTRO_SEC, isDancePhase, isHallPhase, type EventPhaseId } from './eventPhases.ts';
 import { createFirstDanceEvent, createVipEvent } from './rules.ts';
 import type { ArrivalController } from './arrivalPhase.ts';
-import { phaseAfter } from './weddingProgram.ts';
+import { phaseAfter, playablePhases } from './weddingProgram.ts';
 
 export interface EveningFlowHost {
   readonly arrival: Pick<
     ArrivalController,
     'start' | 'finishAll' | 'update' | 'startCeremony' | 'callIn' | 'skipReception' | 'stats'
   >;
+  /** The couple shoot starts / is skipped (coupleShoot.ts). */
+  startCoupleShoot(): void;
+  skipCoupleShoot(): void;
   /** The bride & groom walk from the bridal suite into the hall. */
   coupleToHall(): void;
   /** Length of both dance sets together (seconds); they split it half and half. */
@@ -35,14 +38,15 @@ export interface EveningFlowHost {
 }
 
 export interface EveningFlow {
-  startArrival(): void;
+  /** A new evening: the guests wait out of sight and the program's first phase starts. */
+  startEvening(): void;
   /** The current phase is over: start the program's next one. */
   advance(): void;
   /** Everyone called in from outside is seated: the hall phase that was waiting starts. */
   hallReady(): void;
   /** One simulated frame: the arrival runs, or the hall phase's clock counts down. */
   update(dt: number): void;
-  /** Debug (?phase=ceremony | slow_dance | dancing | dinner | dancing2): jump straight to that phase. */
+  /** Debug (?phase=arrival | ceremony | slow_dance | dancing | dinner | dancing2): jump straight to that phase. */
   debugJump(phase: string | null): void;
   /** The last phase is over: the evening can be settled (stars). */
   eveningOver(): boolean;
@@ -52,14 +56,18 @@ export function createEveningFlow(evening: EveningState, host: EveningFlowHost):
   /** A hall phase waiting for the guests outside to walk in and sit down. */
   let waitingForHall: EventPhaseId | null = null;
 
-  function startArrival() {
+  function startOutdoorPhase(phase: EventPhaseId) {
     waitingForHall = null;
-    evening.phase = 'arrival';
+    evening.phase = phase;
     evening.phaseIntroTimer = PHASE_INTRO_SEC;
     evening.phaseTime = 0;
     evening.vipEvent = null;
     evening.nextVipCooldown = 9999;
-    host.arrival.start();
+  }
+
+  function startEvening() {
+    host.arrival.start(); // the guests wait out of sight until the reception's schedule calls them
+    enter(playablePhases()[0]);
   }
 
   function startCeremony() {
@@ -104,7 +112,10 @@ export function createEveningFlow(evening: EveningState, host: EveningFlowHost):
   }
 
   function enter(phase: EventPhaseId) {
-    if (phase === 'arrival') startArrival();
+    if (phase === 'couple_shoot') {
+      startOutdoorPhase(phase);
+      host.startCoupleShoot();
+    } else if (phase === 'arrival') startOutdoorPhase(phase);
     else if (phase === 'ceremony') startCeremony();
     else if (isHallPhase(evening.phase)) startHallPhase(phase);
     else {
@@ -127,6 +138,7 @@ export function createEveningFlow(evening: EveningState, host: EveningFlowHost):
 
   function update(dt: number) {
     evening.phaseTime += dt;
+    if (evening.phase === 'couple_shoot') return; // the couple shoot runs on its own stages
     if (!isHallPhase(evening.phase)) {
       host.arrival.update(dt, evening.phaseTime);
       return;
@@ -136,6 +148,11 @@ export function createEveningFlow(evening: EveningState, host: EveningFlowHost):
   }
 
   function debugJump(phase: string | null) {
+    if (!phase || phase === 'couple_shoot') return;
+    if (evening.phase === 'couple_shoot') {
+      host.skipCoupleShoot();
+      enter('arrival');
+    }
     if (phase === 'ceremony') host.arrival.skipReception();
     else if (phase && isHallPhase(phase as EventPhaseId)) {
       enterHall();
@@ -144,7 +161,7 @@ export function createEveningFlow(evening: EveningState, host: EveningFlowHost):
   }
 
   return {
-    startArrival,
+    startEvening,
     advance,
     hallReady,
     update,

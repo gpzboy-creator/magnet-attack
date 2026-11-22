@@ -17,6 +17,8 @@ function setup(debugSec: number | null = null) {
       callIn: () => calls.push('arrival.callIn'),
       skipReception: () => calls.push('arrival.skipReception'),
     },
+    startCoupleShoot: () => calls.push('coupleShoot.start'),
+    skipCoupleShoot: () => calls.push('coupleShoot.skip'),
     coupleToHall: () => calls.push('coupleToHall'),
     danceSetSec: () => 240,
     debugPhaseSec: () => debugSec,
@@ -28,20 +30,26 @@ function setup(debugSec: number | null = null) {
   return { state, calls, flow: createEveningFlow(state.evening, host) };
 }
 
-test('arrival: title card, clock from zero, no VIP moments, arrival runs with the phase clock', () => {
+test('the evening opens with the couple shoot; the guests wait until the reception starts', () => {
   const { state, calls, flow } = setup();
-  flow.startArrival();
-  assert.equal(state.evening.phase, 'arrival');
+  flow.startEvening();
+  assert.equal(state.evening.phase, 'couple_shoot');
   assert.equal(state.evening.phaseIntroTimer, PHASE_INTRO_SEC);
+  assert.deepEqual(calls, ['arrival.start', 'coupleShoot.start']);
+  flow.update(5);
+  assert.deepEqual(calls, ['arrival.start', 'coupleShoot.start'], 'no arrivals during the couple shoot');
+  flow.advance(); // the couple is back in the suite
+  assert.equal(state.evening.phase, 'arrival');
   assert.equal(state.evening.vipEvent, null);
   flow.update(0.5);
   flow.update(0.5);
-  assert.deepEqual(calls, ['arrival.start', 'arrival.update@0.5', 'arrival.update@1']);
+  assert.deepEqual(calls.slice(2), ['arrival.update@0.5', 'arrival.update@1']);
 });
 
 test('the whole evening: reception → chuppah → walk in → slow → dancing → dinner → dancing 2 → stars', () => {
   const { state, calls, flow } = setup();
-  flow.startArrival();
+  flow.startEvening();
+  flow.advance(); // the couple shoot is over
   flow.advance(); // the reception is over
   assert.equal(state.evening.phase, 'ceremony');
   assert.ok(calls.includes('arrival.startCeremony'));
@@ -93,8 +101,9 @@ test('debug jumps: ?phase=dancing, ?phase=dinner and ?phase=ceremony', () => {
   d.flow.debugJump('dinner');
   assert.equal(d.state.evening.phase, 'dinner');
   const b = setup();
+  b.flow.startEvening();
   b.flow.debugJump('ceremony');
-  assert.deepEqual(b.calls, ['arrival.skipReception']);
+  assert.deepEqual(b.calls, ['arrival.start', 'coupleShoot.start', 'coupleShoot.skip', 'arrival.skipReception'], 'skips the couple shoot first');
   const c = setup();
   c.flow.debugJump(null);
   assert.deepEqual(c.calls, []);
