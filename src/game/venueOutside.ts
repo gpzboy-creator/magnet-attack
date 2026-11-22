@@ -6,7 +6,8 @@
  *   → garden gate (x≈675) → COURTYARD, twice the hall's floor area: a stone path down the middle,
  *     the CEREMONY lawn to the north (chuppah, aisle, rows of white chairs) and a garden to the
  *     south (fountain, olive trees, benches, lamps), string lights over both
- *   → PARKING (two rows of stalls along a central aisle, lamps; the photographer's car).
+ *   → PARKING (four rows of nine stalls on two aisles, a sidewalk all around, accessible and reserved
+ *     stalls by the plaza, lamps; the photographer's car).
  *
  * Everything here is procedural Canvas2D in the game's 2:1 projection, except the cars, which are
  * sprites (see PARKED_CARS). Ground layers are drawn under the actors; props are returned as
@@ -40,7 +41,9 @@ export const PLAZA: Rect = { minX: 1800, maxX: 2020, minY: 40, maxY: 430 };
 /** Hedges + trees between the plaza and the guest parking; a walkway crosses it on the path line. */
 export const BUFFER: Rect = { minX: 2020, maxX: 2090, minY: -70, maxY: 530 };
 export const BUFFER_WALK: Rect = { minX: 2010, maxX: 2100, minY: COURTYARD_PATH.minY + 20, maxY: COURTYARD_PATH.maxY - 20 };
-export const PARKING: Rect = { minX: 2090, maxX: 2570, minY: -70, maxY: 530 };
+export const PARKING: Rect = { minX: 2140, maxX: 3250, minY: 15, maxY: 990 };
+/** Pedestrian sidewalk all around the lot. */
+export const PARKING_SIDEWALK: Rect = { minX: PARKING.minX - 45, maxX: PARKING.maxX + 45, minY: PARKING.minY - 45, maxY: PARKING.maxY + 45 };
 
 /**
  * Back of house (never crosses the guests' route): a service door in the hall corner behind the
@@ -60,6 +63,7 @@ export const VENDOR_STALLS: Array<{ x: number; y: number }> = [
 ];
 /** Central driving aisle of the lot (cars park on both sides, trunks/fronts toward it). */
 export const PARKING_AISLE: Rect = { minX: PARKING.minX, maxX: PARKING.maxX, minY: 190, maxY: 285 };
+export const PARKING_AISLE_2: Rect = { minX: PARKING.minX, maxX: PARKING.maxX, minY: 710, maxY: 805 };
 
 /**
  * Ceremony lawn (north of the path): the aisle runs along +x up to the chuppah's golden runway;
@@ -90,7 +94,7 @@ export const COURTYARD_LAMPS: Array<[number, number]> = [
 ];
 
 export const WALKABLE_OUTSIDE: Rect[] = [
-  HALL_EXIT, LOBBY, GARDEN_GATE, COURTYARD, PLAZA_GATE, PLAZA, BUFFER_WALK, PARKING, SERVICE_APPROACH, SERVICE_EXIT, SERVICE_YARD,
+  HALL_EXIT, LOBBY, GARDEN_GATE, COURTYARD, PLAZA_GATE, PLAZA, BUFFER_WALK, PARKING_SIDEWALK, SERVICE_APPROACH, SERVICE_EXIT, SERVICE_YARD,
   ...ROOMS_WALKABLE, // bridal suite + restrooms off the lobby (venueRooms.ts)
 ];
 
@@ -134,39 +138,69 @@ export const HALL_DOOR = { x: 445, y: 236 };
 
 /** Stall centres. Row A (north of the aisle) parks trunk-first toward the aisle (+y). */
 export const STALL_WIDTH = 120;
-export const STALLS_ROW_A: Array<{ x: number; y: number }> = [0, 1, 2, 3].map((i) => ({
-  x: PARKING.minX + 75 + i * STALL_WIDTH,
-  y: 110,
-}));
-export const STALLS_ROW_B: Array<{ x: number; y: number }> = [0, 1, 2, 3].map((i) => ({
-  x: PARKING.minX + 75 + i * STALL_WIDTH,
-  y: 370,
-}));
+const stallRow = (y: number) => Array.from({ length: 9 }, (_, i) => ({ x: PARKING.minX + 75 + i * STALL_WIDTH, y }));
+/** Four rows of nine: A | aisle 1 | B, C back to back | aisle 2 | D. */
+export const STALLS_ROW_A = stallRow(110);
+export const STALLS_ROW_B = stallRow(370);
+export const STALLS_ROW_C = stallRow(630);
+export const STALLS_ROW_D = stallRow(890);
+const NORTH_OF_AISLE = new Set([STALLS_ROW_A, STALLS_ROW_C]);
+/** Lamp posts in the middle of the lot, on the line where rows B and C meet back to back. */
+export const PARKING_MID_LAMPS: Array<[number, number]> = [3, 6].map((i) => [PARKING.minX + 15 + i * STALL_WIDTH, 500]);
 
 /**
  * The photographer parks in the guests' lot (row A, third stall), trunk toward the aisle: fetching
  * supplies means a run through the lobby, the gardens, the gate and the plaza.
  */
-export const PLAYER_CAR = STALLS_ROW_A[2];
+export const PLAYER_CAR = STALLS_ROW_A[6];
 export const PLAYER_CAR_TRUNK_SPOT = { x: PLAYER_CAR.x - 6, y: PLAYER_CAR.y + 92 };
+/**
+ * Reserved stalls nearest the plaza. Row A: accessible car space, a shared striped access aisle with a
+ * curb ramp to the sidewalk, and a van-accessible space (side lift lowers onto the aisle). Row B: the
+ * couple's car and close family.
+ */
+export type ReservedKind = 'accessible' | 'aisle' | 'van' | 'couple' | 'family';
+export const RESERVED_STALLS: Array<{ x: number; y: number; kind: ReservedKind }> = [
+  { ...STALLS_ROW_A[0], kind: 'accessible' },
+  { ...STALLS_ROW_A[1], kind: 'aisle' },
+  { ...STALLS_ROW_A[2], kind: 'van' },
+  { ...STALLS_ROW_B[0], kind: 'couple' },
+  { ...STALLS_ROW_B[1], kind: 'family' },
+];
 
 /** Guests' cars filling the other stalls (PixelLab hi-bit renders, same angle as the player's car). */
 export const PARKED_CAR_SPRITES = [
   'white', 'black-suv', 'red-hatch', 'silver-van', 'blue-hybrid', 'yellow-taxi', 'beige-sedan',
 ] as const;
 export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
-export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite }> = [
+export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean }> = [
   // vendors' parking by the service door: the caterer's van and the DJ's car
   { ...VENDOR_STALLS[0], sprite: 'white' },
   { ...VENDOR_STALLS[1], sprite: 'silver-van' },
-  // guests' lot
-  { ...STALLS_ROW_A[0], sprite: 'black-suv' },
-  { ...STALLS_ROW_A[1], sprite: 'blue-hybrid' },
-  { ...STALLS_ROW_A[3], sprite: 'white' },
-  { ...STALLS_ROW_B[0], sprite: 'red-hatch' },
-  { ...STALLS_ROW_B[1], sprite: 'yellow-taxi' },
-  { ...STALLS_ROW_B[2], sprite: 'blue-hybrid' },
-  { ...STALLS_ROW_B[3], sprite: 'beige-sedan' },
+  // guests' lot: each car a little off-centre in its stall, some stalls free; badge = disabled permit
+  { x: STALLS_ROW_A[0].x + 0, y: STALLS_ROW_A[0].y + 4, sprite: 'beige-sedan', badge: true },
+  { x: STALLS_ROW_A[2].x + 7, y: STALLS_ROW_A[2].y + 2, sprite: 'silver-van', badge: true },
+  { x: STALLS_ROW_A[4].x + -1, y: STALLS_ROW_A[4].y + 0, sprite: 'black-suv' },
+  { x: STALLS_ROW_A[5].x + 6, y: STALLS_ROW_A[5].y + -2, sprite: 'blue-hybrid' },
+  { x: STALLS_ROW_A[8].x + -2, y: STALLS_ROW_A[8].y + -4, sprite: 'white' },
+  { x: STALLS_ROW_B[1].x + 5, y: STALLS_ROW_B[1].y + 5, sprite: 'white' },
+  { x: STALLS_ROW_B[2].x + -3, y: STALLS_ROW_B[2].y + 3, sprite: 'red-hatch' },
+  { x: STALLS_ROW_B[4].x + 4, y: STALLS_ROW_B[4].y + 1, sprite: 'yellow-taxi' },
+  { x: STALLS_ROW_B[5].x + -4, y: STALLS_ROW_B[5].y + -1, sprite: 'blue-hybrid' },
+  { x: STALLS_ROW_B[7].x + 3, y: STALLS_ROW_B[7].y + -3, sprite: 'beige-sedan' },
+  { x: STALLS_ROW_B[8].x + -5, y: STALLS_ROW_B[8].y + -5, sprite: 'red-hatch' },
+  { x: STALLS_ROW_C[0].x + 2, y: STALLS_ROW_C[0].y + 4, sprite: 'silver-van' },
+  { x: STALLS_ROW_C[2].x + -6, y: STALLS_ROW_C[2].y + 2, sprite: 'blue-hybrid' },
+  { x: STALLS_ROW_C[3].x + 1, y: STALLS_ROW_C[3].y + 0, sprite: 'white' },
+  { x: STALLS_ROW_C[5].x + -7, y: STALLS_ROW_C[5].y + -2, sprite: 'black-suv' },
+  { x: STALLS_ROW_C[6].x + 0, y: STALLS_ROW_C[6].y + -4, sprite: 'beige-sedan' },
+  { x: STALLS_ROW_C[8].x + 7, y: STALLS_ROW_C[8].y + 5, sprite: 'yellow-taxi' },
+  { x: STALLS_ROW_D[0].x + -1, y: STALLS_ROW_D[0].y + 3, sprite: 'red-hatch' },
+  { x: STALLS_ROW_D[1].x + 6, y: STALLS_ROW_D[1].y + 1, sprite: 'white' },
+  { x: STALLS_ROW_D[3].x + -2, y: STALLS_ROW_D[3].y + -1, sprite: 'blue-hybrid' },
+  { x: STALLS_ROW_D[4].x + 5, y: STALLS_ROW_D[4].y + -3, sprite: 'beige-sedan' },
+  { x: STALLS_ROW_D[6].x + -3, y: STALLS_ROW_D[6].y + -5, sprite: 'black-suv' },
+  { x: STALLS_ROW_D[8].x + 4, y: STALLS_ROW_D[8].y + 4, sprite: 'white' },
 ];
 
 function carBox(c: { x: number; y: number }) {
@@ -201,6 +235,7 @@ export const OUTSIDE_OBSTACLES: Array<
   ...OLIVE_TREES.map(([x, y]) => ({ kind: 'circle' as const, x, y, r: 16 })),
   ...BENCHES.map((b) => ({ kind: 'box' as const, minX: b.x0, minY: b.y - 3, maxX: b.x1, maxY: b.y + 12 })),
   ...COURTYARD_LAMPS.map(([x, y]) => ({ kind: 'circle' as const, x, y, r: 5 })),
+  ...PARKING_MID_LAMPS.map(([x, y]) => ({ kind: 'circle' as const, x, y, r: 5 })),
   // The chuppah's pool (open where the footbridge crosses)
   ...POOL_OBSTACLES,
   // Ceremony: each row of white chairs is one solid strip (walk between the rows / down the aisle)
@@ -335,7 +370,20 @@ export function drawOutsideGround(ctx: CanvasRenderingContext2D, ox: number, oy:
   quad(ctx, ox, oy, BUFFER_WALK);
   ctx.fill();
 
-  // --- PARKING: curb + asphalt + aisle + stall lines + wheel stops
+  // --- PARKING: sidewalk + curb + asphalt + aisles + stall lines + wheel stops
+  ctx.fillStyle = '#9c968b';
+  quad(ctx, ox, oy, PARKING_SIDEWALK);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(60, 56, 50, 0.35)';
+  ctx.lineWidth = 1;
+  for (let x = PARKING_SIDEWALK.minX; x <= PARKING_SIDEWALK.maxX; x += 45) {
+    seg(ctx, ox, oy, x, PARKING_SIDEWALK.minY, x, PARKING.minY - 6);
+    seg(ctx, ox, oy, x, PARKING.maxY + 6, x, PARKING_SIDEWALK.maxY);
+  }
+  for (let y = PARKING_SIDEWALK.minY; y <= PARKING_SIDEWALK.maxY; y += 45) {
+    seg(ctx, ox, oy, PARKING_SIDEWALK.minX, y, PARKING.minX - 6, y);
+    seg(ctx, ox, oy, PARKING.maxX + 6, y, PARKING_SIDEWALK.maxX, y);
+  }
   ctx.fillStyle = '#5b616b';
   quad(ctx, ox, oy, { minX: PARKING.minX - 6, maxX: PARKING.maxX + 6, minY: PARKING.minY - 6, maxY: PARKING.maxY + 6 });
   ctx.fill();
@@ -350,16 +398,16 @@ export function drawOutsideGround(ctx: CanvasRenderingContext2D, ox: number, oy:
   // Aisle direction arrows
   ctx.strokeStyle = 'rgba(235, 235, 220, 0.35)';
   ctx.lineWidth = 2;
-  for (let x = PARKING.minX + 80; x < PARKING.maxX - 40; x += 160) {
-    const cy = (PARKING_AISLE.minY + PARKING_AISLE.maxY) / 2;
+  for (const aisle of [PARKING_AISLE, PARKING_AISLE_2]) for (let x = PARKING.minX + 80; x < PARKING.maxX - 40; x += 160) {
+    const cy = (aisle.minY + aisle.maxY) / 2;
     seg(ctx, ox, oy, x, cy, x + 40, cy);
     seg(ctx, ox, oy, x + 40, cy, x + 30, cy - 8);
     seg(ctx, ox, oy, x + 40, cy, x + 30, cy + 8);
   }
   // Stall lines
   ctx.strokeStyle = 'rgba(235, 235, 220, 0.75)';
-  for (const row of [STALLS_ROW_A, STALLS_ROW_B]) {
-    const north = row === STALLS_ROW_A;
+  for (const row of [STALLS_ROW_A, STALLS_ROW_B, STALLS_ROW_C, STALLS_ROW_D]) {
+    const north = NORTH_OF_AISLE.has(row);
     const y0 = north ? row[0].y - 85 : row[0].y - 80;
     const y1 = north ? row[0].y + 80 : row[0].y + 85;
     for (let i = 0; i <= row.length; i++) {
@@ -374,6 +422,60 @@ export function drawOutsideGround(ctx: CanvasRenderingContext2D, ox: number, oy:
       quad(ctx, ox, oy, { minX: s.x - 24, maxX: s.x + 24, minY: wy, maxY: wy + 6 });
       ctx.fill();
     }
+  }
+  // Reserved stalls: painted bays, the striped access aisle + curb ramp, the van's lowered lift
+  for (const r of RESERVED_STALLS) {
+    const north = r.y === STALLS_ROW_A[0].y;
+    const bay = { minX: r.x - STALL_WIDTH / 2 + 3, maxX: r.x + STALL_WIDTH / 2 - 3, minY: north ? r.y - 82 : r.y - 77, maxY: north ? r.y + 77 : r.y + 82 };
+    const c = p(ox, oy, r.x, r.y);
+    if (r.kind === 'aisle') {
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
+      ctx.lineWidth = 2;
+      // diagonal hatching, clipped to the aisle (world direction (1, -1.6) reads as a slant on screen)
+      for (let y = bay.minY; y < bay.maxY + (bay.maxX - bay.minX) * 1.6; y += 26) {
+        let x0 = bay.minX, y0 = y;
+        if (y0 > bay.maxY) { x0 += (y0 - bay.maxY) / 1.6; y0 = bay.maxY; }
+        let x1 = bay.maxX, y1 = y - (bay.maxX - bay.minX) * 1.6;
+        if (y1 < bay.minY) { x1 = bay.minX + (y - bay.minY) / 1.6; y1 = bay.minY; }
+        if (x1 > x0) seg(ctx, ox, oy, x0, y0, x1, y1);
+      }
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
+      seg(ctx, ox, oy, bay.minX, bay.minY, bay.minX, bay.maxY);
+      seg(ctx, ox, oy, bay.maxX, bay.minY, bay.maxX, bay.maxY);
+      // curb ramp into the sidewalk at the aisle's back end
+      ctx.fillStyle = '#c9c3b6';
+      quad(ctx, ox, oy, { minX: bay.minX + 14, maxX: bay.maxX - 14, minY: PARKING_SIDEWALK.minY + 8, maxY: PARKING.minY + 4 });
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90, 84, 74, 0.6)';
+      ctx.lineWidth = 1;
+      for (let x = bay.minX + 22; x < bay.maxX - 18; x += 8) seg(ctx, ox, oy, x, PARKING_SIDEWALK.minY + 10, x, PARKING.minY + 2);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.85)';
+      quad(ctx, ox, oy, { minX: bay.minX + 14, maxX: bay.maxX - 14, minY: PARKING.minY - 8, maxY: PARKING.minY + 4 });
+      ctx.fill();
+      // the van's side lift, lowered onto the aisle
+      ctx.fillStyle = '#6b7280';
+      quad(ctx, ox, oy, { minX: bay.maxX - 46, maxX: bay.maxX - 4, minY: r.y - 30, maxY: r.y + 22 });
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2;
+      seg(ctx, ox, oy, bay.maxX - 46, r.y - 30, bay.maxX - 46, r.y + 22);
+      continue;
+    }
+    ctx.fillStyle = r.kind === 'couple' ? 'rgba(244, 114, 182, 0.35)' : r.kind === 'family' ? 'rgba(250, 204, 21, 0.25)' : 'rgba(37, 99, 235, 0.45)';
+    quad(ctx, ox, oy, bay);
+    ctx.fill();
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.direction = 'rtl';
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+    if (r.kind === 'accessible' || r.kind === 'van') {
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillText('♿', c.x, c.y + 10);
+    } else {
+      ctx.font = 'bold 13px "Heebo", sans-serif';
+      ctx.fillText(r.kind === 'couple' ? '💍 חתן וכלה' : 'משפחה קרובה', c.x, c.y + 4);
+    }
+    ctx.restore();
   }
 
   // --- COURTYARD: stone border, lawns north (ceremony) and south (garden), stone path in the middle
@@ -1168,9 +1270,17 @@ export function getOutsideDrawables(ctx: CanvasRenderingContext2D, ox: number, o
     [PARKING.maxX - 30, PARKING.minY + 30],
     [PARKING.minX + 30, PARKING.maxY - 30],
     [PARKING.maxX - 30, PARKING.maxY - 30],
+    ...PARKING_MID_LAMPS,
   ]) {
     list.push({ sortY: at(x, y), draw: () => streetLamp(ctx, ox, oy, x, y, t) });
   }
   list.push({ sortY: at(PARKING.minX + 12, PARKING_AISLE.minY - 10), draw: () => parkingSign(ctx, ox, oy, PARKING.minX + 12, PARKING_AISLE.minY - 10) });
+  for (const r of RESERVED_STALLS) {
+    if (r.kind === 'aisle') continue;
+    const north = r.y === STALLS_ROW_A[0].y;
+    const sy = north ? r.y - 92 : r.y + 92;
+    const caption = r.kind === 'accessible' ? 'נכים' : r.kind === 'van' ? 'נכים · מעלון' : r.kind === 'couple' ? 'חתן וכלה' : 'משפחה';
+    list.push({ sortY: at(r.x, sy), draw: () => parkingSign(ctx, ox, oy, r.x, sy, caption) });
+  }
   return list;
 }

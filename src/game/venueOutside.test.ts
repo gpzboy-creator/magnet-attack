@@ -99,3 +99,23 @@ test('chuppah island: the bridge leads from the aisle to the stage, the water bl
   assert.equal(groundZ(CHUPPAH_POS.x, CHUPPAH_POS.y), STAGE_TOP_Z);
   assert.equal(groundZ(BRIDGE_FOOT.x - 30, CHUPPAH_POS.y), 0);
 });
+
+test('parking (22.11): 36 stalls, reserved stalls by the plaza, a walkable sidewalk all around', async () => {
+  const v = await import('./venueOutside.ts');
+  const rows = [v.STALLS_ROW_A, v.STALLS_ROW_B, v.STALLS_ROW_C, v.STALLS_ROW_D];
+  assert.equal(rows.flat().length, 36);
+  const kinds = v.RESERVED_STALLS.map((r) => r.kind).sort();
+  assert.deepEqual(kinds, ['accessible', 'aisle', 'couple', 'family', 'van']);
+  // the access aisle and the couple's stall stay empty; cars in accessible stalls carry a permit
+  const at = (s: { x: number; y: number }) => v.PARKED_CARS.find((c) => Math.abs(c.x - s.x) < 20 && Math.abs(c.y - s.y) < 20);
+  for (const r of v.RESERVED_STALLS) {
+    const car = at(r);
+    if (r.kind === 'aisle' || r.kind === 'couple') assert.equal(car, undefined, r.kind);
+    if (car && (r.kind === 'accessible' || r.kind === 'van')) assert.equal(car.badge, true);
+  }
+  assert.equal(at(v.PLAYER_CAR), undefined, 'no guest car on the photographer\'s stall');
+  // sidewalk corners are walkable, and the lot clears the hedge buffer
+  const S = v.PARKING_SIDEWALK;
+  for (const [x, y] of [[S.minX + 5, S.minY + 5], [S.maxX - 5, S.maxY - 5]]) assert.ok(v.isWalkableOutside(x, y));
+  assert.ok(S.minX >= v.BUFFER.maxX);
+});

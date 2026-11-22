@@ -116,7 +116,7 @@ npm run build          # vite build → dist/
 | בר החצר | x ≈1150–1259, y ≈444–590 | `RECEPTION_BAR`, `render/receptionBar.ts` |
 | חופה (אי בבריכה) | 1380, −200; שביל לאורך y=−200 מ-x 915 | `chuppahIsland.ts`, `ceremonyPhase.ts` |
 | רחבת כניסה | x 1800–2020, y 40–430 | `PLAZA` |
-| חניית אורחים (כולל רכב הצלם) | x 2090–2570, y −70–530 | `PARKING`, `PLAYER_CAR` |
+| חניית אורחים (כולל רכב הצלם) | x 2140–3250, y 15–990: 4 שורות של 9 על שני מעברים, מדרכה מסביב (±45); ליד הרחבה: נכים + שביל גישה עם רמפה + מעלון (שורה A), חתן וכלה + משפחה (שורה B) | `PARKING`, `PARKING_SIDEWALK`, `RESERVED_STALLS`, `PLAYER_CAR`, `render/parkedCars.ts` |
 | חצר שירות + מטבח | x 470–680, y −640 – −170; מטבח y −636 – −566 | `SERVICE_YARD`, `KITCHEN` |
 
 כיוונים במסך: +x = למטה-ימינה, +y = למטה-שמאלה, −x = למעלה-שמאלה, −y = למעלה-ימינה.
