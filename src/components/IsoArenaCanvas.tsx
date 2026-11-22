@@ -117,6 +117,7 @@ import { HALL_BAR_BOX } from '../game/hallBar';
 import { updateGuestAtBar } from '../game/hallBarVisits';
 import { createGameState } from '../game/gameState';
 import { createEveningFlow } from '../game/eveningFlow';
+import { eveningStartSpot } from '../game/eveningStart';
 import { everyoneUp, seatEveryone, stepCrowd } from '../game/crowdControl';
 import { COUPLE_ROAM_SPOTS, createCoupleHall, isCoupleAtChuppah } from '../game/coupleHall';
 import { runSystems } from '../game/systems';
@@ -127,7 +128,6 @@ import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout'
 import { drawGuestHearts } from '../render/guestHearts';
 import { isDancePhase, isHallPhase, rateArrivalShot } from '../game/eventPhases';
 import {
-  PHOTO_SPOT,
   HALL_EXIT,
   OUTSIDE_OBSTACLES,
   PLAYER_CAR,
@@ -2264,26 +2264,13 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
           state.evening.phaseIntroTimer = Math.max(0, state.evening.phaseIntroTimer - simDt);
           if (!isHallPhase(state.evening.phase)) {
             if (!arrivalPlayerPlaced) {
-              // Start the evening at the lobby photo wall
-              player.x = PHOTO_SPOT.x - 60;
-              player.y = PHOTO_SPOT.y + 40;
+              // Start the evening at the lobby photo wall (or the ?spawn= debug spot) — eveningStart.ts
+              const start = eveningStartSpot(window.location.search);
+              player.x = start.x;
+              player.y = start.y;
               player.direction = 'NE';
               arrivalPlayerPlaced = true;
-              // Debug: ?spawn=parking | dj starts the photographer there (for checking art)
-              const spawn = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('spawn') : null;
-              if (spawn === 'parking') {
-                player.x = PLAYER_CAR_TRUNK_SPOT.x;
-                player.y = PLAYER_CAR_TRUNK_SPOT.y + 30;
-              } else if (spawn === 'dj') {
-                player.x = -40;
-                player.y = -170;
-              }
-              if (spawn) (window as unknown as { __player?: unknown }).__player = player;
-              if (spawn && /^-?\d+,-?\d+$/.test(spawn)) {
-                const [sx, sy] = spawn.split(',').map(Number);
-                player.x = sx;
-                player.y = sy;
-              }
+              if (start.debug) (window as unknown as { __player?: unknown }).__player = player;
               // Debug: ?phase=dancing skips the reception (and the chuppah), ?phase=ceremony goes straight to the chuppah
               flow.debugJump(new URLSearchParams(window.location.search).get('phase'));
               if (new URLSearchParams(window.location.search).get('djthrow') === '1') djState.nextThrowIn = 4;
