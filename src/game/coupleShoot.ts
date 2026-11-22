@@ -5,8 +5,9 @@
  *            suite; the groom waits in the lobby by the suite's door.
  *   bride  — only the bride, in the suite: BRIDE_SHOTS photos of her (no time limit).
  *   tour   — she joins the groom and both follow the photographer (along his own path) for TOUR_SEC.
- *            Three corners have a gold ring; a shot of the couple while both stand in a ring is the
- *            corner's gold photo. Shots elsewhere are regular photos.
+ *            All unfinished corner rings are shown simultaneously; bringing the couple to a ring
+ *            makes them walk to its center and pose facing the photographer. Taking CORNER_SHOTS (3)
+ *            photos completes the corner so the couple follows the photographer to the next spot.
  *   home   — back to the suite; then the reception starts.
  *
  * Couple photos give score only (no magnets to print in this phase).
@@ -19,8 +20,13 @@ import { CHUPPAH_SPOTS } from './chuppahIsland.ts';
 
 export const COUPLE_SHOOT = {
   brideShots: 3,
+  cornerShots: 3,
   tourSec: 60,
   cornerRadius: 70,
+  /** If the photographer walks farther than this from a posing corner, the couple resumes following. */
+  cornerReleaseRadius: 260,
+  /** Half-spacing between bride and groom when posing at a corner's center. */
+  poseHalfGap: 14,
   walkSpeed: 90,
   followGap: 46,
   scoreBride: 300,
@@ -94,12 +100,22 @@ export function routeHome(from: Point): Point[] {
   return pts;
 }
 
+function facePoint(m: CoupleShootActor, target: Point): void {
+  const a = worldToIso(m.x, m.y);
+  const b = worldToIso(target.x, target.y);
+  if (Math.hypot(b.x - a.x, b.y - a.y) > 0.5) {
+    m.direction = angleToIsoDirection(Math.atan2(b.y - a.y, b.x - a.x));
+  }
+}
+
 export function createCoupleShoot(onDone: () => void) {
   let stage: CoupleShootStage = 'done';
   let legs: Point[][] = [[], []];
   let brideShots = 0;
   let tourLeft: number = COUPLE_SHOOT.tourSec;
   let cornersDone = new Set<CoupleCorner['id']>();
+  let cornerShotCounts = new Map<CoupleCorner['id'], number>();
+  let posingCorner: CoupleCorner | null = null;
   let trail: Point[] = [];
   let homeSafety = 0;
 
@@ -153,8 +169,24 @@ export function createCoupleShoot(onDone: () => void) {
     return null;
   }
 
+  /** Detect when the photographer brings the couple to an unfinished corner ring. */
+  function findEnteredCorner(couple: CoupleShootActor[], player: Point): CoupleCorner | null {
+    for (const c of COUPLE_CORNERS) {
+      if (cornersDone.has(c.id)) continue;
+      const playerDist = Math.hypot(player.x - c.x, player.y - c.y);
+      if (playerDist > COUPLE_SHOOT.cornerReleaseRadius) continue;
+      const coupleInRing = couple.some((m) => Math.hypot(m.x - c.x, m.y - c.y) <= COUPLE_SHOOT.cornerRadius);
+      const playerBroughtClose =
+        playerDist <= COUPLE_SHOOT.cornerRadius &&
+        couple.some((m) => Math.hypot(m.x - c.x, m.y - c.y) <= COUPLE_SHOOT.cornerRadius + 85);
+      if (coupleInRing || playerBroughtClose) return c;
+    }
+    return null;
+  }
+
   function goHome(couple: CoupleShootActor[]) {
     stage = 'home';
+    posingCorner = null;
     homeSafety = 30;
     const spots = [SUITE_SPOTS.bride, SUITE_SPOTS.groom];
     legs = couple.map((m, i) => [...routeHome(m), spots[i]]);
@@ -174,12 +206,20 @@ export function createCoupleShoot(onDone: () => void) {
     get cornersDone(): ReadonlySet<CoupleCorner['id']> {
       return cornersDone;
     },
+    get posingCorner(): CoupleCorner | null {
+      return posingCorner;
+    },
+    cornerShotsOf(id: CoupleCorner['id']): number {
+      return cornerShotCounts.get(id) ?? 0;
+    },
 
     start(couple: CoupleShootActor[]) {
       stage = 'arrive';
       brideShots = 0;
       tourLeft = COUPLE_SHOOT.tourSec;
       cornersDone = new Set();
+      cornerShotCounts = new Map();
+      posingCorner = null;
       trail = [];
       couple.forEach((m, i) => {
         m.x = COUPLE_START[i].x;
@@ -196,6 +236,7 @@ export function createCoupleShoot(onDone: () => void) {
     /** Debug (?phase= after the couple shoot): end it at once (the reception puts them in the suite). */
     skip() {
       stage = 'done';
+      posingCorner = null;
     },
 
     step(couple: CoupleShootActor[], dt: number, player: Point) {
@@ -232,17 +273,48 @@ export function createCoupleShoot(onDone: () => void) {
       }
 
       if (stage === 'tour') {
-        const last = trail[trail.length - 1];
-        if (!last || Math.hypot(player.x - last.x, player.y - last.y) > 10) {
-          trail.push({ x: player.x, y: player.y });
-          if (trail.length > 400) trail.shift();
+        // Release from posing if the corner was finished or the photographer walked far away
+        if (posingCorner) {
+          const playerDist = Math.hypot(player.x - posingCorner.x, player.y - posingCorner.y);
+          if (cornersDone.has(posingCorner.id) || playerDist > COUPLE_SHOOT.cornerReleaseRadius) {
+            posingCorner = null;
+            trail = [{ x: player.x, y: player.y }];
+          }
         }
-        couple.forEach((m, i) => {
-          if (m.celebrateTimer > 0.6) return; // posing for a corner photo
-          const target = trailPoint(player, COUPLE_SHOOT.followGap + i * 30);
-          const far = Math.hypot(target.x - m.x, target.y - m.y);
-          if (far > 6) walk(m, target, Math.min(260, Math.max(COUPLE_SHOOT.walkSpeed, far * 2.2)), dt);
-        });
+
+        // Lock onto a corner when the photographer brings the couple into it
+        if (!posingCorner) {
+          const entered = findEnteredCorner(couple, player);
+          if (entered) {
+            posingCorner = entered;
+            const remaining = COUPLE_SHOOT.cornerShots - (cornerShotCounts.get(entered.id) ?? 0);
+            say(bride, `📸 נעמדים באמצע! עוד ${remaining} תמונות`, 2.4);
+          }
+        }
+
+        if (posingCorner) {
+          const targets: [Point, Point] = [
+            { x: posingCorner.x - COUPLE_SHOOT.poseHalfGap, y: posingCorner.y },
+            { x: posingCorner.x + COUPLE_SHOOT.poseHalfGap, y: posingCorner.y },
+          ];
+          couple.forEach((m, i) => {
+            const arrived = walk(m, targets[i], COUPLE_SHOOT.walkSpeed * 1.4, dt);
+            if (arrived) facePoint(m, player);
+          });
+        } else {
+          const last = trail[trail.length - 1];
+          if (!last || Math.hypot(player.x - last.x, player.y - last.y) > 10) {
+            trail.push({ x: player.x, y: player.y });
+            if (trail.length > 400) trail.shift();
+          }
+          couple.forEach((m, i) => {
+            if (m.celebrateTimer > 0.6) return; // brief beat after completing a corner
+            const target = trailPoint(player, COUPLE_SHOOT.followGap + i * 30);
+            const far = Math.hypot(target.x - m.x, target.y - m.y);
+            if (far > 6) walk(m, target, Math.min(260, Math.max(COUPLE_SHOOT.walkSpeed, far * 2.2)), dt);
+          });
+        }
+
         tourLeft = Math.max(0, tourLeft - dt);
         if (tourLeft <= 0 || cornersDone.size === COUPLE_CORNERS.length) goHome(couple);
         return;
@@ -273,19 +345,45 @@ export function createCoupleShoot(onDone: () => void) {
         return { score: COUPLE_SHOOT.scoreBride, icon: '👰', color: '#fbbf24', textHe: `👰 הכלה ${brideShots}/${COUPLE_SHOOT.brideShots}` };
       }
       if (stage === 'tour') {
-        const corner = inCorner(couple);
-        if (corner) {
-          cornersDone.add(corner.id);
-          couple.forEach((m) => (m.celebrateTimer = 1.6));
-          return { score: COUPLE_SHOOT.scoreCorner, icon: '✨', color: '#fbbf24', textHe: `✨ ${corner.nameHe} — תמונת זהב!` };
+        const corner = posingCorner ?? inCorner(couple);
+        if (corner && !cornersDone.has(corner.id)) {
+          const count = (cornerShotCounts.get(corner.id) ?? 0) + 1;
+          cornerShotCounts.set(corner.id, count);
+          if (count >= COUPLE_SHOOT.cornerShots) {
+            cornersDone.add(corner.id);
+            posingCorner = null;
+            trail = [{ x: player.x, y: player.y }];
+            couple.forEach((m) => (m.celebrateTimer = 1.0));
+            say(
+              couple[0],
+              cornersDone.size === COUPLE_CORNERS.length
+                ? '💕 מושלם! סיימנו את כל הפינות'
+                : '✨ מעולה! ממשיכים למיקום הבא'
+            );
+            return {
+              score: COUPLE_SHOOT.scoreCorner,
+              icon: '✨',
+              color: '#fbbf24',
+              textHe: `✨ ${corner.nameHe} הושלם (${count}/${COUPLE_SHOOT.cornerShots})!`,
+            };
+          }
+          couple.forEach((m) => (m.celebrateTimer = 0.45));
+          return {
+            score: COUPLE_SHOOT.scoreCorner,
+            icon: '📸',
+            color: '#fbbf24',
+            textHe: `📸 ${corner.nameHe} ${count}/${COUPLE_SHOOT.cornerShots}`,
+          };
         }
       }
       return { score: COUPLE_SHOOT.scoreRegular, icon: '📸', color: '#e2e8f0', textHe: '📸 תמונה של הזוג' };
     },
 
-    /** The ring the couple can stand in right now (drawn with "כאן" over the couple). */
+    /** The ring the couple is posing/standing in right now. */
     activeCorner(couple: CoupleShootActor[]): CoupleCorner | null {
-      return stage === 'tour' ? inCorner(couple) : null;
+      if (stage !== 'tour') return null;
+      if (posingCorner && !cornersDone.has(posingCorner.id)) return posingCorner;
+      return inCorner(couple);
     },
 
     get labelHe(): string {
@@ -293,7 +391,12 @@ export function createCoupleShoot(onDone: () => void) {
       if (stage === 'bride') return `👰 צלם את הכלה בחדר · ${brideShots}/${COUPLE_SHOOT.brideShots}`;
       if (stage === 'tour') {
         const s = Math.ceil(tourLeft);
-        return `📸 פינות ${cornersDone.size}/${COUPLE_CORNERS.length} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · הזוג הולך אחריך`;
+        const clock = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        if (posingCorner) {
+          const done = cornerShotCounts.get(posingCorner.id) ?? 0;
+          return `📸 ${posingCorner.nameHe} · ${done}/${COUPLE_SHOOT.cornerShots} תמונות · ${clock}`;
+        }
+        return `📸 פינות ${cornersDone.size}/${COUPLE_CORNERS.length} · ${clock} · הבא את הזוג לעיגול`;
       }
       if (stage === 'home') return '🚪 הזוג חוזר לחדר · עוד רגע מגיעים האורחים';
       return '';

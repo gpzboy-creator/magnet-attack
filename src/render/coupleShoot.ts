@@ -1,6 +1,7 @@
 /**
- * The couple shoot's marks (coupleShoot.ts): a dashed gold ring on the floor at each corner still to
- * shoot (and by the bride in the suite), and a "כאן" tag over the couple while they stand in a ring.
+ * The couple shoot's marks (coupleShoot.ts): dashed gold rings on the floor for ALL remaining
+ * corners simultaneously (with each spot's label), and a live shot counter ("📸 צלם! 1/3") over the
+ * couple while they pose at a ring's center.
  */
 
 import { worldToIso } from '../game/rules';
@@ -63,10 +64,20 @@ export function pushCoupleShootMarks(
   for (const c of COUPLE_CORNERS) {
     if (shoot.cornersDone.has(c.id)) continue;
     const p = at(c.x, c.y);
-    drawables.push({ sortY: p.sortY - 60, draw: () => ring(ctx, p.x, p.y, COUPLE_SHOOT.cornerRadius, live?.id === c.id) });
+    const isLive = live?.id === c.id;
+    const taken = shoot.cornerShotsOf(c.id);
+    drawables.push({ sortY: p.sortY - 60, draw: () => ring(ctx, p.x, p.y, COUPLE_SHOOT.cornerRadius, isLive) });
+    if (!isLive) {
+      const label = taken > 0 ? `📍 ${c.nameHe} (${taken}/${COUPLE_SHOOT.cornerShots})` : `📍 ${c.nameHe}`;
+      drawables.push({ sortY: p.sortY + 120, draw: () => tag(ctx, p.x, p.y - 34, label, 'rgba(28, 25, 23, 0.85)') });
+    }
   }
   if (live && couple.length >= 2) {
+    const taken = shoot.cornerShotsOf(live.id);
     const p = at((couple[0].x + couple[1].x) / 2, (couple[0].y + couple[1].y) / 2);
-    drawables.push({ sortY: p.sortY + 400, draw: () => tag(ctx, p.x, p.y - 118, '📸 כאן', 'rgba(161, 98, 7, 0.94)') });
+    drawables.push({
+      sortY: p.sortY + 400,
+      draw: () => tag(ctx, p.x, p.y - 118, `📸 צלם! ${taken}/${COUPLE_SHOOT.cornerShots}`, 'rgba(161, 98, 7, 0.94)'),
+    });
   }
 }

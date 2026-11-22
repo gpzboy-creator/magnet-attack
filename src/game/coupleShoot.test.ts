@@ -19,7 +19,7 @@ test('the couple walks from their car to the suite: the bride inside, the groom 
   assert.ok(couple[1].y < 380, 'the groom stays outside the suite');
 });
 
-test('bride stage: only the bride, only from inside the suite, three shots; then the tour, corners and home', () => {
+test('bride stage: only the bride, only from inside the suite, three shots; then the tour, 3-shot corners and home', () => {
   let done = 0;
   const couple = [actor(), actor()];
   const sh = createCoupleShoot(() => done++);
@@ -31,20 +31,63 @@ test('bride stage: only the bride, only from inside the suite, three shots; then
   for (let i = 0; i < COUPLE_SHOOT.brideShots; i++) assert.equal(sh.onShot(couple[0], couple, inSuite)?.score, COUPLE_SHOOT.scoreBride);
   run(sh, couple, inSuite, 10);
   assert.equal(sh.stage, 'tour');
-  // a corner: both in the ring → gold, once
+
+  // Bringing the couple into a corner makes them pose at the center even as the photographer steps back to shoot
   const c = COUPLE_CORNERS[1];
-  couple.forEach((m, i) => { m.x = c.x + i * 10; m.y = c.y; });
+  couple[0].x = c.x + COUPLE_SHOOT.cornerRadius - 10;
+  couple[0].y = c.y;
+  couple[1].x = c.x + COUPLE_SHOOT.cornerRadius + 20;
+  couple[1].y = c.y;
+  const shootSpot = { x: c.x + 110, y: c.y + 40 };
+  run(sh, couple, shootSpot, 3);
+  assert.equal(sh.posingCorner?.id, c.id);
   assert.equal(sh.activeCorner(couple)?.id, c.id);
-  assert.equal(sh.onShot(couple[0], couple, { x: c.x + 80, y: c.y })?.score, COUPLE_SHOOT.scoreCorner);
+  assert.ok(Math.hypot(couple[0].x - (c.x - COUPLE_SHOOT.poseHalfGap), couple[0].y - c.y) < 5, 'bride stands at circle center');
+  assert.ok(Math.hypot(couple[1].x - (c.x + COUPLE_SHOOT.poseHalfGap), couple[1].y - c.y) < 5, 'groom stands at circle center');
+
+  // 3 shots complete the corner and release the couple to follow to the next location
+  for (let i = 1; i <= COUPLE_SHOOT.cornerShots; i++) {
+    assert.equal(sh.onShot(couple[0], couple, shootSpot)?.score, COUPLE_SHOOT.scoreCorner);
+    assert.equal(sh.cornerShotsOf(c.id), i);
+    if (i < COUPLE_SHOOT.cornerShots) {
+      assert.equal(sh.cornersDone.has(c.id), false);
+      assert.equal(sh.posingCorner?.id, c.id);
+    }
+  }
+  assert.equal(sh.cornersDone.has(c.id), true);
+  assert.equal(sh.posingCorner, null);
   assert.equal(sh.activeCorner(couple), null);
-  assert.equal(sh.onShot(couple[0], couple, { x: c.x + 80, y: c.y })?.score, COUPLE_SHOOT.scoreRegular);
+  assert.equal(sh.onShot(couple[0], couple, shootSpot)?.score, COUPLE_SHOOT.scoreRegular);
+
   // time runs out → home → done
-  run(sh, couple, { x: c.x + 80, y: c.y }, COUPLE_SHOOT.tourSec + 1);
+  run(sh, couple, shootSpot, COUPLE_SHOOT.tourSec + 1);
   assert.equal(sh.stage, 'home');
   run(sh, couple, { x: 0, y: 0 }, 40);
   assert.equal(sh.stage, 'done');
   assert.equal(done, 1);
   assert.equal(sh.onShot(couple[0], couple, { x: 0, y: 0 }), null, 'after the shoot, a normal photo');
+});
+
+test('walking far away from a posing corner releases the couple so they follow again', () => {
+  const couple = [actor(), actor()];
+  const sh = createCoupleShoot(() => {});
+  sh.start(couple);
+  run(sh, couple, { x: 0, y: 0 }, 60);
+  const inSuite = { x: 640, y: 520 };
+  for (let i = 0; i < COUPLE_SHOOT.brideShots; i++) sh.onShot(couple[0], couple, inSuite);
+  run(sh, couple, inSuite, 10);
+
+  const c = COUPLE_CORNERS[0];
+  couple[0].x = c.x;
+  couple[0].y = c.y;
+  couple[1].x = c.x + 15;
+  couple[1].y = c.y;
+  run(sh, couple, { x: c.x + 90, y: c.y }, 1);
+  assert.equal(sh.posingCorner?.id, c.id);
+
+  // Photographer walks far away → couple stops posing and follows
+  run(sh, couple, { x: c.x + COUPLE_SHOOT.cornerReleaseRadius + 50, y: c.y }, 0.2);
+  assert.equal(sh.posingCorner, null);
 });
 
 test('home route from the chuppah goes back along the aisle, not across the pool', () => {
