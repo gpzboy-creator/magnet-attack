@@ -104,9 +104,6 @@ export const ARRIVAL = {
   peakEndSec: 1.35,
   /** Spacing of the little queue that forms when guests arrive close together. */
   queueSpacing: 28,
-  goldBonus: 150,
-  okBonus: 60,
-  missPenalty: 30,
   /** Safety: the phase ends after this long even if someone is still walking. */
   maxPhaseSec: 120,
 } as const;

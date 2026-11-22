@@ -8,6 +8,7 @@ export interface VirtualInputState {
   isShooting: boolean;
   isDashing: boolean;
   triggerStation: boolean;
+  triggerPromise?: boolean;
 }
 
 interface MobileControlsProps {

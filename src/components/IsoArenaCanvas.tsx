@@ -130,6 +130,7 @@ import { pushDrinkWaiters } from '../render/drinkWaiters';
 import { constrainToWalkable, insideHallFloor, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
 import { drawGuestHearts } from '../render/guestHearts';
+import { drawBallroomVignette } from '../render/vignette';
 import { isDancePhase, isHallPhase } from '../game/eventPhases';
 import {
   HALL_EXIT,
@@ -324,7 +325,7 @@ const FLOOR_OBSTACLES: FloorObstacle[] = [
   ...OUTSIDE_OBSTACLES,
 ];
 
-export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
+export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
   gameState,
   atlas,
   sheetCanvas,
@@ -2266,7 +2267,8 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
           if (wantsAction && (player.isNearStation || player.isNearBoard)) {
             executeStationProduction();
           }
-          if (input.keysJustPressed.has('KeyQ')) {
+          if (input.keysJustPressed.has('KeyQ') || Boolean(vInput?.triggerPromise)) {
+            if (vInput?.triggerPromise) vInput.triggerPromise = false;
             const n = mood.promiseLastShot(moodBook, gameClock);
             player.stationFeedbackText = n > 0 ? `🤝 זה למגנט! הבטחת ל-${n} ${n === 1 ? 'אורח' : 'אורחים'} — עכשיו לעמוד בזה` : '🤝 מבטיחים מגנט רק מיד אחרי צילום 📸';
             player.stationFeedbackTimer = 2.4;
@@ -4866,21 +4868,8 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
       // Restore worldZoom transform before drawing screen-space vignette
       ctx.restore();
 
-      // Subtle Cinematic Warm Ballroom Vignette around Screen Perimeter
-      {
-        const vig = ctx.createRadialGradient(
-          viewW * 0.5,
-          viewH * 0.5,
-          Math.min(viewW, viewH) * 0.36,
-          viewW * 0.5,
-          viewH * 0.5,
-          Math.max(viewW, viewH) * 0.72
-        );
-        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vig.addColorStop(1, 'rgba(12, 6, 4, 0.42)');
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, viewW, viewH);
-      }
+      // Subtle Cinematic Warm Ballroom Vignette around Screen Perimeter (cached on resize)
+      drawBallroomVignette(ctx, viewW, viewH);
 
       // EVENT PHASE: title card when a phase starts + live arrival progress (screen space, arrivalOverlay.ts)
       if (stateRef.current === 'playing') {
@@ -4980,4 +4969,4 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
       />
     </div>
   );
-};
+});

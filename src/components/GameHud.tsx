@@ -95,6 +95,7 @@ interface GameHudProps {
   onTakeMagnet?: () => void;
   onOpenBoardModal?: () => void;
   onOpenWorkstationModal?: () => void;
+  onPromiseMagnet?: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +186,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onCallGuests,
   onOpenBoardModal,
   onOpenWorkstationModal,
+  onPromiseMagnet,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [upgradesOpen, setUpgradesOpen] = useState(false);
@@ -553,8 +555,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           // a click on the button must not also fire the camera (the canvas listens on window)
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => {
-            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ', key: 'q' }));
-            window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyQ', key: 'q' }));
+            onPromiseMagnet?.();
           }}
           style={{
             position: 'fixed',

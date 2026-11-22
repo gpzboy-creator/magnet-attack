@@ -19,6 +19,7 @@ import {
 } from './game/spriteExtractor';
 import { sound } from './game/sound';
 import { shouldRestartOnKeyR } from './game/canvasInput';
+import { hudSnapshotEquals } from './game/hudSync';
 import { loadSavedData, recordRunResult, saveSavedData } from './game/storage';
 import { GameHud, HudSnapshot } from './components/GameHud';
 import { IsoArenaCanvas } from './components/IsoArenaCanvas';
@@ -269,7 +270,13 @@ export default function App() {
       savedBestRef.current = Math.round(snapshot.bestScore);
       saveSavedData({ bestScore: savedBestRef.current });
     }
-    setHud(snapshot);
+    setHud((prev) => (hudSnapshotEquals(prev, snapshot) ? prev : snapshot));
+  }, []);
+
+  const handleOpenBoardModal = useCallback(() => setIsBoardModalOpen(true), []);
+  const handleOpenWorkstationModal = useCallback(() => setIsWorkstationModalOpen(true), []);
+  const handlePromiseMagnet = useCallback(() => {
+    virtualInputRef.current.triggerPromise = true;
   }, []);
 
   const handleGameOver = useCallback(
@@ -395,8 +402,8 @@ export default function App() {
         takeMagnetTrigger={takeMagnetTrigger}
         upgradeRequest={upgradeRequest}
         virtualInputRef={virtualInputRef}
-        onOpenBoardModal={() => setIsBoardModalOpen(true)}
-        onOpenWorkstationModal={() => setIsWorkstationModalOpen(true)}
+        onOpenBoardModal={handleOpenBoardModal}
+        onOpenWorkstationModal={handleOpenWorkstationModal}
         onHudUpdate={handleHudUpdate}
         onGameOver={handleGameOver}
       />
@@ -426,8 +433,9 @@ export default function App() {
           onStationAction={handleStationAction}
           onCallGuests={handleCallGuests}
           onTakeMagnet={handleTakeMagnet}
-          onOpenBoardModal={() => setIsBoardModalOpen(true)}
-          onOpenWorkstationModal={() => setIsWorkstationModalOpen(true)}
+          onOpenBoardModal={handleOpenBoardModal}
+          onOpenWorkstationModal={handleOpenWorkstationModal}
+          onPromiseMagnet={handlePromiseMagnet}
         />
       )}
 

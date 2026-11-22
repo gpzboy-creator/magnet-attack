@@ -121,6 +121,8 @@
 
 **22.11 — קלט הקנבס (`canvasInput.ts`) + מולטי-טאץ' + הגנת R + `localStorage` ✅:** קלט מקלדת/עכבר/מגע פורק מ-`IsoArenaCanvas.tsx` ל-`src/game/canvasInput.ts` (הקובץ הראשי 5,068 → 4,983, `stateLets` 63 → 59). תוקן באג מולטי-טאץ' (מעקב לפי `touch.identifier` ב-`changedTouches` כדי שהאגודל השמאלי על הג'ויסטיק לא יחסום צילום בימין), מקש `R` מאתחל עכשיו רק מהשהיה/סיום ולא באמצע משחק (`shouldRestartOnKeyR`), ונוספה שמירה ל-`localStorage` ב-`src/game/storage.ts` (`bestScore`, `bestStars`, `muted`, `photographerScale`, `mobileControlsOverride`) עם בדיקות ב-`canvasInput.test.ts` ו-`storage.test.ts`.
 
+**22.11 — ביצועי ציור ו-React + כפתור הבטחה + ניקוי קוד מת ✅:** הווינייטה פורקה ל-`src/render/vignette.ts` עם קאש של הגרדיאנט לפי גודל מסך (הקובץ הראשי 4,983 → 4,972); `IsoArenaCanvas` נעטף ב-`React.memo` עם callbacks יציבים ו-`hudSnapshotEquals` (`src/game/hudSync.ts` + בדיקה) כדי לחסוך רינדורי React מיותרים ב-12.5Hz; כפתור "🤝 זה למגנט!" עבר מ-`KeyboardEvent` מזויף ל-`virtualInputRef.triggerPromise`; ונמחקו קבועי `ARRIVAL.goldBonus/okBonus/missPenalty` שכבר לא בשימוש (`eventPhases.ts`, `GAME_RULES.md`).
+
 **הבא בתור (מומלץ):** לפי REFACTOR_MAP — אזור הבא בתור. במשחק: צעד 4, שלב הזוגיות (קודם סקיצה של הפינות).
 
 **איך מתקדמים:** משימה ייעודית אחת בונה את השלד — `src/game/gameState.ts` (טיפוס + יצירה) ו-`src/game/systems.ts` (רשימת השלבים) — ומעבירה אליו נושא ראשון. אחרי זה, כל פירוק "העבר, אל תשנה" מעביר את המשתנים של האזור ללוח המצב ואת הקוד שלו לשלב ברשימה, במקום להשאיר אותם בקומפוננטה. דוגמה למצב הרצוי בקטן: ביקורי הבר (`hallBarVisits.ts`) — 2 שורות בלולאה, כל השאר במודול.
