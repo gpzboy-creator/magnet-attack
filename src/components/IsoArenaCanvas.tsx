@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { CHUPPAH_SPOTS, CHUPPAH_SPRITE, groundZ } from '../game/chuppahIsland';
 import { DJ_SET, PROP_SPRITES, drawPropSprite, type PropName } from '../game/venueProps';
-import { createDjState, updateDj, djFrame, napkinAlpha } from '../game/djNapkins';
+import { createDjState, updateDj, djFrame } from '../game/djNapkins';
 import {
   EnemyArchetype,
   GameState,
@@ -111,6 +111,7 @@ import { pushWorkstationChair } from '../render/workstationChair';
 import { pushHallTables } from '../render/hallTables';
 import { pushReceptionBar } from '../render/receptionBar';
 import { pushParkedCars } from '../render/parkedCars';
+import { pushDjNapkins } from '../render/djNapkins';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
 import { HALL_BAR_BOX } from '../game/hallBar';
@@ -3587,47 +3588,7 @@ export const IsoArenaCanvas: React.FC<IsoArenaCanvasProps> = ({
         },
       });
 
-      // DJ napkins: fluttering through the air, then lying on the dance floor
-      for (const n of djState.napkins) {
-        const ground = worldToIso(n.x, n.y, 0);
-        const air = worldToIso(n.x, n.y, n.z);
-        drawables.push({
-          sortY: ground.y + (n.landedFor < 0 ? 40 : -2),
-          draw: () => {
-            ctx.save();
-            ctx.globalAlpha = napkinAlpha(n);
-            if (n.landedFor < 0) {
-              ctx.fillStyle = 'rgba(0,0,0,0.25)';
-              ctx.fillRect(Math.round(originX + ground.x - 2), Math.round(originY + ground.y - 1), 4, 2);
-              ctx.translate(originX + air.x, originY + air.y);
-              ctx.rotate(n.angle);
-              ctx.scale(1, n.flutter);
-              ctx.fillStyle = '#475569';
-              ctx.fillRect(-5, -5, 10, 10);
-              ctx.fillStyle = n.tint;
-              ctx.fillRect(-4, -4, 8, 8);
-              ctx.fillStyle = 'rgba(148,163,184,0.8)';
-              ctx.fillRect(-4, 3, 8, 1);
-            } else {
-              const gx = Math.round(originX + ground.x);
-              const gy = Math.round(originY + ground.y);
-              ctx.fillStyle = n.tint;
-              ctx.strokeStyle = 'rgba(71,85,105,0.9)';
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.moveTo(gx - 7, gy);
-              ctx.lineTo(gx, gy - 3.5);
-              ctx.lineTo(gx + 7, gy);
-              ctx.lineTo(gx, gy + 3.5);
-              ctx.closePath();
-              ctx.fill();
-              ctx.stroke();
-            }
-            ctx.restore();
-          },
-        });
-      }
-
+      pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor (render/djNapkins.ts)
 
       // 2B. Banquet tables (src/render/hallTables.ts)
       pushHallTables(drawables, ctx, originX, originY, BANQUET_TABLES);
