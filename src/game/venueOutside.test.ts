@@ -119,3 +119,32 @@ test('parking (22.11): 36 stalls, reserved stalls by the plaza, a walkable sidew
   for (const [x, y] of [[S.minX + 5, S.minY + 5], [S.maxX - 5, S.maxY - 5]]) assert.ok(v.isWalkableOutside(x, y));
   assert.ok(S.minX >= v.BUFFER.maxX);
 });
+
+test('parked cars (22.11): never the same model (or a look-alike) next to itself, nor the same model + view twice in a row', async () => {
+  const v = await import('./venueOutside.ts');
+  const rows = { A: v.STALLS_ROW_A, B: v.STALLS_ROW_B, C: v.STALLS_ROW_C, D: v.STALLS_ROW_D };
+  const where = (c: { x: number; y: number }) => {
+    for (const [r, stalls] of Object.entries(rows)) {
+      const i = stalls.findIndex((s) => Math.abs(s.x - c.x) < 20 && Math.abs(s.y - c.y) < 20);
+      if (i >= 0) return { r, i };
+    }
+    return null;
+  };
+  const cars = v.PARKED_CARS.map((c) => ({ c, at: where(c) })).filter((x) => x.at) as Array<{ c: (typeof v.PARKED_CARS)[number]; at: { r: string; i: number } }>;
+  assert.ok(cars.length >= 25);
+  const near = (a: { r: string; i: number }, b: { r: string; i: number }) => {
+    if (a.r === b.r) return Math.abs(a.i - b.i) <= 2;
+    const pair = [a.r, b.r].sort().join('');
+    return ['BC', 'AB', 'CD'].includes(pair) && Math.abs(a.i - b.i) <= 1;
+  };
+  for (const a of cars)
+    for (const b of cars) {
+      if (a === b) continue;
+      const look = (c: (typeof cars)[number]['c']) => v.LOOK_ALIKE[c.sprite] ?? c.sprite;
+      if (near(a.at, b.at)) assert.notEqual(look(a.c), look(b.c), `${a.c.sprite} at ${a.at.r}${a.at.i} next to ${b.at.r}${b.at.i}`);
+      if (a.at.r === b.at.r) assert.ok(look(a.c) !== look(b.c) || !!a.c.rear !== !!b.c.rear, `${a.c.sprite} twice in row ${a.at.r}`);
+    }
+  // the lift van stall is the one nearest the way to the plaza / hall
+  const van = v.RESERVED_STALLS.find((r) => r.kind === 'van')!;
+  assert.equal(van.x, Math.min(...v.RESERVED_STALLS.filter((r) => r.y === van.y).map((r) => r.x)));
+});

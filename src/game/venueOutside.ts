@@ -155,15 +155,15 @@ export const PARKING_MID_LAMPS: Array<[number, number]> = [3, 6].map((i) => [PAR
 export const PLAYER_CAR = STALLS_ROW_A[6];
 export const PLAYER_CAR_TRUNK_SPOT = { x: PLAYER_CAR.x - 6, y: PLAYER_CAR.y + 92 };
 /**
- * Reserved stalls nearest the plaza. Row A: accessible car space, a shared striped access aisle with a
- * curb ramp to the sidewalk, and a van-accessible space (side lift lowers onto the aisle). Row B: the
- * couple's car and close family.
+ * Reserved stalls nearest the plaza. Row A: the van-accessible space first (nearest the way to the
+ * hall), a shared striped access aisle with a curb ramp to the sidewalk (the van's side lift lowers onto
+ * it), then an accessible car space. Row B: the couple's car and close family.
  */
 export type ReservedKind = 'accessible' | 'aisle' | 'van' | 'couple' | 'family';
 export const RESERVED_STALLS: Array<{ x: number; y: number; kind: ReservedKind }> = [
-  { ...STALLS_ROW_A[0], kind: 'accessible' },
+  { ...STALLS_ROW_A[0], kind: 'van' }, // nearest the walk to the plaza and the hall (Shahar, 22.11)
   { ...STALLS_ROW_A[1], kind: 'aisle' },
-  { ...STALLS_ROW_A[2], kind: 'van' },
+  { ...STALLS_ROW_A[2], kind: 'accessible' },
   { ...STALLS_ROW_B[0], kind: 'couple' },
   { ...STALLS_ROW_B[1], kind: 'family' },
 ];
@@ -174,40 +174,42 @@ export const PARKED_CAR_SPRITES = [
   'mazda-6', 'mazda-5', 'terios',
 ] as const;
 export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
+/** Models that look alike from a distance count as the same when mixing the lot. */
+export const LOOK_ALIKE: Partial<Record<ParkedCarSprite, string>> = { white: 'white-sedan', 'mazda-6': 'white-sedan', 'silver-van': 'minivan', 'mazda-5': 'minivan' };
 /** `rear`: the car shows its back to the viewer (backed out of view, like the photographer's car); otherwise its front. */
 export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean }> = [
   // vendors' parking by the service door: the caterer's van and the DJ's car
   { ...VENDOR_STALLS[0], sprite: 'white', rear: true },
   { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: true },
   // guests' lot: each car a little off-centre in its stall, some stalls free, some front and some rear
-  // toward the viewer; badge = disabled permit
-  { x: STALLS_ROW_A[0].x + 0, y: STALLS_ROW_A[0].y + 4, sprite: 'beige-sedan', badge: true },
-  { x: STALLS_ROW_A[2].x + 7, y: STALLS_ROW_A[2].y + 2, sprite: 'silver-van', badge: true },
-  { x: STALLS_ROW_A[4].x + -1, y: STALLS_ROW_A[4].y + 0, sprite: 'black-suv', rear: true },
-  { x: STALLS_ROW_A[5].x + 6, y: STALLS_ROW_A[5].y + -2, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_A[8].x + -2, y: STALLS_ROW_A[8].y + -4, sprite: 'white', rear: true },
-  { x: STALLS_ROW_B[1].x + 5, y: STALLS_ROW_B[1].y + 5, sprite: 'white' },
-  { x: STALLS_ROW_B[2].x + -3, y: STALLS_ROW_B[2].y + 3, sprite: 'red-hatch', rear: true },
-  { x: STALLS_ROW_B[4].x + 4, y: STALLS_ROW_B[4].y + 1, sprite: 'yellow-taxi' },
-  { x: STALLS_ROW_B[5].x + -4, y: STALLS_ROW_B[5].y + -1, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_B[7].x + 3, y: STALLS_ROW_B[7].y + -3, sprite: 'beige-sedan', rear: true },
-  { x: STALLS_ROW_B[8].x + -5, y: STALLS_ROW_B[8].y + -5, sprite: 'red-hatch' },
-  { x: STALLS_ROW_C[0].x + 2, y: STALLS_ROW_C[0].y + 4, sprite: 'silver-van' },
-  { x: STALLS_ROW_C[2].x + -6, y: STALLS_ROW_C[2].y + 2, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_C[3].x + 1, y: STALLS_ROW_C[3].y + 0, sprite: 'white', rear: true },
-  { x: STALLS_ROW_C[5].x + -7, y: STALLS_ROW_C[5].y + -2, sprite: 'black-suv' },
-  { x: STALLS_ROW_C[6].x + 0, y: STALLS_ROW_C[6].y + -4, sprite: 'beige-sedan', rear: true },
-  { x: STALLS_ROW_C[8].x + 7, y: STALLS_ROW_C[8].y + 5, sprite: 'yellow-taxi', rear: true },
-  { x: STALLS_ROW_D[0].x + -1, y: STALLS_ROW_D[0].y + 3, sprite: 'red-hatch' },
-  { x: STALLS_ROW_D[1].x + 6, y: STALLS_ROW_D[1].y + 1, sprite: 'white', rear: true },
-  { x: STALLS_ROW_D[3].x + -2, y: STALLS_ROW_D[3].y + -1, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_D[4].x + 5, y: STALLS_ROW_D[4].y + -3, sprite: 'beige-sedan' },
-  { x: STALLS_ROW_D[6].x + -3, y: STALLS_ROW_D[6].y + -5, sprite: 'black-suv', rear: true },
-  { x: STALLS_ROW_D[8].x + 4, y: STALLS_ROW_D[8].y + 4, sprite: 'white' },
-  { x: STALLS_ROW_A[7].x + 3, y: STALLS_ROW_A[7].y + -2, sprite: 'terios' },
-  { x: STALLS_ROW_C[4].x + -4, y: STALLS_ROW_C[4].y + 3, sprite: 'mazda-6', rear: true },
-  { x: STALLS_ROW_D[5].x + 2, y: STALLS_ROW_D[5].y + -2, sprite: 'mazda-5' },
-  { x: STALLS_ROW_B[6].x + -2, y: STALLS_ROW_B[6].y + 4, sprite: 'mazda-5', rear: true },
+  // toward the viewer, never the same model (or a look-alike) next to itself (venueOutside.test.ts); badge = disabled permit
+  { x: STALLS_ROW_A[0].x + -7, y: STALLS_ROW_A[0].y + -5, sprite: 'silver-van', badge: true },
+  { x: STALLS_ROW_A[2].x + 0, y: STALLS_ROW_A[2].y + 4, sprite: 'beige-sedan', badge: true },
+  { x: STALLS_ROW_A[4].x + 7, y: STALLS_ROW_A[4].y + 2, sprite: 'terios', rear: true },
+  { x: STALLS_ROW_A[5].x + -1, y: STALLS_ROW_A[5].y + 0, sprite: 'yellow-taxi' },
+  { x: STALLS_ROW_A[7].x + 6, y: STALLS_ROW_A[7].y + -2, sprite: 'red-hatch' },
+  { x: STALLS_ROW_A[8].x + -2, y: STALLS_ROW_A[8].y + -4, sprite: 'mazda-5', rear: true },
+  { x: STALLS_ROW_B[1].x + 5, y: STALLS_ROW_B[1].y + 5, sprite: 'mazda-6', rear: true },
+  { x: STALLS_ROW_B[2].x + -3, y: STALLS_ROW_B[2].y + 3, sprite: 'black-suv' },
+  { x: STALLS_ROW_B[4].x + 4, y: STALLS_ROW_B[4].y + 1, sprite: 'blue-hybrid', rear: true },
+  { x: STALLS_ROW_B[5].x + -4, y: STALLS_ROW_B[5].y + -1, sprite: 'white' },
+  { x: STALLS_ROW_B[6].x + 3, y: STALLS_ROW_B[6].y + -3, sprite: 'terios', rear: true },
+  { x: STALLS_ROW_B[7].x + -5, y: STALLS_ROW_B[7].y + -5, sprite: 'beige-sedan' },
+  { x: STALLS_ROW_B[8].x + 2, y: STALLS_ROW_B[8].y + 4, sprite: 'blue-hybrid' },
+  { x: STALLS_ROW_C[0].x + -6, y: STALLS_ROW_C[0].y + 2, sprite: 'silver-van' },
+  { x: STALLS_ROW_C[2].x + 1, y: STALLS_ROW_C[2].y + 0, sprite: 'yellow-taxi', rear: true },
+  { x: STALLS_ROW_C[3].x + -7, y: STALLS_ROW_C[3].y + -2, sprite: 'red-hatch' },
+  { x: STALLS_ROW_C[4].x + 0, y: STALLS_ROW_C[4].y + -4, sprite: 'black-suv', rear: true },
+  { x: STALLS_ROW_C[5].x + 7, y: STALLS_ROW_C[5].y + 5, sprite: 'mazda-5', rear: true },
+  { x: STALLS_ROW_C[6].x + -1, y: STALLS_ROW_C[6].y + 3, sprite: 'blue-hybrid', rear: true },
+  { x: STALLS_ROW_C[8].x + 6, y: STALLS_ROW_C[8].y + 1, sprite: 'mazda-6', rear: true },
+  { x: STALLS_ROW_D[0].x + -2, y: STALLS_ROW_D[0].y + -1, sprite: 'white', rear: true },
+  { x: STALLS_ROW_D[1].x + 5, y: STALLS_ROW_D[1].y + -3, sprite: 'red-hatch', rear: true },
+  { x: STALLS_ROW_D[3].x + -3, y: STALLS_ROW_D[3].y + -5, sprite: 'beige-sedan' },
+  { x: STALLS_ROW_D[4].x + 4, y: STALLS_ROW_D[4].y + 4, sprite: 'yellow-taxi' },
+  { x: STALLS_ROW_D[5].x + -4, y: STALLS_ROW_D[5].y + 2, sprite: 'terios' },
+  { x: STALLS_ROW_D[6].x + 3, y: STALLS_ROW_D[6].y + 0, sprite: 'mazda-6' },
+  { x: STALLS_ROW_D[8].x + -5, y: STALLS_ROW_D[8].y + -2, sprite: 'mazda-5' },
 ];
 
 function carBox(c: { x: number; y: number }) {
@@ -459,13 +461,16 @@ export function drawOutsideGround(ctx: CanvasRenderingContext2D, ox: number, oy:
       ctx.fillStyle = 'rgba(250, 204, 21, 0.85)';
       quad(ctx, ox, oy, { minX: bay.minX + 14, maxX: bay.maxX - 14, minY: PARKING.minY - 8, maxY: PARKING.minY + 4 });
       ctx.fill();
-      // the van's side lift, lowered onto the aisle
+      // the van's side lift, lowered onto the aisle on the van's side
+      const van = RESERVED_STALLS.find((v) => v.kind === 'van');
+      const liftX = van && van.x < r.x ? bay.minX + 4 : bay.maxX - 46;
+      const edgeX = van && van.x < r.x ? liftX + 42 : liftX;
       ctx.fillStyle = '#6b7280';
-      quad(ctx, ox, oy, { minX: bay.maxX - 46, maxX: bay.maxX - 4, minY: r.y - 30, maxY: r.y + 22 });
+      quad(ctx, ox, oy, { minX: liftX, maxX: liftX + 42, minY: r.y - 30, maxY: r.y + 22 });
       ctx.fill();
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 2;
-      seg(ctx, ox, oy, bay.maxX - 46, r.y - 30, bay.maxX - 46, r.y + 22);
+      seg(ctx, ox, oy, edgeX, r.y - 30, edgeX, r.y + 22);
       continue;
     }
     ctx.fillStyle = r.kind === 'couple' ? 'rgba(244, 114, 182, 0.35)' : r.kind === 'family' ? 'rgba(250, 204, 21, 0.25)' : 'rgba(37, 99, 235, 0.45)';
