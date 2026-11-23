@@ -46,8 +46,11 @@ for pair in (NAMES if len(sys.argv) <= 3 else []):
 # 22.11b: new models in both views (raw: <src_dir>/front_<raw>_0.png, rear_<raw>_0.png → parked-front-<name>.png, parked-<name>.png)
 NEW_MODELS = ['mazda6:mazda-6', 'mazda5:mazda-5', 'terios:terios']
 # the couple's wedding car: front view only (raw front_wedding_0.png), cropped the same way
-if len(sys.argv) > 3 and sys.argv[3] == 'new':
-    for pair in NEW_MODELS:
+# 23.11: eight common Israeli models (Shahar's list), both views, same raw naming
+NEW_MODELS_2311 = ['corolla_cross:corolla-cross', 'sportage:sportage', 'tucson:tucson', 'elantra:elantra',
+                   'octavia:octavia', 'i10:i10', 'mazda2:mazda-2', 'model_y:model-y']
+if len(sys.argv) > 3 and sys.argv[3] in ('new', 'new2311'):
+    for pair in (NEW_MODELS if sys.argv[3] == 'new' else NEW_MODELS_2311):
         s, d = pair.split(':')
         for view, prefix in (('front', 'parked-front-'), ('rear', 'parked-')):
             im = Image.open(f'{src}/{view}_{s}_0.png').convert('RGBA')

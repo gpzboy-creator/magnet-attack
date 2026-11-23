@@ -18,6 +18,14 @@ export const CAR_PAINT: Record<string, CarPaint> = {
   'mazda-6': 'grey',
   'mazda-5': 'grey',
   terios: { hue: 355 },
+  'corolla-cross': 'grey',
+  sportage: 'grey',
+  tucson: { hue: 215 },
+  elantra: 'grey',
+  octavia: 'grey',
+  i10: { hue: 355 },
+  'mazda-2': 'grey',
+  'model-y': 'grey',
   wedding: 'grey',
 };
 

@@ -197,11 +197,17 @@ export const RESERVED_STALLS: Array<{ x: number; y: number; kind: ReservedKind }
 export const PARKED_CAR_SPRITES = [
   'white', 'black-suv', 'red-hatch', 'silver-van', 'blue-hybrid', 'yellow-taxi', 'beige-sedan',
   'mazda-6', 'mazda-5', 'terios',
+  // 23.11: common Israeli models (Shahar's list)
+  'corolla-cross', 'sportage', 'tucson', 'elantra', 'octavia', 'i10', 'mazda-2', 'model-y',
   'wedding', // the couple's car (front view only), in their reserved stall
 ] as const;
 export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
 /** Models that look alike from a distance count as the same when mixing the lot. */
-export const LOOK_ALIKE: Partial<Record<ParkedCarSprite, string>> = { white: 'white-sedan', 'mazda-6': 'white-sedan', 'silver-van': 'minivan', 'mazda-5': 'minivan' };
+export const LOOK_ALIKE: Partial<Record<ParkedCarSprite, string>> = {
+  white: 'white-sedan', 'mazda-6': 'white-sedan', elantra: 'white-sedan',
+  'silver-van': 'minivan', 'mazda-5': 'minivan',
+  'red-hatch': 'small-hatch', i10: 'small-hatch',
+};
 /**
  * `rear`: the car shows its back to the viewer (backed out of view, like the photographer's car); otherwise its front.
  * Filled by randomizeParkedCars() at load and again every evening.
@@ -251,7 +257,7 @@ export const OUTSIDE_OBSTACLES: Array<
 ];
 
 const OUTSIDE_STATIC_COUNT = OUTSIDE_OBSTACLES.length - PARKED_CARS.length;
-/** 30 distinct realistic model+color guest cars — dealt without replacement so no two cars in the lot are identical. */
+/** 51 distinct realistic model+color guest cars — dealt without replacement so no two cars in the lot are identical. */
 const UNIQUE_GUEST_CAR_DECK: ReadonlyArray<{ sprite: ParkedCarSprite; filter?: string }> = [
   { sprite: 'white' },
   { sprite: 'white', filter: 'brightness(0.76) saturate(0.2)' }, // metallic grey sedan
@@ -283,6 +289,27 @@ const UNIQUE_GUEST_CAR_DECK: ReadonlyArray<{ sprite: ParkedCarSprite; filter?: s
   { sprite: 'terios' }, // bright red Daihatsu Terios
   { sprite: 'terios', filter: 'hue-rotate(205deg) saturate(0.75) brightness(0.92)' }, // blue Terios
   { sprite: 'terios', filter: 'saturate(0.12) brightness(0.95)' }, // silver Terios
+  { sprite: 'corolla-cross' }, // silver Toyota Corolla Cross
+  { sprite: 'corolla-cross', filter: 'sepia(0.6) hue-rotate(185deg) saturate(2.4) brightness(0.62)' }, // steel blue Corolla Cross
+  { sprite: 'corolla-cross', filter: 'sepia(0.55) saturate(1.4) brightness(0.85)' }, // champagne Corolla Cross
+  { sprite: 'sportage' }, // dark grey Kia Sportage
+  { sprite: 'sportage', filter: 'brightness(1.38) contrast(0.92)' }, // light grey Sportage
+  { sprite: 'sportage', filter: 'sepia(0.7) hue-rotate(185deg) saturate(2.6) brightness(0.95)' }, // navy Sportage
+  { sprite: 'tucson' }, // blue Hyundai Tucson
+  { sprite: 'tucson', filter: 'saturate(0.15) brightness(0.88)' }, // silver Tucson
+  { sprite: 'tucson', filter: 'hue-rotate(135deg) saturate(1.1) brightness(1.2)' }, // burgundy Tucson
+  { sprite: 'elantra' }, // white Hyundai Elantra Hybrid
+  { sprite: 'elantra', filter: 'brightness(0.66) saturate(0.2)' }, // grey Elantra
+  { sprite: 'octavia' }, // grey Skoda Octavia
+  { sprite: 'octavia', filter: 'brightness(0.72) contrast(1.08)' }, // gunmetal Octavia
+  { sprite: 'octavia', filter: 'sepia(0.6) hue-rotate(185deg) saturate(2.4) brightness(0.62)' }, // deep blue Octavia
+  { sprite: 'i10' }, // red Hyundai i10
+  { sprite: 'i10', filter: 'hue-rotate(210deg) saturate(0.85) brightness(0.9)' }, // blue i10
+  { sprite: 'i10', filter: 'grayscale(1) brightness(2.3) contrast(0.9)' }, // silver i10 (a plain desaturate of red reads brown)
+  { sprite: 'mazda-2' }, // white Mazda 2
+  { sprite: 'mazda-2', filter: 'brightness(0.62) saturate(0.2)' }, // grey Mazda 2
+  { sprite: 'model-y' }, // white Tesla Model Y
+  { sprite: 'model-y', filter: 'brightness(0.72) contrast(1.08)' }, // stealth grey Model Y
 ];
 
 /** Lift vans that fit the van-accessible stall (A0): its side lift lowers onto the striped aisle. */
