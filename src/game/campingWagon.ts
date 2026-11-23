@@ -11,6 +11,7 @@
  */
 
 import { HALL_LAYOUT } from './hallLayout.ts';
+import { hasLineOfSight, insideHallFloor } from './playerMovement.ts';
 import {
   GARDEN_GATE,
   HALL_EXIT,
@@ -19,6 +20,7 @@ import {
   PLAYER_CAR_TRUNK_SPOT,
   SERVICE_EXIT,
   insideRect,
+  isWalkableOutside,
 } from './venueOutside.ts';
 import { SIDE_ROOM_DOORWAYS, isInsideIndoorRoom } from './venueRooms.ts';
 
@@ -73,6 +75,8 @@ export interface CampingWagonState {
   outletId: string | null;
   /** True when the chosen spot is far enough from the nearest outlet to require an extension cord. */
   usesExtensionCord: boolean;
+  /** Wall-free routed polyline from the outlet through any doorways to the workstation. */
+  cordPath: Array<{ x: number; y: number }>;
   /** Whether the active extension cord crosses a high-traffic walkway/doorway/dance floor. */
   cordHazard: CordHazard;
   /** Cooldown (seconds) before another guest or staff member can trip on the cord. */
@@ -111,8 +115,8 @@ export const WAGON_RULES = {
   trunkInteractRadius: 125,
   /** Distance within which the station plugs directly into an outlet; farther stretches an extension cord. */
   outletInteractRadius: 105,
-  /** Maximum reach of the extension cord from the nearest wall power outlet. */
-  maxExtensionCordLength: 320,
+  /** Maximum reach of the extension cord (measured along its wall-free doorway-routed path). */
+  maxExtensionCordLength: 360,
   /** Outdoor humidity/dust makes the printer jam & wear down faster. */
   outdoorJamMultiplier: 2.2,
   /** Rain weather cadence & damage timing for outdoor stations (most evenings stay completely dry). */
@@ -151,6 +155,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
       stationPos: { ...DEFAULT_STATION_POS },
       outletId: 'hall_east_corner',
       usesExtensionCord: false,
+      cordPath: [{ x: 428, y: -235 }, { ...DEFAULT_STATION_POS }],
       cordHazard: 'safe',
       cordTripCooldown: 0,
       cordTripFlash: 0,
@@ -175,6 +180,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
     stationPos: { ...DEFAULT_STATION_POS },
     outletId: null,
     usesExtensionCord: false,
+    cordPath: [],
     cordHazard: 'safe',
     cordTripCooldown: 0,
     cordTripFlash: 0,
@@ -190,7 +196,86 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
   };
 }
 
-/** Find the closest strategic power outlet within `maxDist`, or null if none is in reach. */
+/** Open doorways & passages through which an extension cord can legally be routed without crossing walls. */
+const CORD_DOORWAY_WAYPOINTS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: -424, y: -175 }, // storage room door threshold
+  { x: -424, y: 130 },  // staff room door threshold
+  { x: -424, y: 300 },  // kitchen swinging doors threshold
+  { x: 424, y: -40 },   // media room door threshold
+  { x: -165, y: 424 },  // VIP office door threshold
+  { x: 424, y: 236 },   // hall -> lobby door (hall side)
+  { x: 472, y: 236 },   // hall -> lobby door (lobby side)
+  { x: 660, y: 236 },   // lobby -> courtyard gate (lobby side)
+  { x: 695, y: 236 },   // lobby -> courtyard gate (courtyard side)
+  { x: 424, y: -355 },  // hall -> service yard door
+  { x: 472, y: -355 },  // service yard side
+  { x: 678, y: -275 },  // service yard -> courtyard gate
+  { x: 318, y: 424 },   // restroom foyer entrance
+  { x: 619, y: 368 },   // bridal suite door
+];
+
+const isCordOpen = (x: number, y: number) => insideHallFloor(x, y) || isWalkableOutside(x, y);
+
+function cordSegmentClear(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  return hasLineOfSight(a, b, isCordOpen, 8);
+}
+
+function polylineLength(pts: ReadonlyArray<{ x: number; y: number }>): number {
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  }
+  return len;
+}
+
+/**
+ * Compute the shortest wall-free extension cord path from `outlet` to `target`:
+ *  - Direct straight line if no wall lies between them.
+ *  - Otherwise routes through 1 or 2 open doorways/passages (so the cord never passes through walls,
+ *    and naturally crosses doorways where guests & staff walk).
+ * Returns null if no wall-free route exists.
+ */
+export function computeCordPath(
+  outlet: { x: number; y: number },
+  target: { x: number; y: number }
+): { path: Array<{ x: number; y: number }>; length: number } | null {
+  if (!isCordOpen(target.x, target.y)) return null;
+  if (cordSegmentClear(outlet, target)) {
+    return { path: [{ x: outlet.x, y: outlet.y }, { x: target.x, y: target.y }], length: Math.hypot(target.x - outlet.x, target.y - outlet.y) };
+  }
+  let bestPath: Array<{ x: number; y: number }> | null = null;
+  let bestLen = Infinity;
+
+  // 1-hop doorway routes
+  for (const d1 of CORD_DOORWAY_WAYPOINTS) {
+    if (!cordSegmentClear(outlet, d1) || !cordSegmentClear(d1, target)) continue;
+    const path = [{ x: outlet.x, y: outlet.y }, d1, { x: target.x, y: target.y }];
+    const len = polylineLength(path);
+    if (len < bestLen) {
+      bestLen = len;
+      bestPath = path;
+    }
+  }
+  if (bestPath) return { path: bestPath, length: bestLen };
+
+  // 2-hop doorway routes (e.g. hall -> lobby -> courtyard)
+  for (const d1 of CORD_DOORWAY_WAYPOINTS) {
+    if (!cordSegmentClear(outlet, d1)) continue;
+    for (const d2 of CORD_DOORWAY_WAYPOINTS) {
+      if (d1 === d2) continue;
+      if (!cordSegmentClear(d1, d2) || !cordSegmentClear(d2, target)) continue;
+      const path = [{ x: outlet.x, y: outlet.y }, d1, d2, { x: target.x, y: target.y }];
+      const len = polylineLength(path);
+      if (len < bestLen) {
+        bestLen = len;
+        bestPath = path;
+      }
+    }
+  }
+  return bestPath ? { path: bestPath, length: bestLen } : null;
+}
+
+/** Find the closest strategic power outlet within `maxDist` (without crossing walls), or null if none is in reach. */
 export function findNearestPowerOutlet(
   x: number,
   y: number,
@@ -199,28 +284,40 @@ export function findNearestPowerOutlet(
   let best: PowerOutlet | null = null;
   let bestDist = maxDist;
   for (const o of POWER_OUTLETS) {
-    const d = Math.hypot(x - o.x, y - o.y);
-    if (d <= bestDist) {
-      bestDist = d;
+    const routed = computeCordPath(o, { x, y });
+    if (routed && routed.length <= bestDist) {
+      bestDist = routed.length;
       best = o;
     }
   }
   return best;
 }
 
-/** Always returns the closest power outlet (used to stretch an extension cord from anywhere). */
-export function findClosestPowerOutlet(x: number, y: number): { outlet: PowerOutlet; dist: number } {
-  let best = POWER_OUTLETS[0];
-  let bestDist = Math.hypot(x - best.x, y - best.y);
-  for (let i = 1; i < POWER_OUTLETS.length; i++) {
-    const o = POWER_OUTLETS[i];
-    const d = Math.hypot(x - o.x, y - o.y);
-    if (d < bestDist) {
-      bestDist = d;
-      best = o;
+/**
+ * Returns the power outlet with the shortest wall-free routed cord path to (x, y).
+ * If no wall-free route exists, falls back to the nearest outlet by Euclidean distance with `blockedByWall = true`.
+ */
+export function findClosestPowerOutlet(
+  x: number,
+  y: number
+): { outlet: PowerOutlet; dist: number; path: Array<{ x: number; y: number }>; blockedByWall: boolean } {
+  let bestRouted: { outlet: PowerOutlet; dist: number; path: Array<{ x: number; y: number }> } | null = null;
+  let nearestRaw = POWER_OUTLETS[0];
+  let nearestRawDist = Math.hypot(x - nearestRaw.x, y - nearestRaw.y);
+
+  for (const o of POWER_OUTLETS) {
+    const rawD = Math.hypot(x - o.x, y - o.y);
+    if (rawD < nearestRawDist) {
+      nearestRawDist = rawD;
+      nearestRaw = o;
+    }
+    const routed = computeCordPath(o, { x, y });
+    if (routed && (!bestRouted || routed.length < bestRouted.dist)) {
+      bestRouted = { outlet: o, dist: routed.length, path: routed.path };
     }
   }
-  return { outlet: best, dist: bestDist };
+  if (bestRouted) return { ...bestRouted, blockedByWall: false };
+  return { outlet: nearestRaw, dist: Infinity, path: [{ x: nearestRaw.x, y: nearestRaw.y }, { x, y }], blockedByWall: true };
 }
 
 /** Shortest distance from point (px, py) to segment (ax, ay) -> (bx, by), plus parameter t in [0, 1]. */
@@ -243,26 +340,32 @@ const CORD_TRAFFIC_ZONES = [
 ];
 
 /**
- * Evaluate whether an extension cord from `outlet` to `stationPos` crosses a busy walkway, doorway,
- * or dance floor. Setting up is still allowed, but a 'traffic' cord can trip guests and staff!
+ * Evaluate whether an extension cord polyline crosses a busy walkway, doorway, or dance floor.
+ * Setting up is still allowed, but a 'traffic' cord can trip guests and staff!
  */
 export function evaluateCordHazard(
   outlet: { x: number; y: number },
   stationPos: { x: number; y: number },
-  usesCord: boolean
+  usesCord: boolean,
+  path?: ReadonlyArray<{ x: number; y: number }>
 ): CordHazard {
   if (!usesCord) return 'safe';
-  // Crossing the dance floor
-  if (pointToSegment(0, 0, outlet.x, outlet.y, stationPos.x, stationPos.y).dist < HALL_LAYOUT.danceFloorRadius + 16) {
-    return 'traffic';
-  }
-  // Sample points along the cord to check doorways and main walkways
-  const steps = 12;
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    const x = outlet.x + (stationPos.x - outlet.x) * t;
-    const y = outlet.y + (stationPos.y - outlet.y) * t;
-    if (CORD_TRAFFIC_ZONES.some((r) => insideRect(r, x, y))) return 'traffic';
+  const pts = path && path.length >= 2 ? path : [outlet, stationPos];
+  // Any multi-segment cord routed through a doorway automatically crosses a passage
+  if (pts.length > 2) return 'traffic';
+  for (let s = 1; s < pts.length; s++) {
+    const a = pts[s - 1];
+    const b = pts[s];
+    if (pointToSegment(0, 0, a.x, a.y, b.x, b.y).dist < HALL_LAYOUT.danceFloorRadius + 16) {
+      return 'traffic';
+    }
+    const steps = 12;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      if (CORD_TRAFFIC_ZONES.some((r) => insideRect(r, x, y))) return 'traffic';
+    }
   }
   return 'safe';
 }
@@ -279,8 +382,8 @@ export interface CordTripEvent {
 }
 
 /**
- * Check if any moving waiter, cleaner, or guest steps over an active extension cord and trips.
- * Always allowed to place a hazardous cord, but it actively impacts gameplay (spills, joy & score loss).
+ * Check if any moving waiter, cleaner, or guest steps over any segment of an active extension cord
+ * and trips. Always allowed to place a hazardous cord, but it actively impacts gameplay.
  */
 export function stepCordTripHazard(
   wagon: CampingWagonState,
@@ -297,12 +400,21 @@ export function stepCordTripHazard(
   }
   const outlet = POWER_OUTLETS.find((o) => o.id === wagon.outletId);
   if (!outlet) return null;
-  const cordLen = Math.hypot(wagon.stationPos.x - outlet.x, wagon.stationPos.y - outlet.y);
-  if (cordLen < 45) return null;
-  const marginT = Math.min(0.2, 20 / cordLen);
+  const pts = wagon.cordPath.length >= 2 ? wagon.cordPath : [outlet, wagon.stationPos];
+  const totalLen = polylineLength(pts);
+  if (totalLen < 45) return null;
   const hitsCord = (x: number, y: number) => {
-    const hit = pointToSegment(x, y, outlet.x, outlet.y, wagon.stationPos.x, wagon.stationPos.y);
-    return hit.dist < 18 && hit.t > marginT && hit.t < 1 - marginT;
+    for (let s = 1; s < pts.length; s++) {
+      const a = pts[s - 1];
+      const b = pts[s];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (segLen < 12) continue;
+      const hit = pointToSegment(x, y, a.x, a.y, b.x, b.y);
+      const startMargin = s === 1 ? Math.min(0.2, 20 / segLen) : 0;
+      const endMargin = s === pts.length - 1 ? Math.min(0.2, 20 / segLen) : 0;
+      if (hit.dist < 18 && hit.t > startMargin && hit.t < 1 - endMargin) return true;
+    }
+    return false;
   };
   const nextCooldown = wagon.cordHazard === 'traffic' ? 6.0 : 8.5;
 
@@ -373,9 +485,10 @@ export function getStationJamMultiplier(wagon: CampingWagonState): number {
   return wagon.isOutdoor ? WAGON_RULES.outdoorJamMultiplier : 1;
 }
 
-/** Workstation can be placed anywhere within extension-cord reach of a wall power outlet. */
+/** Workstation can be placed anywhere reachable by a wall-free extension cord within its length limit. */
 export function canSetupStationAt(x: number, y: number): boolean {
-  return findClosestPowerOutlet(x, y).dist <= WAGON_RULES.maxExtensionCordLength;
+  const closest = findClosestPowerOutlet(x, y);
+  return !closest.blockedByWall && closest.dist <= WAGON_RULES.maxExtensionCordLength;
 }
 
 /** Pack up a placed workstation back into the camping wagon so the photographer can relocate it. */
@@ -394,6 +507,7 @@ export function packUpStation(
   wagon.actionTimer = WAGON_RULES.packSec;
   wagon.outletId = null;
   wagon.usesExtensionCord = false;
+  wagon.cordPath = [];
   wagon.cordHazard = 'safe';
   wagon.cordTripFlash = 0;
   wagon.isOutdoor = false;
@@ -402,7 +516,7 @@ export function packUpStation(
   return { ok: true, feedbackHe: '📦 מקפל את העמדה חזרה לעגלת הקמפינג...' };
 }
 
-/** Handle [E] interaction with the camping wagon (load at car trunk, or set up station within extension cord reach). */
+/** Handle [E] interaction with the camping wagon (load at car trunk, or set up station within wall-free cord reach). */
 export function interactWithWagon(
   wagon: CampingWagonState,
   player: { x: number; y: number }
@@ -420,12 +534,15 @@ export function interactWithWagon(
   }
   if (wagon.stage === 'pulling') {
     const pos = { x: Math.round(player.x), y: Math.round(player.y - 34) };
-    const { outlet, dist } = findClosestPowerOutlet(pos.x, pos.y);
-    if (dist > WAGON_RULES.maxExtensionCordLength) {
-      return { ok: false, feedbackHe: '❌ הכבל מאריך קצר מדי! התקרב לאחד משקעי החשמל (⚡) באולם, בחדרים או בחצר' };
+    const { outlet, dist, path, blockedByWall } = findClosestPowerOutlet(pos.x, pos.y);
+    if (blockedByWall) {
+      return { ok: false, feedbackHe: '❌ לא ניתן להעביר כבל דרך קיר! התקרב לפתח דלת או לשקע חשמל ⚡' };
     }
-    const usesCord = dist > WAGON_RULES.outletInteractRadius;
-    const cordHazard = evaluateCordHazard(outlet, pos, usesCord);
+    if (dist > WAGON_RULES.maxExtensionCordLength) {
+      return { ok: false, feedbackHe: '❌ הכבל מאריך קצר מדי! התקרב לשקע חשמל (⚡) או לפתח דלת' };
+    }
+    const usesCord = dist > WAGON_RULES.outletInteractRadius || path.length > 2;
+    const cordHazard = evaluateCordHazard(outlet, pos, usesCord, path);
     const inIndoorArea =
       (Math.abs(pos.x) <= 440 && Math.abs(pos.y) <= 440) ||
       isInsideIndoorRoom(pos.x, pos.y) ||
@@ -436,16 +553,17 @@ export function interactWithWagon(
     wagon.stationPos = pos;
     wagon.outletId = outlet.id;
     wagon.usesExtensionCord = usesCord;
+    wagon.cordPath = path;
     wagon.cordHazard = cordHazard;
     wagon.isOutdoor = isOutdoor;
     return {
       ok: true,
       feedbackHe: isOutdoor
         ? cordHazard === 'traffic'
-          ? '⚠️🔌 מקים בחוץ עם כבל שחוצה מעבר — זהירות מגשם ומעידות! 🌧️'
+          ? '⚠️🔌 מקים בחוץ עם כבל שעובר במעבר/דלת — זהירות מגשם ומעידות! 🌧️'
           : '🔌 מחבר חשמל ומקים עמדה בחוץ — שים לב לגשם ובלאי מוגבר! 🌧️'
         : cordHazard === 'traffic'
-        ? '⚠️🔌 מותח כבל מאריך דרך המעבר — אורחים ועובדים עלולים למעוד עליו!'
+        ? '⚠️🔌 מושך כבל מאריך דרך הדלת/המעבר — אורחים ועובדים עלולים למעוד עליו!'
         : usesCord
         ? '🔌 מותח כבל מאריך בבטחה מנקודת החשמל הקרובה ומקים עמדה כאן...'
         : `🔌 מחבר חשמל ומקים עמדה (${outlet.labelHe})...`,

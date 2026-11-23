@@ -185,4 +185,17 @@ test('extension cord crossing people trips waiters and guests with gameplay pena
 
   // Direct cord crossing the dance floor is flagged as traffic hazard
   assert.equal(evaluateCordHazard({ x: 185, y: -425 }, { x: 0, y: 0 }, true), 'traffic');
+
+  // Cord into MEDIA_ROOM (no outlet) routes through the doorway (438, -40) instead of cutting through the solid east wall
+  const wMedia = createCampingWagon(false);
+  wMedia.stage = 'pulling';
+  assert.equal(interactWithWagon(wMedia, { x: 530, y: -6 }).ok, true);
+  assert.equal(wMedia.usesExtensionCord, true);
+  assert.equal(wMedia.cordHazard, 'traffic');
+  assert.ok(wMedia.cordPath.length >= 3, 'cord must route through doorway rather than piercing the solid wall');
+  assert.equal(wMedia.cordPath[1].x, 424);
+  assert.equal(wMedia.cordPath[1].y, -40);
+
+  // Spot in a solid wall / closed void cannot receive a cord
+  assert.equal(canSetupStationAt(-700, 0), false);
 });

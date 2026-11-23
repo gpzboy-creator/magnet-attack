@@ -73,32 +73,45 @@ export function pushCampingWagon(
           ctx.setLineDash([]);
         }
 
-        // Power cord / heavy-duty orange extension cord connecting the active outlet to the placed workstation
+        // Power cord / heavy-duty orange extension cord routed through open doorways (never through walls)
         if (isActive) {
-          const stIso = worldToIso(wagon.stationPos.x, wagon.stationPos.y, 2);
-          const midX = (sx + originX + stIso.x) / 2;
-          const midY = (sy + originY + stIso.y) / 2 + 10;
+          const pts =
+            wagon.cordPath.length >= 2
+              ? wagon.cordPath.map((pt, idx) => {
+                  const pr = worldToIso(pt.x, pt.y, idx === wagon.cordPath.length - 1 ? 2 : 0);
+                  return { x: originX + pr.x, y: originY + pr.y + (idx === 0 ? -4 : 0) };
+                })
+              : [
+                  { x: sx, y: sy - 4 },
+                  (() => {
+                    const stIso = worldToIso(wagon.stationPos.x, wagon.stationPos.y, 2);
+                    return { x: originX + stIso.x, y: originY + stIso.y };
+                  })(),
+                ];
+          const traceCord = () => {
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+          };
+          const midPt = pts[Math.floor(pts.length / 2)];
+          const midX = (pts[0].x + midPt.x) / 2;
+          const midY = (pts[0].y + midPt.y) / 2;
           const tripped = wagon.cordTripFlash > 0;
+          ctx.lineJoin = 'round';
           ctx.strokeStyle = tripped ? '#ef4444' : '#09090b';
           ctx.lineWidth = wagon.usesExtensionCord ? (tripped ? 5.6 : 4.2) : 3;
-          ctx.beginPath();
-          ctx.moveTo(sx, sy - 4);
-          ctx.quadraticCurveTo(midX, midY, originX + stIso.x, originY + stIso.y);
+          traceCord();
           ctx.stroke();
           if (wagon.usesExtensionCord) {
             ctx.strokeStyle = tripped ? '#fef08a' : '#f97316';
             ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            ctx.moveTo(sx, sy - 4);
-            ctx.quadraticCurveTo(midX, midY, originX + stIso.x, originY + stIso.y);
+            traceCord();
             ctx.stroke();
             if (wagon.cordHazard === 'traffic') {
               ctx.strokeStyle = '#facc15';
               ctx.lineWidth = 2;
               ctx.setLineDash([4, 8]);
-              ctx.beginPath();
-              ctx.moveTo(sx, sy - 4);
-              ctx.quadraticCurveTo(midX, midY, originX + stIso.x, originY + stIso.y);
+              traceCord();
               ctx.stroke();
               ctx.setLineDash([]);
             }
@@ -234,27 +247,25 @@ export function pushCampingWagon(
     },
   });
 
-  // 2. Live workstation setup preview while pulling (with dashed extension cord from nearest outlet)
+  // 2. Live workstation setup preview while pulling (routed through doorways — never through walls)
   if (wagon.stage === 'pulling') {
     const px = Math.round(player.x);
     const py = Math.round(player.y - 34);
-    const { outlet, dist } = findClosestPowerOutlet(px, py);
-    const tooFar = dist > WAGON_RULES.maxExtensionCordLength;
-    const usesCord = dist > WAGON_RULES.outletInteractRadius;
-    const hazard = !tooFar && evaluateCordHazard(outlet, { x: px, y: py }, usesCord) === 'traffic';
+    const { outlet, dist, path, blockedByWall } = findClosestPowerOutlet(px, py);
+    const tooFar = blockedByWall || dist > WAGON_RULES.maxExtensionCordLength;
+    const usesCord = dist > WAGON_RULES.outletInteractRadius || path.length > 2;
+    const hazard = !tooFar && evaluateCordHazard(outlet, { x: px, y: py }, usesCord, path) === 'traffic';
     const pIso = worldToIso(px, py, 0);
-    const oIso = worldToIso(outlet.x, outlet.y, 0);
     drawables.push({
       sortY: pIso.y - 1,
       draw: () => {
         const sx = originX + pIso.x;
         const sy = originY + pIso.y;
-        const ox = originX + oIso.x;
-        const oy = originY + oIso.y;
         const pulse = 0.72 + 0.28 * Math.sin(discoBeatPhase * 4.5);
         ctx.save();
 
-        // Live dashed extension cord preview from closest power outlet
+        // Live dashed extension cord preview routed through doorways
+        ctx.lineJoin = 'round';
         ctx.strokeStyle = tooFar
           ? 'rgba(248, 113, 113, 0.85)'
           : hazard
@@ -266,8 +277,13 @@ export function pushCampingWagon(
         ctx.setLineDash([7, 5]);
         ctx.lineDashOffset = -discoBeatPhase * 16;
         ctx.beginPath();
-        ctx.moveTo(ox, oy - 4);
-        ctx.quadraticCurveTo((ox + sx) / 2, (oy + sy) / 2 + 10, sx, sy);
+        path.forEach((pt, idx) => {
+          const isoPt = worldToIso(pt.x, pt.y, 0);
+          const x = originX + isoPt.x;
+          const y = originY + isoPt.y + (idx === 0 ? -4 : 0);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
         ctx.stroke();
 
         ctx.strokeStyle = tooFar ? '#f87171' : hazard ? '#fb923c' : '#38bdf8';
@@ -284,10 +300,12 @@ export function pushCampingWagon(
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const label = tooFar
+        const label = blockedByWall
+          ? '❌ לא ניתן להעביר כבל דרך קיר! התקרב לדלת או לשקע ⚡'
+          : tooFar
           ? '❌ הכבל מאריך קצר מדי — התקרב לשקע ⚡'
           : hazard
-          ? '⚠️ [E] הקם כאן — הכבל חוצה מעבר (סכנת מעידה!)'
+          ? '⚠️ [E] הקם כאן — הכבל עובר בדלת/מעבר (סכנת מעידה!)'
           : usesCord
           ? '🔌 [E] הקם עמדה כאן (כבל מאריך בטוח ✓)'
           : '🔌 [E] חבר והקם עמדה כאן';
