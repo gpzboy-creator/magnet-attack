@@ -1,0 +1,261 @@
+/**
+ * Venue Event Manager ("מנהל אירוע"):
+ *  - Patrols the venue to coordinate the evening (lobby, reception garden, hall bar, DJ, tables, kitchen).
+ *  - Evaluates whether the photographer's workstation is placed in an appropriate spot:
+ *      • Inappropriate spots: on/too close to the dance floor, blocking the kitchen doors or inside the
+ *        kitchen, blocking main doorways/lobby, or stretching an extension cord across a busy walkway.
+ *  - If placed poorly: marches over and issues a stern warning (~14 s to pack up with [M] and relocate).
+ *  - If ignored (or if cord trips keep happening): holds a PERMANENT GRUDGE for the rest of the evening!
+ *    A hostile event manager periodically shadows & harasses the photographer (score & joy penalties)
+ *    and slows down workstation printing/processing for the entire rest of the game.
+ *
+ * Pure logic, unit-tested in eventManager.test.ts.
+ */
+
+import { moveTowardPoint } from './rules.ts';
+import type { EventPhaseId } from './eventPhases.ts';
+import type { CampingWagonState } from './campingWagon.ts';
+import { KITCHEN_DOORS } from './kitchenService.ts';
+import { HALL_EXIT, LOBBY, insideRect } from './venueOutside.ts';
+import { KITCHEN_ROOM } from './venueRooms.ts';
+
+export type StationViolation = 'ok' | 'dance_floor' | 'kitchen' | 'doorway' | 'cord_hazard';
+export type ManagerMood = 'patrol' | 'warning' | 'hostile';
+
+export interface EventManagerState {
+  x: number;
+  y: number;
+  facing: number;
+  stride: number;
+  mood: ManagerMood;
+  /** Once true, the manager holds a grudge against the photographer for the ENTIRE rest of the evening. */
+  grudgeActive: boolean;
+  /** Escalates 0..3 as violations persist; increases harassment frequency & penalties. */
+  grudgeLevel: number;
+  /** Active violation currently detected at the workstation, or 'ok'. */
+  violation: StationViolation;
+  /** Countdown while warning the photographer to move the station before escalating to permanent grudge. */
+  warningTimer: number;
+  /** Countdown between active harassment confrontations once hostile. */
+  harassCooldown: number;
+  /** Current patrol waypoint index. */
+  patrolIndex: number;
+  /** Pause timer at patrol checkpoints. */
+  pauseTimer: number;
+  /** Floating speech bubble text (Hebrew) and remaining duration. */
+  bubbleText: string | null;
+  bubbleTimer: number;
+}
+
+export interface ManagerStepResult {
+  scorePenalty: number;
+  joyPenalty: number;
+  feedbackHe?: string;
+}
+
+export const EVENT_MANAGER_RULES = {
+  patrolSpeed: 76,
+  chaseSpeed: 108,
+  /** Seconds the photographer gets to move the workstation after the manager's warning. */
+  warningGraceSec: 14,
+  /** Seconds between harassment confrontations once the manager holds a grudge. */
+  harassIntervalSec: 16,
+  harassIntervalSevereSec: 11,
+  harassScorePenalty: 55,
+  harassJoyPenalty: 2,
+  /** Workstation print speed multiplier while the event manager is hostile (affects the rest of the game). */
+  hostilePrintSpeedMult: 0.78,
+} as const;
+
+const OUTDOOR_PATROL: ReadonlyArray<{ x: number; y: number; line: string }> = [
+  { x: 560, y: 236, line: '📋 מוודא שהכניסה ללובי חלקה' },
+  { x: 1180, y: 250, line: '📋 קבלת הפנים מתקתקת!' },
+  { x: 1380, y: 420, line: '📋 עמדות האוכל מוכנות לאורחים' },
+  { x: 760, y: 236, line: '📋 שער הגן פתוח ומסודר' },
+];
+
+const HALL_PATROL: ReadonlyArray<{ x: number; y: number; line: string }> = [
+  { x: 340, y: 230, line: '📋 קבלת אורחים באולם — הכל מתוקתק' },
+  { x: -120, y: -140, line: '📋 בודק שהבר והדיג׳יי מסונכרנים' },
+  { x: -310, y: 280, line: '📋 המלצרים יוצאים בזמן מהמטבח!' },
+  { x: 180, y: 260, line: '📋 השולחנות ערוכים פיקס' },
+  { x: 240, y: -180, line: '📋 סאונד ותאורה — הכל בשליטה' },
+];
+
+const HARASS_LINES_HE: ReadonlyArray<string> = [
+  '😠 אמרתי לך לא לשים עמדה שם! אני רושם עליך דוח להנהלה!',
+  '📋🚫 המפיק ישמע על הבלאגן שאתה עושה פה!',
+  '😠 אתה מפריע למהלך האירוע — אל תתקרב למלצרים שלי!',
+  '📋⚠️ מבחינתי אין לך עדיפות יותר באולם הזה!',
+];
+
+const VIOLATION_WARNING_HE: Record<Exclude<StationViolation, 'ok'>, string> = {
+  dance_floor: '😠 צלם! אי אפשר לשים עמדה באמצע הרחבה — תזיז עם [M]!',
+  kitchen: '😠 אתה חוסם למלצרים את המטבח! תזיז את העמדה מיד עם [M]!',
+  doorway: '😠 אי אפשר לחסום את הכניסה לאולם! תזיז עם [M]!',
+  cord_hazard: '😠 הכבל המאריך שלך מסוכן במעבר! תזיז את העמדה עם [M]!',
+};
+
+export function createEventManager(): EventManagerState {
+  return {
+    x: 560,
+    y: 236,
+    facing: 1,
+    stride: 0,
+    mood: 'patrol',
+    grudgeActive: false,
+    grudgeLevel: 0,
+    violation: 'ok',
+    warningTimer: 0,
+    harassCooldown: 10,
+    patrolIndex: 0,
+    pauseTimer: 2,
+    bubbleText: '📋 מנהל האירוע בתפקיד',
+    bubbleTimer: 4,
+  };
+}
+
+/** Check whether the placed workstation violates venue management rules. */
+export function evaluateStationSuitability(wagon: CampingWagonState): StationViolation {
+  if (!wagon.stationPlaced) return 'ok';
+  const { x, y } = wagon.stationPos;
+  if (Math.hypot(x, y) < 225) return 'dance_floor';
+  if (Math.hypot(x - KITCHEN_DOORS.x, y - KITCHEN_DOORS.y) < 115 || insideRect(KITCHEN_ROOM, x, y)) {
+    return 'kitchen';
+  }
+  if (insideRect(HALL_EXIT, x, y) || insideRect(LOBBY, x, y)) return 'doorway';
+  if (Math.hypot(x - 318, y - 445) < 65) return 'doorway'; // restroom entrance
+  if (wagon.usesExtensionCord && wagon.cordHazard === 'traffic') return 'cord_hazard';
+  return 'ok';
+}
+
+/** Workstation print speed multiplier: slower for the rest of the evening once the manager holds a grudge. */
+export function getManagerPrintSpeedMultiplier(mgr: EventManagerState): number {
+  return mgr.grudgeActive ? EVENT_MANAGER_RULES.hostilePrintSpeedMult : 1;
+}
+
+function walkManagerToward(
+  mgr: EventManagerState,
+  target: { x: number; y: number },
+  speed: number,
+  dt: number,
+  arrivalDist: number,
+  strideRate: number
+): boolean {
+  const prevX = mgr.x;
+  const mv = moveTowardPoint(mgr, target, speed, dt, arrivalDist);
+  mgr.x = mv.x;
+  mgr.y = mv.y;
+  if (!mv.arrived) {
+    if (Math.abs(mv.x - prevX) > 0.01) mgr.facing = mv.x >= prevX ? 1 : -1;
+    mgr.stride += dt * strideRate;
+  }
+  return mv.arrived;
+}
+
+/** Step the event manager's patrol, inspection of the workstation, warning countdown, and lasting harassment. */
+export function stepEventManager(
+  mgr: EventManagerState,
+  wagon: CampingWagonState,
+  player: { x: number; y: number },
+  phase: EventPhaseId,
+  dt: number
+): ManagerStepResult {
+  const result: ManagerStepResult = { scorePenalty: 0, joyPenalty: 0 };
+  if (mgr.bubbleTimer > 0) {
+    mgr.bubbleTimer = Math.max(0, mgr.bubbleTimer - dt);
+    if (mgr.bubbleTimer === 0) mgr.bubbleText = null;
+  }
+
+  const violation = evaluateStationSuitability(wagon);
+  mgr.violation = violation;
+
+  // Escalate immediately to grudge if cord trips pile up (2+ trips)
+  if (!mgr.grudgeActive && wagon.cordTripCount >= 2) {
+    mgr.grudgeActive = true;
+    mgr.grudgeLevel = Math.max(1, mgr.grudgeLevel);
+    mgr.mood = 'hostile';
+    mgr.harassCooldown = 5;
+    mgr.bubbleText = '😠 מספיק עם המעידות על הכבל! מעכשיו אני יושב עליך כל הערב!';
+    mgr.bubbleTimer = 5;
+    result.feedbackHe = '📋😠 מנהל האירוע התעצבן מהכבל המאריך — הוא מתנכל אליך להמשך כל הערב!';
+  }
+
+  // Handle warning -> permanent grudge escalation when station is placed poorly
+  if (violation !== 'ok' && !mgr.grudgeActive) {
+    if (mgr.mood !== 'warning') {
+      mgr.mood = 'warning';
+      mgr.warningTimer = EVENT_MANAGER_RULES.warningGraceSec;
+      mgr.bubbleText = VIOLATION_WARNING_HE[violation];
+      mgr.bubbleTimer = 5;
+      result.feedbackHe = `📋⚠️ מנהל האירוע מזהיר: ${VIOLATION_WARNING_HE[violation]}`;
+    } else {
+      mgr.warningTimer = Math.max(0, mgr.warningTimer - dt);
+      // Walk toward the offending workstation to confront the photographer
+      walkManagerToward(mgr, { x: wagon.stationPos.x + 42, y: wagon.stationPos.y + 34 }, EVENT_MANAGER_RULES.chaseSpeed, dt, 10, 9);
+      if (mgr.warningTimer <= 0) {
+        mgr.grudgeActive = true;
+        mgr.grudgeLevel = 2;
+        mgr.mood = 'hostile';
+        mgr.harassCooldown = 6;
+        mgr.bubbleText = '😠 התעלמת ממני! מעכשיו אני רודף אותך כל הערב!';
+        mgr.bubbleTimer = 5;
+        result.scorePenalty = EVENT_MANAGER_RULES.harassScorePenalty;
+        result.joyPenalty = EVENT_MANAGER_RULES.harassJoyPenalty;
+        result.feedbackHe = '📋😠 מנהל האירוע מתנכל אליך! העמדה איטית יותר והוא ירדוף אותך כל הערב!';
+      }
+    }
+    return result;
+  }
+
+  // If the photographer moved the station in time before grudge locked in, stand down!
+  if (violation === 'ok' && mgr.mood === 'warning' && !mgr.grudgeActive) {
+    mgr.mood = 'patrol';
+    mgr.warningTimer = 0;
+    mgr.bubbleText = '📋 יופי, ככה שמים עמדה כמו מקצוען.';
+    mgr.bubbleTimer = 3.5;
+  }
+
+  // Permanent hostile mode: lasts for the ENTIRE rest of the evening!
+  if (mgr.grudgeActive) {
+    mgr.mood = 'hostile';
+    mgr.grudgeLevel = violation !== 'ok' ? 3 : Math.max(1, mgr.grudgeLevel);
+    mgr.harassCooldown = Math.max(0, mgr.harassCooldown - dt);
+
+    // Shadow the photographer when harassCooldown is low, otherwise patrol the hall menacingly
+    if (mgr.harassCooldown < 5) {
+      walkManagerToward(mgr, { x: player.x + 36, y: player.y + 24 }, EVENT_MANAGER_RULES.chaseSpeed, dt, 12, 9.5);
+      if (mgr.harassCooldown <= 0) {
+        const line = HARASS_LINES_HE[Math.floor((mgr.stride + mgr.grudgeLevel) % HARASS_LINES_HE.length)];
+        mgr.bubbleText = line;
+        mgr.bubbleTimer = 4.5;
+        mgr.harassCooldown =
+          violation !== 'ok'
+            ? EVENT_MANAGER_RULES.harassIntervalSevereSec
+            : EVENT_MANAGER_RULES.harassIntervalSec;
+        result.scorePenalty = EVENT_MANAGER_RULES.harassScorePenalty;
+        result.joyPenalty = EVENT_MANAGER_RULES.harassJoyPenalty;
+        result.feedbackHe = `📋😠 מנהל האירוע מתנכל אליך (−${result.scorePenalty} נק׳, −${result.joyPenalty} שמחה, הדפסה איטית)`;
+      }
+      return result;
+    }
+  }
+
+  // Normal event management patrol
+  const route = phase === 'arrival' || phase === 'ceremony' || phase === 'couple_shoot' ? OUTDOOR_PATROL : HALL_PATROL;
+  const wp = route[mgr.patrolIndex % route.length];
+  if (mgr.pauseTimer > 0) {
+    mgr.pauseTimer = Math.max(0, mgr.pauseTimer - dt);
+    return result;
+  }
+  const arrived = walkManagerToward(mgr, wp, EVENT_MANAGER_RULES.patrolSpeed, dt, 10, 7);
+  if (arrived) {
+    mgr.patrolIndex = (mgr.patrolIndex + 1) % route.length;
+    mgr.pauseTimer = 3.2;
+    if (!mgr.bubbleText) {
+      mgr.bubbleText = mgr.grudgeActive ? '😠 עין עליך, צלם...' : wp.line;
+      mgr.bubbleTimer = 3.2;
+    }
+  }
+  return result;
+}

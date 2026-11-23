@@ -136,6 +136,8 @@ import { runSystems } from '../game/systems';
 import { createDrinkWaiters, dropWaiterTrayOnBump, trayBump, trayBumpMessage } from '../game/drinkWaiters';
 import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
+import { createEventManager, getManagerPrintSpeedMultiplier, stepEventManager } from '../game/eventManager';
+import { pushEventManager } from '../render/eventManager';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
 import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, hasLineOfSight, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
@@ -1505,7 +1507,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); randomizeParkedCars(); djState.napkins.length = 0;
+      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); state.guests.manager = createEventManager(); randomizeParkedCars(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2102,6 +2104,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       if (djChat.timer > 0) { djChat.timer = Math.max(0, djChat.timer - dt); if (djChat.timer === 0) djChat.text = null; }
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
       stepStaffRestroomBreaks(state.guests.staffBreaks, state.evening.phase, dt);
+      const mgrStep = stepEventManager(state.guests.manager, state.station.wagon, player, state.evening.phase, dt);
+      if (mgrStep.scorePenalty > 0) { score = Math.max(0, score - mgrStep.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - mgrStep.joyPenalty); sound.playDanceBump(); }
+      if (mgrStep.feedbackHe) { player.stationFeedbackText = mgrStep.feedbackHe; player.stationFeedbackTimer = 4.2; }
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
       if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לנקודת חשמל באולם או בחצר ולחץ [E]'; player.stationFeedbackTimer = 3.8; sound.playBoardStick(); }
       if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); if (!state.station.wagon.boardDeployed) { state.station.wagon.boardDeployed = true; state.station.board.x = state.station.wagon.stationPos.x - 78; state.station.board.y = state.station.wagon.stationPos.y + 16; } player.stationFeedbackText = '✅ העמדה ולוח המגנטים הוקמו! (אפשר להזיז את הלוח עם [T])'; player.stationFeedbackTimer = 3.8; sound.playFanfare(false); hudEmitTimer = 1; }
@@ -2109,20 +2114,13 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       if (weather.rainStarted && state.station.wagon.isOutdoor) { player.stationFeedbackText = '🌧️ מתחיל גשם בחוץ! הציוד בעמדה החיצונית חשוף לרטיבות!'; player.stationFeedbackTimer = 4.0; sound.playDanceBump(); }
       if (weather.rainJammedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; player.stationFeedbackText = '⚡🌧️ הגשם גרם לקצר במדפסת בחוץ! צריך ערכת תיקון מהרכב 🚗'; player.stationFeedbackTimer = 4.5; sound.playDanceBump(); hudEmitTimer = 1; }
       // Squash & stretch settles back to 1 on a damped spring (slight wobble = more life)
-      const springX = stepScaleSpring(player.scaleX, player.scaleVelX, dt);
-      const springY = stepScaleSpring(player.scaleY, player.scaleVelY, dt);
-      player.scaleX = springX.scale;
-      player.scaleVelX = springX.velocity;
-      player.scaleY = springY.scale;
-      player.scaleVelY = springY.velocity;
+      const springX = stepScaleSpring(player.scaleX, player.scaleVelX, dt); player.scaleX = springX.scale; player.scaleVelX = springX.velocity;
+      const springY = stepScaleSpring(player.scaleY, player.scaleVelY, dt); player.scaleY = springY.scale; player.scaleVelY = springY.velocity;
       cameraTrauma = Math.max(0, cameraTrauma - dt * 2.5);
       if (player.ghostJoy > player.partyJoy) player.ghostJoy = Math.max(player.partyJoy, player.ghostJoy - dt * 20);
-      if (player.stationFeedbackTimer > 0) {
-        player.stationFeedbackTimer = Math.max(0, player.stationFeedbackTimer - dt);
-        if (player.stationFeedbackTimer === 0) player.stationFeedbackText = null;
-      }
+      if (player.stationFeedbackTimer > 0) { player.stationFeedbackTimer = Math.max(0, player.stationFeedbackTimer - dt); if (player.stationFeedbackTimer === 0) player.stationFeedbackText = null; }
       if (player.stationActionTimer > 0) player.stationActionTimer = Math.max(0, player.stationActionTimer - dt);
-      tickPrinter(dt); // the printer works on its own, the cutter while he stands at it (printQueue.ts)
+      tickPrinter(dt * getManagerPrintSpeedMultiplier(state.guests.manager)); // slower if the event manager holds a grudge!
       if (player.transferAnimTimer > 0) {
         player.transferAnimTimer = Math.max(0, player.transferAnimTimer - dt);
         if (player.transferAnimTimer === 0) finishCardTransfer();
@@ -3463,7 +3461,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25, state.guests.staffBreaks.dj, { nearDj: djStageZ(player.x, player.y) > 0 || Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 145, bubbleText: djChat.text });
 
       pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor until swept (render/djNapkins.ts)
-      pushNapkinCleaner(drawables, ctx, originX, originY, state.guests.cleaner); // venue cleaner with broom (render/napkinCleaner.ts)
+      pushNapkinCleaner(drawables, ctx, originX, originY, state.guests.cleaner); pushEventManager(drawables, ctx, originX, originY, state.guests.manager);
       pushHallTables(drawables, ctx, originX, originY, BANQUET_TABLES); // 2B. Banquet tables (src/render/hallTables.ts)
       pushKitchenService(drawables, ctx, originX, originY, state.guests.trayStands, state.guests.waiters.some((w) => Math.hypot(w.x - KITCHEN_DOORS.x, w.y - KITCHEN_DOORS.y) < 50));
 
