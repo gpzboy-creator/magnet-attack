@@ -9,7 +9,6 @@
  */
 
 import { HALL_LAYOUT } from './hallLayout.ts';
-import type { FloorObstacle } from './rules.ts';
 
 export type BoardPlacementZone = 'ideal' | 'too_close' | 'too_far';
 
@@ -32,15 +31,12 @@ export const DEFAULT_BOARD_POS = { x: 12, y: -208 } as const;
 
 export const BOARD_PLACEMENT_RULES = {
   obstacleRadius: 10,
-  placementClearance: 4,
   carrySpeedMultiplier: 0.85,
   dropOffset: 24,
   /** Dance floor radius is 168; closer than 172 interferes with dancing. */
   minIdealDist: HALL_LAYOUT.danceFloorRadius + 4,
   /** Beyond 245 from center, guests on the dance floor don't notice or walk to the board on their own. */
   maxIdealDist: 245,
-  /** Must stay inside the hall disk with wall clearance. */
-  maxHallDist: HALL_LAYOUT.hallRadius - 25,
   danceInterferenceRadius: 48,
   danceInterferenceIntervalSec: 4.0,
   danceInterferenceScorePenalty: 25,
@@ -80,26 +76,6 @@ export function evaluateBoardPlacement(x: number, y: number): BoardPlacementZone
   return 'ideal';
 }
 
-/** True if the board can be placed at (x, y): inside the hall and clear of all static obstacles. */
-export function canPlaceBoardAt(
-  x: number,
-  y: number,
-  staticObstacles: readonly FloorObstacle[]
-): boolean {
-  if (Math.hypot(x, y) > BOARD_PLACEMENT_RULES.maxHallDist) return false;
-  const r = BOARD_PLACEMENT_RULES.obstacleRadius + BOARD_PLACEMENT_RULES.placementClearance;
-  for (const obs of staticObstacles) {
-    if (obs.kind === 'circle') {
-      if (Math.hypot(x - obs.x, y - obs.y) < obs.r + r) return false;
-    } else {
-      const cx = Math.max(obs.minX, Math.min(obs.maxX, x));
-      const cy = Math.max(obs.minY, Math.min(obs.maxY, y));
-      if (Math.hypot(x - cx, y - cy) < r) return false;
-    }
-  }
-  return true;
-}
-
 /** Compute where the carried board will land in front of the photographer. */
 export function computeBoardDropPos(
   playerX: number,
@@ -128,19 +104,15 @@ export interface BoardToggleResult {
   feedbackHe?: string;
 }
 
-/** Pick up the board when near it, or drop it in front of the photographer if the spot is clear. */
+/** Pick up the board when near it, or drop it anywhere in front of the photographer. */
 export function tryToggleCarryBoard(
   board: MagnetBoardState,
   player: { x: number; y: number; isNearBoard: boolean; isSeatedAtStation: boolean; atCutter: boolean },
   aimWX: number,
-  aimWY: number,
-  staticObstacles: readonly FloorObstacle[]
+  aimWY: number
 ): BoardToggleResult {
   if (board.carried) {
     const drop = computeBoardDropPos(player.x, player.y, aimWX, aimWY);
-    if (!canPlaceBoardAt(drop.x, drop.y, staticObstacles)) {
-      return { ok: false, feedbackHe: '⛔ אי אפשר להניח כאן — בחר מקום פנוי באולם' };
-    }
     board.x = drop.x;
     board.y = drop.y;
     board.carried = false;

@@ -253,7 +253,6 @@ export function pushMagnetBoard(
 
 /**
  * Translucent placement ghost drawn while the photographer is carrying the magnet board.
- * Shows only whether the floor spot is physically clear or blocked — never spoils optimal placement.
  */
 export function pushCarriedBoardPreview(
   drawables: Array<{ sortY: number; draw: () => void }>,
@@ -261,7 +260,6 @@ export function pushCarriedBoardPreview(
   originX: number,
   originY: number,
   dropPos: { x: number; y: number },
-  canPlace: boolean,
   discoBeatPhase: number
 ) {
   const sortIso = worldToIso(dropPos.x, dropPos.y);
@@ -271,12 +269,12 @@ export function pushCarriedBoardPreview(
       const bx = dropPos.x;
       const by = dropPos.y;
       const baseIso = worldToIso(bx, by, 0);
-      const color = canPlace ? '#38bdf8' : '#ef4444';
+      const color = '#38bdf8';
       const pulse = 0.72 + 0.28 * Math.sin(discoBeatPhase * 5);
 
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.fillStyle = canPlace ? 'rgba(56, 189, 248, 0.2)' : 'rgba(239, 68, 68, 0.25)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
       ctx.lineWidth = 2.4;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -306,7 +304,7 @@ export function pushCarriedBoardPreview(
       const titleIso = worldToIso(bx, by + 2, 92);
       const tx = originX + titleIso.x;
       const ty = originY + titleIso.y;
-      const label = canPlace ? '📍 [T] הנח לוח' : '⛔ חסום';
+      const label = '📍 [T] הנח לוח';
       ctx.font = 'bold 8px "Heebo", sans-serif';
       const pillW = Math.max(66, Math.ceil(ctx.measureText(label).width) + 14);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';

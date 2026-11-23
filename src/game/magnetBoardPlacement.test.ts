@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   BOARD_ZONE_EFFECTS,
   DEFAULT_BOARD_POS,
-  canPlaceBoardAt,
   computeBoardDropPos,
   createMagnetBoardState,
   evaluateBoardPlacement,
@@ -11,7 +10,6 @@ import {
   stepBoardDanceInterference,
   tryToggleCarryBoard,
 } from './magnetBoardPlacement.ts';
-import type { FloorObstacle } from './rules.ts';
 
 test('default board position next to DJ stage is in the ideal zone', () => {
   const b = createMagnetBoardState();
@@ -30,24 +28,6 @@ test('evaluateBoardPlacement classifies too_close, ideal, and too_far by dance f
   assert.equal(evaluateBoardPlacement(245, 0), 'ideal');
   assert.equal(evaluateBoardPlacement(246, 0), 'too_far');
   assert.equal(evaluateBoardPlacement(260, -240), 'too_far');
-});
-
-test('canPlaceBoardAt rejects outside hall and obstacle overlaps, allows open floor', () => {
-  const obstacles: FloorObstacle[] = [
-    { kind: 'circle', x: 100, y: 100, r: 26 },
-    { kind: 'box', minX: -152, maxX: -40, minY: -300, maxY: -200 },
-  ];
-
-  // Clear spot next to DJ stage
-  assert.equal(canPlaceBoardAt(12, -208, obstacles), true);
-  // Overlapping DJ stage box
-  assert.equal(canPlaceBoardAt(-80, -220, obstacles), false);
-  // Just touching DJ stage clearance
-  assert.equal(canPlaceBoardAt(-30, -220, obstacles), false);
-  // Overlapping banquet table circle
-  assert.equal(canPlaceBoardAt(115, 100, obstacles), false);
-  // Outside hall wall
-  assert.equal(canPlaceBoardAt(380, 0, obstacles), false);
 });
 
 test('computeBoardDropPos places the board ahead of the photographer along normalized aim', () => {
@@ -69,34 +49,28 @@ test('scaleBoardScore rewards ideal placement and penalizes too_close and too_fa
   assert.equal(BOARD_ZONE_EFFECTS.ideal.guestNoticeIntervalSec, 3.0);
 });
 
-test('tryToggleCarryBoard picks up when near and places when spot is clear, rejects blocked spots', () => {
+test('tryToggleCarryBoard picks up when near and allows placing anywhere on the map', () => {
   const board = createMagnetBoardState();
-  const obstacles: FloorObstacle[] = [{ kind: 'box', minX: -152, maxX: -40, minY: -300, maxY: -200 }];
 
   // Too far to pick up
   assert.equal(
-    tryToggleCarryBoard(board, { x: 0, y: 0, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 0, 1, obstacles).ok,
+    tryToggleCarryBoard(board, { x: 0, y: 0, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 0, 1).ok,
     false
   );
   // Pick up when near
-  const pick = tryToggleCarryBoard(board, { x: 12, y: -190, isNearBoard: true, isSeatedAtStation: false, atCutter: false }, 0, 1, obstacles);
+  const pick = tryToggleCarryBoard(board, { x: 12, y: -190, isNearBoard: true, isSeatedAtStation: false, atCutter: false }, 0, 1);
   assert.equal(pick.ok, true);
   assert.equal(pick.action, 'picked_up');
   assert.equal(board.carried, true);
 
-  // Blocked drop onto DJ stage fails and keeps carrying
-  const blocked = tryToggleCarryBoard(board, { x: -80, y: -220, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 0, 1, obstacles);
-  assert.equal(blocked.ok, false);
-  assert.equal(board.carried, true);
-
-  // Clear drop in ideal zone succeeds with neutral feedback (no explicit tip)
-  const placed = tryToggleCarryBoard(board, { x: 180, y: 0, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 1, 0, obstacles);
-  assert.equal(placed.ok, true);
-  assert.equal(placed.action, 'placed');
-  assert.equal(placed.zone, 'ideal');
+  // Can place anywhere, even far outside the hall (evaluates as too_far)
+  const placedFar = tryToggleCarryBoard(board, { x: 500, y: 200, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 1, 0);
+  assert.equal(placedFar.ok, true);
+  assert.equal(placedFar.action, 'placed');
+  assert.equal(placedFar.zone, 'too_far');
   assert.equal(board.carried, false);
-  assert.equal(board.x, 204);
-  assert.equal(board.y, 0);
+  assert.equal(board.x, 524);
+  assert.equal(board.y, 200);
 });
 
 test('stepBoardDanceInterference penalizes too_close and emits subtle bubble when too_far with uncollected magnets', () => {

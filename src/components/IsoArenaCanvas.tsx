@@ -114,7 +114,7 @@ import { loadParkedCarImages, pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
 import { loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
-import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, canPlaceBoardAt, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
+import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
@@ -2247,7 +2247,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
           if (input.keysJustPressed.has('KeyT') || Boolean(vInput?.triggerMoveBoard)) {
             if (vInput?.triggerMoveBoard) vInput.triggerMoveBoard = false;
-            const res = tryToggleCarryBoard(state.station.board, player, lastAimWX, lastAimWY, FLOOR_OBSTACLES);
+            const res = tryToggleCarryBoard(state.station.board, player, lastAimWX, lastAimWY);
             if (res.feedbackHe) { player.stationFeedbackText = res.feedbackHe; player.stationFeedbackTimer = 3.0; }
             if (res.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
           }
@@ -3700,7 +3700,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       // 3B. STANDING TRIPOD MAGNETIC WHITEBOARD OR CARRIED PLACEMENT PREVIEW (render/magnetBoard.ts)
       if (state.station.board.carried) {
         const drop = computeBoardDropPos(player.x, player.y, lastAimWX, lastAimWY);
-        pushCarriedBoardPreview(drawables, ctx, originX, originY, drop, canPlaceBoardAt(drop.x, drop.y, FLOOR_OBSTACLES), discoBeatPhase);
+        pushCarriedBoardPreview(drawables, ctx, originX, originY, drop, discoBeatPhase);
       } else {
         pushMagnetBoard(drawables, ctx, originX, originY, state.station.board, { isNearBoard: player.isNearBoard, hasCutMagnetsToStick: player.cutMagnetsInHand > 0, availableMagnetsOnBoard, selectedFrame: selectedFrameRef.current, discoBeatPhase });
       }
