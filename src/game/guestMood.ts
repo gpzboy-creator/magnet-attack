@@ -70,12 +70,15 @@ export interface DeliveryResult {
   heartDelta: number;
 }
 
+import type { PhotographerReport } from './photographerReport.ts';
+
 export interface EveningSummary {
   stars: number;
   happyShare: number;
   photographedShare: number;
   guests: number;
   brokenPromises: number;
+  report?: PhotographerReport;
 }
 
 const clampHearts = (h: number) => Math.max(0, Math.min(MOOD.maxHearts, h));

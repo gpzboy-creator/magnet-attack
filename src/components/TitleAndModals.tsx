@@ -291,7 +291,37 @@ export const TitleAndModals: React.FC<TitleAndModalsProps> = ({
               ❤ {Math.round(evening.happyShare * 100)}% אורחים מרוצים (2+ לבבות) · 📸 צולמו {Math.round(evening.photographedShare * 100)}%
               {evening.brokenPromises > 0 && <> · 💔 {evening.brokenPromises} הבטחות שבורות</>}
             </div>
-            <div className="text-[10px] text-stone-500 mt-1">כוכב: 60% · שניים: 75% · שלושה: 90%</div>
+            {evening.report && (
+              <div dir="rtl" className="mt-3 rounded-lg bg-stone-950/90 border border-amber-400/35 p-3 text-right">
+                <div className="flex items-center justify-between border-b border-stone-800 pb-2 mb-2">
+                  <div>
+                    <div className="text-[11px] text-amber-300/80 font-bold">ציון סופי משוקלל לצלם</div>
+                    <div className="text-xs font-bold text-white">{evening.report.gradeLabelHe}</div>
+                  </div>
+                  <div className="text-2xl font-black font-mono text-amber-400 tabular-nums">
+                    {evening.report.finalGrade}<span className="text-xs text-stone-400">/100</span>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {evening.report.breakdown.map((s) => (
+                    <div key={s.id} className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span>{s.icon}</span>
+                        <span className="font-bold text-stone-100">{s.labelHe}</span>
+                        <span className="text-[10px] text-stone-400 truncate">({s.noteHe})</span>
+                      </div>
+                      <span
+                        className={`font-mono font-bold tabular-nums shrink-0 ${
+                          s.score >= 80 ? 'text-emerald-400' : s.score >= 60 ? 'text-amber-300' : 'text-rose-400'
+                        }`}
+                      >
+                        {s.score}/100
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

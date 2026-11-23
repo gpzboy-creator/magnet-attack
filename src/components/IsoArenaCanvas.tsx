@@ -138,6 +138,7 @@ import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
 import { createEventManager, getManagerPrintSpeedMultiplier, stepEventManager } from '../game/eventManager';
 import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
+import { computePhotographerReport } from '../game/photographerReport';
 import { pushEventManager } from '../render/eventManager';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
 import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, hasLineOfSight, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
@@ -3344,6 +3345,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const isStickingAnimActive = pendingBoardSticks > 0 || flyingMagnets.some((m) => m.active);
           if (flow.eveningOver() && !pendingOutcome && !isStickingAnimActive) {
             eveningSummary = mood.settleEvening(moodBook);
+            eveningSummary.report = computePhotographerReport({ happyShare: eveningSummary.happyShare, photographedShare: eveningSummary.photographedShare, brokenPromises: eveningSummary.brokenPromises, magnetsPrinted: totalMagnetsAllWaves, missions: state.evening.missions, manager: state.guests.manager, wagon: state.station.wagon, boardZone: evaluateBoardPlacement(state.station.board.x, state.station.board.y), djChatCount: djChat.idx, spillsCount: state.guests.cleaner.spills.length });
             player.partyJoy = mood.joyPercent(moodBook);
             pendingOutcome = eveningSummary.stars >= 1 ? 'victory' : 'defeat';
             endBeatTimer = 0.8;
