@@ -5,6 +5,7 @@
  */
 
 import { MAGNET_FRAMES, worldToIso, type MagnetFrameId } from '../game/rules';
+import { BOARD_ZONE_EFFECTS, type BoardPlacementZone } from '../game/magnetBoardPlacement';
 
 export interface MagnetBoardRenderState {
   isNearBoard: boolean;
@@ -12,6 +13,7 @@ export interface MagnetBoardRenderState {
   availableMagnetsOnBoard: number;
   selectedFrame: MagnetFrameId;
   discoBeatPhase: number;
+  zone?: BoardPlacementZone;
 }
 
 const MAGNET_PALETTE = [
@@ -221,34 +223,124 @@ export function pushMagnetBoard(
       }
 
       // Conditional Micro Badge above Tripod Magnet Board (only when holding magnets, near board, or magnets on board)
-      if (hasCutMagnetsToStick || isNearBoard || availableMagnetsOnBoard > 0) {
+      const zone = state.zone;
+      const zoneEffect = zone ? BOARD_ZONE_EFFECTS[zone] : null;
+      if (hasCutMagnetsToStick || isNearBoard || availableMagnetsOnBoard > 0 || (zone && zone !== 'ideal')) {
         const titleIso = worldToIso(bx, by + 2, 91);
         const tx = originX + titleIso.x;
         const ty = originY + titleIso.y;
 
+        const label = hasCutMagnetsToStick
+          ? (isNearBoard ? '🧲 [E] הדבק · [T] הזז' : '🧲 [E] הדבק')
+          : isNearBoard
+          ? `🧲 ${availableMagnetsOnBoard} · [T] הזז`
+          : zoneEffect && zone !== 'ideal'
+          ? `🧲 ${availableMagnetsOnBoard} · ${zoneEffect.shortLabelHe}`
+          : `🧲 ${availableMagnetsOnBoard}`;
+
+        ctx.font = 'bold 7.5px "Heebo", sans-serif';
+        const pillW = Math.max(52, Math.ceil(ctx.measureText(label).width) + 12);
+
         ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
         ctx.strokeStyle = hasCutMagnetsToStick
           ? '#4ade80'
+          : zoneEffect && zone !== 'ideal'
+          ? zoneEffect.color
           : isNearBoard
           ? '#f59e0b'
           : '#475569';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.roundRect(tx - 26, ty - 9, 52, 13, [4]);
+        ctx.roundRect(tx - pillW / 2, ty - 9, pillW, 13, [4]);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = hasCutMagnetsToStick ? '#4ade80' : '#fef08a';
-        ctx.font = 'bold 7.5px "Heebo", sans-serif';
+        ctx.fillStyle = hasCutMagnetsToStick
+          ? '#4ade80'
+          : zoneEffect && zone !== 'ideal'
+          ? zoneEffect.color
+          : '#fef08a';
         ctx.textAlign = 'center';
-        ctx.fillText(
-          hasCutMagnetsToStick
-            ? '🧲 [E] הדבק'
-            : `🧲 ${availableMagnetsOnBoard}`,
-          tx,
-          ty + 0.5
-        );
+        ctx.fillText(label, tx, ty + 0.5);
       }
+    },
+  });
+}
+
+/**
+ * Translucent placement ghost & color-coded floor ring drawn while the photographer is carrying
+ * the magnet board, showing whether the drop spot is ideal, too close, too far, or blocked.
+ */
+export function pushCarriedBoardPreview(
+  drawables: Array<{ sortY: number; draw: () => void }>,
+  ctx: CanvasRenderingContext2D,
+  originX: number,
+  originY: number,
+  dropPos: { x: number; y: number },
+  canPlace: boolean,
+  zone: BoardPlacementZone,
+  discoBeatPhase: number
+) {
+  const sortIso = worldToIso(dropPos.x, dropPos.y);
+  drawables.push({
+    sortY: sortIso.y + 1,
+    draw: () => {
+      const bx = dropPos.x;
+      const by = dropPos.y;
+      const baseIso = worldToIso(bx, by, 0);
+      const effect = BOARD_ZONE_EFFECTS[zone];
+      const color = canPlace ? effect.color : '#ef4444';
+      const pulse = 0.72 + 0.28 * Math.sin(discoBeatPhase * 5);
+
+      ctx.save();
+      // Pulsing placement ring on the floor
+      ctx.strokeStyle = color;
+      ctx.fillStyle = canPlace ? `${color}33` : 'rgba(239, 68, 68, 0.25)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.ellipse(originX + baseIso.x, originY + baseIso.y + 2, 34, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Translucent easel silhouette
+      ctx.globalAlpha = 0.55 * pulse;
+      const frameBL = worldToIso(bx - 14, by + 2, 28);
+      const frameBR = worldToIso(bx + 14, by + 2, 28);
+      const frameTL = worldToIso(bx - 14, by + 2, 82);
+      const frameTR = worldToIso(bx + 14, by + 2, 82);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(originX + frameBL.x, originY + frameBL.y);
+      ctx.lineTo(originX + frameBR.x, originY + frameBR.y);
+      ctx.lineTo(originX + frameTR.x, originY + frameTR.y);
+      ctx.lineTo(originX + frameTL.x, originY + frameTL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Status pill above preview
+      ctx.globalAlpha = 1;
+      const titleIso = worldToIso(bx, by + 2, 92);
+      const tx = originX + titleIso.x;
+      const ty = originY + titleIso.y;
+      const label = canPlace ? `📍 [T] הנח · ${effect.labelHe}` : '⛔ לא ניתן להניח כאן';
+      ctx.font = 'bold 8px "Heebo", sans-serif';
+      const pillW = Math.max(90, Math.ceil(ctx.measureText(label).width) + 14);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(tx - pillW / 2, ty - 10, pillW, 15, [5]);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, tx, ty + 0.5);
+      ctx.restore();
     },
   });
 }
