@@ -7,6 +7,7 @@
 
 import { worldToIso } from '../game/rules';
 import { PARKED_CARS, PARKED_CAR_SPRITES } from '../game/venueOutside';
+import { CAR_PAINT, filterNeedsMask, keepGlassAndLights } from '../game/carTint';
 
 /** Sprite pixels → screen: the renders are 270 px wide where the photographer's car is drawn 200 wide. */
 const SPRITE_SCALE = 200 / 270;
@@ -54,6 +55,21 @@ function getCarDrawable(img: HTMLImageElement, cacheKey: string, filter?: string
   if (!g) return img;
   g.filter = filter;
   g.drawImage(img, 0, 0);
+  g.filter = 'none';
+  const paint = CAR_PAINT[cacheKey.split(':')[1]];
+  if (paint && filterNeedsMask(filter)) {
+    // Recolour the paint only: put the original glass, lights and chrome back (carTint.ts)
+    const o = document.createElement('canvas');
+    o.width = img.width;
+    o.height = img.height;
+    const og = o.getContext('2d');
+    if (og) {
+      og.drawImage(img, 0, 0);
+      const tinted = g.getImageData(0, 0, c.width, c.height);
+      keepGlassAndLights(og.getImageData(0, 0, o.width, o.height).data, tinted.data, paint);
+      g.putImageData(tinted, 0, 0);
+    }
+  }
   tintedCache.set(cacheKey, c);
   return c;
 }

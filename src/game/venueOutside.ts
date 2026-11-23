@@ -202,43 +202,12 @@ export const PARKED_CAR_SPRITES = [
 export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
 /** Models that look alike from a distance count as the same when mixing the lot. */
 export const LOOK_ALIKE: Partial<Record<ParkedCarSprite, string>> = { white: 'white-sedan', 'mazda-6': 'white-sedan', 'silver-van': 'minivan', 'mazda-5': 'minivan' };
-/** `rear`: the car shows its back to the viewer (backed out of view, like the photographer's car); otherwise its front. */
-export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean; filter?: string }> = [
-  // vendors' parking by the service door: the caterer's van and the DJ's car
-  { ...VENDOR_STALLS[0], sprite: 'white', rear: true },
-  { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: true },
-  // the couple's wedding car in their reserved stall: white SUV, roses on the grille, tulle on the hood
-  { x: STALLS_ROW_B[0].x, y: STALLS_ROW_B[0].y, sprite: 'wedding' },
-  // guests' lot: each car a little off-centre in its stall, some stalls free, some front and some rear
-  // toward the viewer, never the same model (or a look-alike) next to itself (venueOutside.test.ts); badge = disabled permit
-  { x: STALLS_ROW_A[0].x + -7, y: STALLS_ROW_A[0].y + -5, sprite: 'silver-van', badge: true },
-  { x: STALLS_ROW_A[2].x + 0, y: STALLS_ROW_A[2].y + 4, sprite: 'beige-sedan', badge: true },
-  { x: STALLS_ROW_A[4].x + 7, y: STALLS_ROW_A[4].y + 2, sprite: 'terios', rear: true },
-  { x: STALLS_ROW_A[5].x + -1, y: STALLS_ROW_A[5].y + 0, sprite: 'yellow-taxi' },
-  { x: STALLS_ROW_A[7].x + 6, y: STALLS_ROW_A[7].y + -2, sprite: 'red-hatch' },
-  { x: STALLS_ROW_A[8].x + -2, y: STALLS_ROW_A[8].y + -4, sprite: 'mazda-5', rear: true },
-  { x: STALLS_ROW_B[1].x + 5, y: STALLS_ROW_B[1].y + 5, sprite: 'mazda-6', rear: true },
-  { x: STALLS_ROW_B[2].x + -3, y: STALLS_ROW_B[2].y + 3, sprite: 'black-suv' },
-  { x: STALLS_ROW_B[4].x + 4, y: STALLS_ROW_B[4].y + 1, sprite: 'blue-hybrid', rear: true },
-  { x: STALLS_ROW_B[5].x + -4, y: STALLS_ROW_B[5].y + -1, sprite: 'white', filter: 'brightness(0.76) saturate(0.2)' },
-  { x: STALLS_ROW_B[6].x + 3, y: STALLS_ROW_B[6].y + -3, sprite: 'terios', rear: true, filter: 'hue-rotate(205deg) saturate(0.75) brightness(0.92)' },
-  { x: STALLS_ROW_B[7].x + -5, y: STALLS_ROW_B[7].y + -5, sprite: 'beige-sedan', filter: 'hue-rotate(175deg) saturate(0.85) brightness(0.9)' },
-  { x: STALLS_ROW_B[8].x + 2, y: STALLS_ROW_B[8].y + 4, sprite: 'blue-hybrid', filter: 'hue-rotate(-75deg) saturate(0.85) brightness(0.9)' },
-  { x: STALLS_ROW_C[0].x + -6, y: STALLS_ROW_C[0].y + 2, sprite: 'silver-van', filter: 'brightness(0.72) contrast(1.08)' },
-  { x: STALLS_ROW_C[2].x + 1, y: STALLS_ROW_C[2].y + 0, sprite: 'terios', rear: true, filter: 'hue-rotate(115deg) saturate(0.65) brightness(0.82)' },
-  { x: STALLS_ROW_C[3].x + -7, y: STALLS_ROW_C[3].y + -2, sprite: 'red-hatch', filter: 'hue-rotate(115deg) saturate(0.65) brightness(0.82)' },
-  { x: STALLS_ROW_C[4].x + 0, y: STALLS_ROW_C[4].y + -4, sprite: 'black-suv', rear: true, filter: 'brightness(1.38) contrast(0.92)' },
-  { x: STALLS_ROW_C[5].x + 7, y: STALLS_ROW_C[5].y + 5, sprite: 'mazda-5', rear: true, filter: 'sepia(0.35) brightness(0.86)' },
-  { x: STALLS_ROW_C[6].x + -1, y: STALLS_ROW_C[6].y + 3, sprite: 'blue-hybrid', rear: true, filter: 'saturate(0.15) brightness(0.88)' },
-  { x: STALLS_ROW_C[8].x + 6, y: STALLS_ROW_C[8].y + 1, sprite: 'mazda-6', rear: true, filter: 'brightness(0.72) contrast(1.08)' },
-  { x: STALLS_ROW_D[0].x + -2, y: STALLS_ROW_D[0].y + -1, sprite: 'white', rear: true, filter: 'sepia(0.28) brightness(0.92)' },
-  { x: STALLS_ROW_D[1].x + 5, y: STALLS_ROW_D[1].y + -3, sprite: 'red-hatch', rear: true, filter: 'saturate(0.1) brightness(1.05)' },
-  { x: STALLS_ROW_D[3].x + -3, y: STALLS_ROW_D[3].y + -5, sprite: 'beige-sedan', filter: 'brightness(0.68) saturate(0.4)' },
-  { x: STALLS_ROW_D[4].x + 4, y: STALLS_ROW_D[4].y + 4, sprite: 'blue-hybrid', filter: 'hue-rotate(145deg) saturate(0.8) brightness(0.88)' },
-  { x: STALLS_ROW_D[5].x + -4, y: STALLS_ROW_D[5].y + 2, sprite: 'terios', filter: 'saturate(0.12) brightness(0.95)' },
-  { x: STALLS_ROW_D[6].x + 3, y: STALLS_ROW_D[6].y + 0, sprite: 'mazda-6', filter: 'sepia(0.3) hue-rotate(180deg) saturate(1.2) brightness(0.84)' },
-  { x: STALLS_ROW_D[8].x + -5, y: STALLS_ROW_D[8].y + -2, sprite: 'mazda-5', filter: 'brightness(0.76) contrast(1.06)' },
-];
+/**
+ * `rear`: the car shows its back to the viewer (backed out of view, like the photographer's car); otherwise its front.
+ * Filled by randomizeParkedCars() at load and again every evening.
+ */
+export type ParkedCar = { x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean; filter?: string };
+export const PARKED_CARS: ParkedCar[] = [];
 
 function carBox(c: { x: number; y: number }) {
   return { kind: 'box' as const, minX: c.x - 34, minY: c.y - 66, maxX: c.x + 34, maxY: c.y + 60 };
@@ -289,14 +258,14 @@ const UNIQUE_GUEST_CAR_DECK: ReadonlyArray<{ sprite: ParkedCarSprite; filter?: s
   { sprite: 'white', filter: 'sepia(0.28) brightness(0.92)' }, // champagne sedan
   { sprite: 'black-suv' },
   { sprite: 'black-suv', filter: 'brightness(1.38) contrast(0.92)' }, // slate grey SUV
-  { sprite: 'black-suv', filter: 'sepia(0.35) hue-rotate(175deg) brightness(1.15)' }, // navy SUV
+  { sprite: 'black-suv', filter: 'sepia(0.7) hue-rotate(185deg) saturate(2.6) brightness(1.25)' }, // navy SUV
   { sprite: 'red-hatch' },
   { sprite: 'red-hatch', filter: 'hue-rotate(210deg) saturate(0.85) brightness(0.9)' }, // royal blue hatch
   { sprite: 'red-hatch', filter: 'hue-rotate(115deg) saturate(0.65) brightness(0.82)' }, // forest green hatch
   { sprite: 'red-hatch', filter: 'saturate(0.1) brightness(1.05)' }, // silver hatch
   { sprite: 'silver-van' },
   { sprite: 'silver-van', filter: 'brightness(0.72) contrast(1.08)' }, // charcoal van
-  { sprite: 'silver-van', filter: 'sepia(0.25) hue-rotate(185deg) saturate(1.1) brightness(0.9)' }, // steel-blue van
+  { sprite: 'silver-van', filter: 'sepia(0.6) hue-rotate(180deg) saturate(1.8) brightness(0.85)' }, // steel-blue van
   { sprite: 'blue-hybrid' },
   { sprite: 'blue-hybrid', filter: 'hue-rotate(-75deg) saturate(0.85) brightness(0.9)' }, // teal hybrid
   { sprite: 'blue-hybrid', filter: 'saturate(0.15) brightness(0.88)' }, // pearl silver hybrid
@@ -307,7 +276,7 @@ const UNIQUE_GUEST_CAR_DECK: ReadonlyArray<{ sprite: ParkedCarSprite; filter?: s
   { sprite: 'beige-sedan', filter: 'brightness(0.68) saturate(0.4)' }, // bronze-brown sedan
   { sprite: 'mazda-6' },
   { sprite: 'mazda-6', filter: 'brightness(0.72) contrast(1.08)' }, // gunmetal Mazda 6
-  { sprite: 'mazda-6', filter: 'sepia(0.3) hue-rotate(180deg) saturate(1.2) brightness(0.84)' }, // deep blue Mazda 6
+  { sprite: 'mazda-6', filter: 'sepia(0.6) hue-rotate(185deg) saturate(2.4) brightness(0.62)' }, // deep blue Mazda 6
   { sprite: 'mazda-5' },
   { sprite: 'mazda-5', filter: 'sepia(0.35) brightness(0.86)' }, // warm bronze Mazda 5
   { sprite: 'mazda-5', filter: 'brightness(0.76) contrast(1.06)' }, // dark grey Mazda 5
@@ -316,71 +285,81 @@ const UNIQUE_GUEST_CAR_DECK: ReadonlyArray<{ sprite: ParkedCarSprite; filter?: s
   { sprite: 'terios', filter: 'saturate(0.12) brightness(0.95)' }, // silver Terios
 ];
 
+/** Lift vans that fit the van-accessible stall (A0): its side lift lowers onto the striped aisle. */
+const LIFT_VANS: ReadonlySet<ParkedCarSprite> = new Set(['silver-van', 'mazda-5']);
+
+type StallRef = { r: 'A' | 'B' | 'C' | 'D'; i: number };
+const STALL_ROWS = { A: STALLS_ROW_A, B: STALLS_ROW_B, C: STALLS_ROW_C, D: STALLS_ROW_D } as const;
+const lookOf = (c: { sprite: ParkedCarSprite }) => LOOK_ALIKE[c.sprite] ?? c.sprite;
+
 /**
- * Randomize the parking lot for each new game:
- * - Photographer's car (PLAYER_CAR) stays fixed in its stall.
- * - Couple's wedding car stays in STALLS_ROW_B[0], parked either front or rear.
- * - Accessible stalls (A[0], A[2]) are occupied only sometimes (with permit badge); aisle A[1] stays empty.
- * - Guest cars are dealt without replacement from 30 distinct model+color variants (zero duplicate cars,
- *   no look-alike neighbors in the same row, mixed front/rear direction).
+ * The mixing rule (Shahar 22.11), shared by the dealer and its test: the same model or a look-alike is
+ * never within two stalls in a row nor in the facing row's neighbouring stalls; and a row never has the
+ * same model shown from the same side twice.
+ */
+export function parkedCarsClash(a: { at: StallRef; sprite: ParkedCarSprite; rear?: boolean }, b: { at: StallRef; sprite: ParkedCarSprite; rear?: boolean }): boolean {
+  if (lookOf(a) !== lookOf(b)) return false;
+  if (a.at.r === b.at.r) return Math.abs(a.at.i - b.at.i) <= 2 || !!a.rear === !!b.rear;
+  const pair = [a.at.r, b.at.r].sort().join('');
+  return ['AB', 'BC', 'CD'].includes(pair) && Math.abs(a.at.i - b.at.i) <= 1;
+}
+
+/**
+ * Deal the guests' lot for a new evening:
+ * - The photographer's stall (PLAYER_CAR) and the striped access aisle (A1) stay empty.
+ * - The couple's wedding car is always in B0, front or rear toward the viewer.
+ * - The van-accessible stall (A0) gets a lift van with a permit, or stays free; the accessible stall (A2) sometimes a car with a permit.
+ * - Guests' cars come from 30 distinct model+colour variants (never two identical cars), most stalls taken,
+ *   front / rear mixed, and never breaking the mixing rule (parkedCarsClash).
  */
 export function randomizeParkedCars(rng: () => number = Math.random): void {
   const deck = [...UNIQUE_GUEST_CAR_DECK];
-  // Fisher-Yates shuffle
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  const takeCar = (avoidKey: string | null) => {
-    const idx = deck.findIndex((c) => (LOOK_ALIKE[c.sprite] ?? c.sprite) !== avoidKey);
-    const pick = idx >= 0 ? deck.splice(idx, 1)[0] : deck.pop();
-    return pick ?? null;
-  };
-
-  const next: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean; filter?: string }> = [
+  const placed: Array<{ at: StallRef; sprite: ParkedCarSprite; rear?: boolean }> = [];
+  const next: ParkedCar[] = [
+    // vendors' parking by the service door: the caterer's van and the DJ's car
     { ...VENDOR_STALLS[0], sprite: 'white', rear: rng() < 0.5 },
     { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: rng() < 0.5 },
-    { x: STALLS_ROW_B[0].x, y: STALLS_ROW_B[0].y, sprite: 'wedding', rear: rng() < 0.5 },
   ];
+  const park = (at: StallRef, c: { sprite: ParkedCarSprite; filter?: string }, rear: boolean, badge?: boolean) => {
+    const st = STALL_ROWS[at.r][at.i];
+    placed.push({ at, sprite: c.sprite, rear });
+    next.push({ x: st.x + Math.round((rng() - 0.5) * 12), y: st.y + Math.round((rng() - 0.5) * 8), ...c, rear, ...(badge ? { badge } : {}) });
+  };
+  /** First car in the deck that fits here (either side toward the viewer), or none. */
+  const deal = (at: StallRef, fits: (c: { sprite: ParkedCarSprite }) => boolean = () => true) => {
+    const first = rng() < 0.5;
+    for (const rear of [first, !first]) {
+      const k = deck.findIndex((c) => fits(c) && !placed.some((p) => parkedCarsClash(p, { at, sprite: c.sprite, rear })));
+      if (k >= 0) return { car: deck.splice(k, 1)[0], rear };
+    }
+    return null;
+  };
 
-  // Accessible stalls: sometimes occupied (with disabled permit), sometimes empty
-  if (rng() < 0.55) {
-    const c = takeCar(null);
-    if (c) next.push({ x: STALLS_ROW_A[0].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[0].y + Math.round((rng() - 0.5) * 8), ...c, badge: true, rear: rng() < 0.5 });
-  }
-  if (rng() < 0.55) {
-    const c = takeCar(null);
-    if (c) next.push({ x: STALLS_ROW_A[2].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[2].y + Math.round((rng() - 0.5) * 8), ...c, badge: true, rear: rng() < 0.5 });
-  }
+  // the couple's wedding car (only one of it, no clash possible)
+  { const st = STALLS_ROW_B[0]; const rear = rng() < 0.5; placed.push({ at: { r: 'B', i: 0 }, sprite: 'wedding', rear }); next.push({ x: st.x, y: st.y, sprite: 'wedding', rear }); }
+  // reserved accessible stalls
+  if (rng() < 0.55) { const d = deal({ r: 'A', i: 0 }, (c) => LIFT_VANS.has(c.sprite)); if (d) park({ r: 'A', i: 0 }, d.car, d.rear, true); }
+  if (rng() < 0.55) { const d = deal({ r: 'A', i: 2 }); if (d) park({ r: 'A', i: 2 }, d.car, d.rear, true); }
 
-  const rows = [
-    { stalls: STALLS_ROW_A, skip: new Set([0, 1, 2, 6]) },
-    { stalls: STALLS_ROW_B, skip: new Set([0]) },
-    { stalls: STALLS_ROW_C, skip: new Set<number>() },
-    { stalls: STALLS_ROW_D, skip: new Set<number>() },
-  ];
-
-  for (const row of rows) {
-    let prevKey: string | null = null;
-    for (let i = 0; i < row.stalls.length; i++) {
-      if (row.skip.has(i)) { prevKey = null; continue; }
-      if (rng() > 0.78 || deck.length === 0) { prevKey = null; continue; }
-      const c = takeCar(prevKey);
-      if (!c) continue;
-      prevKey = LOOK_ALIKE[c.sprite] ?? c.sprite;
-      const st = row.stalls[i];
-      next.push({
-        x: st.x + Math.round((rng() - 0.5) * 12),
-        y: st.y + Math.round((rng() - 0.5) * 8),
-        ...c,
-        rear: rng() < 0.5,
-      });
+  const skip: Record<StallRef['r'], ReadonlySet<number>> = { A: new Set([0, 1, 2, 6]), B: new Set([0]), C: new Set(), D: new Set() };
+  for (const r of ['A', 'B', 'C', 'D'] as const) {
+    for (let i = 0; i < STALL_ROWS[r].length; i++) {
+      if (skip[r].has(i) || rng() > 0.82) continue; // some stalls stay free
+      const d = deal({ r, i });
+      if (d) park({ r, i }, d.car, d.rear);
     }
   }
 
   PARKED_CARS.splice(0, PARKED_CARS.length, ...next);
   OUTSIDE_OBSTACLES.splice(OUTSIDE_STATIC_COUNT, OUTSIDE_OBSTACLES.length - OUTSIDE_STATIC_COUNT, ...PARKED_CARS.map(carBox));
 }
+
+/** A first lot at load (fixed seed), so the obstacles exist before the first evening deals its own. */
+randomizeParkedCars((() => { let seed = 7; return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 0x100000000); })());
 
 // ---------------------------------------------------------------------------
 // Helpers

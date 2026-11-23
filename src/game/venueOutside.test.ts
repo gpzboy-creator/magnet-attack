@@ -131,30 +131,36 @@ test('parking (22.11): 36 stalls, reserved stalls by the plaza, a walkable sidew
   }
 });
 
-test('parked cars (22.11): never the same model (or a look-alike) next to itself, nor the same model + view twice in a row', async () => {
+test('parked cars (22.11, 23.11): every dealt lot keeps the mixing rule, the lift-van stall and no identical cars', async () => {
   const v = await import('./venueOutside.ts');
   const rows = { A: v.STALLS_ROW_A, B: v.STALLS_ROW_B, C: v.STALLS_ROW_C, D: v.STALLS_ROW_D };
   const where = (c: { x: number; y: number }) => {
     for (const [r, stalls] of Object.entries(rows)) {
       const i = stalls.findIndex((s) => Math.abs(s.x - c.x) < 20 && Math.abs(s.y - c.y) < 20);
-      if (i >= 0) return { r, i };
+      if (i >= 0) return { r: r as 'A' | 'B' | 'C' | 'D', i };
     }
     return null;
   };
-  const cars = v.PARKED_CARS.map((c) => ({ c, at: where(c) })).filter((x) => x.at) as Array<{ c: (typeof v.PARKED_CARS)[number]; at: { r: string; i: number } }>;
-  assert.ok(cars.length >= 25);
-  const near = (a: { r: string; i: number }, b: { r: string; i: number }) => {
-    if (a.r === b.r) return Math.abs(a.i - b.i) <= 2;
-    const pair = [a.r, b.r].sort().join('');
-    return ['BC', 'AB', 'CD'].includes(pair) && Math.abs(a.i - b.i) <= 1;
-  };
-  for (const a of cars)
-    for (const b of cars) {
-      if (a === b) continue;
-      const look = (c: (typeof cars)[number]['c']) => v.LOOK_ALIKE[c.sprite] ?? c.sprite;
-      if (near(a.at, b.at)) assert.notEqual(look(a.c), look(b.c), `${a.c.sprite} at ${a.at.r}${a.at.i} next to ${b.at.r}${b.at.i}`);
-      if (a.at.r === b.at.r) assert.ok(look(a.c) !== look(b.c) || !!a.c.rear !== !!b.c.rear, `${a.c.sprite} twice in row ${a.at.r}`);
-    }
+  let seed = 99;
+  const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 0x100000000);
+  let total = 0;
+  for (let run = 0; run < 500; run++) {
+    v.randomizeParkedCars(rng);
+    const cars = v.PARKED_CARS.map((c) => ({ ...c, at: where(c) })).filter((c) => c.at) as Array<(typeof v.PARKED_CARS)[number] & { at: { r: 'A' | 'B' | 'C' | 'D'; i: number } }>;
+    total += cars.length;
+    for (const a of cars)
+      for (const b of cars)
+        if (a !== b) assert.equal(v.parkedCarsClash(a, b), false, `run ${run}: ${a.sprite} at ${a.at.r}${a.at.i} next to ${b.sprite} at ${b.at.r}${b.at.i}`);
+    const keys = cars.filter((c) => c.sprite !== 'wedding').map((c) => `${c.sprite}|${c.filter ?? ''}`);
+    assert.equal(new Set(keys).size, keys.length, `run ${run}: two identical cars`);
+    const van = cars.find((c) => c.at.r === 'A' && c.at.i === 0);
+    if (van) assert.ok(['silver-van', 'mazda-5'].includes(van.sprite) && van.badge, `run ${run}: ${van.sprite} in the lift-van stall`);
+  }
+  assert.ok(total / 500 >= 22, `the lot stays busy (${(total / 500).toFixed(1)} cars on average)`);
+  // the clash rule itself
+  assert.equal(v.parkedCarsClash({ at: { r: 'A', i: 3 }, sprite: 'white' }, { at: { r: 'A', i: 5 }, sprite: 'mazda-6' }), true, 'look-alikes two stalls apart');
+  assert.equal(v.parkedCarsClash({ at: { r: 'B', i: 4 }, sprite: 'terios' }, { at: { r: 'C', i: 5 }, sprite: 'terios' }), true, 'facing rows');
+  assert.equal(v.parkedCarsClash({ at: { r: 'D', i: 0 }, sprite: 'terios', rear: true }, { at: { r: 'D', i: 8 }, sprite: 'terios' }), false, 'far apart, other side');
   // the lift van stall is the one nearest the way to the plaza / hall
   const van = v.RESERVED_STALLS.find((r) => r.kind === 'van')!;
   assert.equal(van.x, Math.min(...v.RESERVED_STALLS.filter((r) => r.y === van.y).map((r) => r.x)));
