@@ -47,4 +47,7 @@ test('car load brings what the station needs and delivery restores it', () => {
   assert.equal(fixed.toner, 100);
   assert.ok(fixed.sheets <= SUPPLY.maxSheets);
   assert.equal(isEmptyLoad(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 100, jammed: false })), true);
+  // Any toner below 100% is topped up when visiting the car trunk
+  assert.equal(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 94, jammed: false }).toner, true);
+  assert.equal(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 100, jammed: false }).toner, false);
 });

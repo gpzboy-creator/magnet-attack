@@ -105,7 +105,7 @@ import { drawPhaseOverlay, drawPoseRings, receptionLabelHe } from '../render/arr
 import * as mood from '../game/guestMood';
 import { createEntrance, startEntrance, stepEntrance } from '../game/coupleSuite';
 import { cardLimits } from '../game/cameraCard';
-import { createWorkstationFlow } from '../game/workstationFlow';
+import { createWorkstationFlow, workstationBadgeTitle } from '../game/workstationFlow';
 import { deskFootprint, drawWorkstationDesk } from '../render/workstationDesk';
 import { pushWorkstationChair } from '../render/workstationChair';
 import { pushHallTables } from '../render/hallTables';
@@ -152,6 +152,7 @@ import {
   describeLoadHe,
   isEmptyLoad,
   loadFromCar,
+  planPrint,
 } from '../game/supplies';
 import {
   CAMERA_HOLD_SEC,
@@ -1119,6 +1120,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           uncutSheetsAtStation: player.uncutSheetsAtStation,
           photosOnComputer: player.photosOnComputer,
           photosInCamera: player.photosInCamera,
+          canPrint: planPrint(supplies, player.photosOnComputer).blockedBy === null,
         });
         if (stationAction === 'cut') {
           cutAtWorkstation();
@@ -3772,21 +3774,13 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
                 : '#fef08a';
             ctx.font = 'bold 7.5px "Heebo", sans-serif';
             ctx.textAlign = 'center';
-            const badgeTitle = isTransferringNow
-              ? `💾 → 💻 ${player.transferBatch} (${player.transferAnimTimer.toFixed(1)}s)`
-              : isPrintingNow
-              ? `🖨️ ${pProg.currentSheet}/${player.printerTotalSheets} (${player.printerAnimTimer.toFixed(0)}s)${player.uncutSheetsAtStation > 0 ? ` · ✂️ [E] ${player.uncutSheetsAtStation}` : ''}`
-              : isCuttingNow
-              ? `✂️ ${cProg.currentSheet}/${player.cutterTotalSheets} (${player.cutterAnimTimer.toFixed(1)}s)`
-              : player.uncutSheetsAtStation > 0
-              ? `✂️ [E] חתוך (${player.uncutSheetsAtStation})`
-              : player.photosOnComputer > 0
-              ? `🖨️ [E] הדפס (${player.photosOnComputer})`
-              : player.photosInCamera > 0
-              ? `💾 [E] העבר למחשב (${player.photosInCamera})`
-              : player.cameraOnDesk
-              ? '📷 המצלמה על השולחן'
-              : '🪑 עמדת מגנטים';
+            const badgeTitle = workstationBadgeTitle({
+              isTransferring: isTransferringNow, transferBatch: player.transferBatch, transferAnimTimer: player.transferAnimTimer,
+              isPrinting: isPrintingNow, printCurrentSheet: pProg.currentSheet, printerTotalSheets: player.printerTotalSheets, printerAnimTimer: player.printerAnimTimer,
+              isCutting: isCuttingNow, cutCurrentSheet: cProg.currentSheet, cutterTotalSheets: player.cutterTotalSheets, cutterAnimTimer: player.cutterAnimTimer,
+              uncutSheetsAtStation: player.uncutSheetsAtStation, photosOnComputer: player.photosOnComputer, photosInCamera: player.photosInCamera,
+              cameraOnDesk: player.cameraOnDesk, canPrint: planPrint(supplies, player.photosOnComputer).blockedBy === null,
+            });
             ctx.fillText(badgeTitle, bx, by - 2);
 
             if (isTransferringNow || isPrintingNow || isCuttingNow) {

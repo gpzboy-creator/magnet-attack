@@ -74,11 +74,11 @@ export function consumePrint(state: SupplyState, sheets: number, roll: number): 
   };
 }
 
-/** What to take from the trunk: only what the station needs (always tops up sheets when not full). */
+/** What to take from the trunk: sheets when not full, toner whenever below 100%, repair kit if jammed. */
 export function loadFromCar(state: SupplyState): CarriedLoad {
   return {
     sheets: Math.max(0, Math.min(SUPPLY.sheetsPerPack, SUPPLY.maxSheets - state.sheets)),
-    toner: state.toner < 60,
+    toner: state.toner < 100,
     repairKit: state.jammed,
   };
 }

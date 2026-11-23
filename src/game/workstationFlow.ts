@@ -16,14 +16,60 @@ import {
   printSecPerSheet,
   stepPrint,
 } from './printQueue';
-import { consumePrint, planPrint, printBlockMessageHe, type SupplyState } from './supplies';
+import { SUPPLY, consumePrint, planPrint, printBlockMessageHe, type SupplyState } from './supplies';
 import {
   calculateCardTransferTiming,
+  chooseWorkstationAction,
   PHOTOS_PER_SHEET,
   calculateWorkstationJobTiming,
   getWorkstationSpeedMultiplier,
   type PhotographerUpgradeLevels,
 } from './rules';
+
+/** Badge text above the workstation table — always matches what pressing [E] will actually do. */
+export function workstationBadgeTitle(params: {
+  isTransferring: boolean;
+  transferBatch: number;
+  transferAnimTimer: number;
+  isPrinting: boolean;
+  printCurrentSheet: number;
+  printerTotalSheets: number;
+  printerAnimTimer: number;
+  isCutting: boolean;
+  cutCurrentSheet: number;
+  cutterTotalSheets: number;
+  cutterAnimTimer: number;
+  uncutSheetsAtStation: number;
+  photosOnComputer: number;
+  photosInCamera: number;
+  cameraOnDesk: boolean;
+  canPrint: boolean;
+}): string {
+  if (params.isTransferring) {
+    return `💾 → 💻 ${params.transferBatch} (${params.transferAnimTimer.toFixed(1)}s)`;
+  }
+  if (params.isPrinting) {
+    return `🖨️ ${params.printCurrentSheet}/${params.printerTotalSheets} (${params.printerAnimTimer.toFixed(0)}s)${params.uncutSheetsAtStation > 0 ? ` · ✂️ [E] ${params.uncutSheetsAtStation}` : ''}`;
+  }
+  if (params.isCutting) {
+    return `✂️ ${params.cutCurrentSheet}/${params.cutterTotalSheets} (${params.cutterAnimTimer.toFixed(1)}s)`;
+  }
+  const next = chooseWorkstationAction({
+    isTransferring: false,
+    uncutSheetsAtStation: params.uncutSheetsAtStation,
+    photosOnComputer: params.photosOnComputer,
+    photosInCamera: params.photosInCamera,
+    canPrint: params.canPrint,
+  });
+  if (next === 'transfer') return `💾 [E] העבר למחשב (${params.photosInCamera})`;
+  if (next === 'print') {
+    return params.canPrint
+      ? `🖨️ [E] הדפס (${params.photosOnComputer})`
+      : `⚠️ חסר אספקה להדפסה (${params.photosOnComputer})`;
+  }
+  if (next === 'cut') return `✂️ [E] חתוך (${params.uncutSheetsAtStation})`;
+  return params.cameraOnDesk ? '📷 המצלמה על השולחן' : '🪑 עמדת מגנטים';
+}
 
 /** The player fields this flow reads and writes (the canvas player object fits). */
 export interface WorkstationPlayer {
@@ -74,6 +120,7 @@ export interface WorkstationDeps {
 export function createWorkstationFlow(deps: WorkstationDeps) {
   const { player } = deps;
   const printer = createPrintQueue();
+  let pendingJam = false;
   const secPerSheet = () => printSecPerSheet(getWorkstationSpeedMultiplier(deps.upgrades().turbo_station));
   const printerBusyHe = () =>
     `🖨️ המדפסת עובדת — ${printer.sheets.length} דפים נשארו (${printRemainingSec(printer, secPerSheet()).toFixed(0)} שנ'). אפשר ללכת לצלם ולחזור לחתוך ✂️`;
@@ -101,8 +148,18 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
     }
     syncPrinterAnim();
     if (out.length > 0 && !isPrinting(printer)) {
-      player.stationFeedbackText = `✅ ההדפסה הסתיימה — ${player.uncutSheetsAtStation} מגנטים מחכים לחיתוך ✂️`;
-      player.stationFeedbackTimer = 3;
+      if (pendingJam) {
+        pendingJam = false;
+        deps.setSupplies({ ...deps.getSupplies(), jammed: true });
+      }
+      const jamNote = deps.getSupplies().jammed
+        ? ' · ⚠️ המדפסת נתקעה בסיום — צריך ערכת תיקון מהרכב 🚗'
+        : '';
+      player.stationFeedbackText =
+        player.uncutSheetsAtStation > 0
+          ? `✅ ההדפסה הסתיימה — ${player.uncutSheetsAtStation} מגנטים מחכים לחיתוך ✂️${jamNote}`
+          : `✅ ההדפסה הסתיימה — הדפים כבר בגליוטינה ✂️${jamNote}`;
+      player.stationFeedbackTimer = 3.2;
     }
     if (out.length > 0) deps.emitHud();
   };
@@ -150,6 +207,7 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
   };
 
   const resetPrinter = () => {
+    pendingJam = false;
     cutter.sheets = [];
     cutter.progress = 0;
     player.cutterAnimTimer = 0;
@@ -207,7 +265,6 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
   };
 
   // Step 2 at Corner Workstation: Print the transferred photos via the Thermal Printer onto magnetic sheets
-  // Timing: Every 4 photos = 1 sheet = 0.5 seconds (scaled by turbo_station upgrade)!
   const developAtWorkstation = () => {
     // photos already on the laptop can print while the next card is still copying
     if (player.transferAnimTimer > 0 && player.photosOnComputer <= 0) {
@@ -242,7 +299,9 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
     }
     const batch = plan.photos;
     player.photosOnComputer -= batch;
-    deps.setSupplies(consumePrint(deps.getSupplies(), plan.sheets, Math.random()));
+    // Consume sheets & toner now; if this job causes a jam, apply it when the printer finishes
+    deps.setSupplies(consumePrint(deps.getSupplies(), plan.sheets, 1));
+    if (Math.random() < SUPPLY.jamChance) pendingJam = true;
     const sheets = enqueuePrint(printer, batch);
     syncPrinterAnim();
     sound.playDanceBump();
@@ -250,27 +309,20 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
     player.stationFeedbackText = `🖨️ נשלחו ${batch} תמונות להדפסה (${sheets} דפים · ${printRemainingSec(printer, secPerSheet()).toFixed(0)} שנ'). קח את המצלמה ולך לצלם — חזור לחתוך כשהדפים יוצאים ✂️`;
     if (plan.limitedBy) {
       player.stationFeedbackText += ` · ${player.photosOnComputer} תמונות נשארו במחשב — ${printBlockMessageHe(plan.limitedBy)}`;
-    } else if (deps.getSupplies().jammed) {
-      player.stationFeedbackText += ' · ⚠️ המדפסת נתקעה בסוף ההדפסה — צריך ערכת תיקון מהרכב 🚗';
     }
     player.stationFeedbackTimer = 4;
     deps.emitHud();
   };
 
-  // Step 2 at Corner Workstation: Cut the magnetic sheets using the KW-triO Blue Guillotine Cutter
-  // Timing: Every 4 photos = 1 sheet = 0.5 seconds (scaled by turbo_station upgrade)!
+  // Step 3 at Corner Workstation: Cut already-printed magnetic sheets using the Guillotine Cutter
   const cutAtWorkstation = () => {
     if (player.uncutSheetsAtStation <= 0) {
-      if (player.photosOnComputer > 0 || player.photosInCamera > 0) {
-        developAtWorkstation();
-        return;
-      }
       if (isPrinting(printer)) {
         player.stationFeedbackText = printerBusyHe();
         player.stationFeedbackTimer = 2.4;
         return;
       }
-      player.stationFeedbackText = 'אין דפי מגנט לחיתוך! פתח קודם תמונות במדפסת התרמית 🖨️';
+      player.stationFeedbackText = 'אין דפים מודפסים לחיתוך! הדפס קודם תמונות במדפסת 🖨️';
       player.stationFeedbackTimer = 2.2;
       sound.playDanceBump();
       return;

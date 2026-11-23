@@ -1351,10 +1351,14 @@ export function chooseWorkstationAction(state: {
   uncutSheetsAtStation: number;
   photosOnComputer: number;
   photosInCamera: number;
+  /** False when supplies/jam block printing — lets [E] fall through to cutting already-printed sheets. */
+  canPrint?: boolean;
 }): WorkstationActionKind {
+  const canPrint = state.canPrint ?? true;
   if (state.photosInCamera > 0 && !state.isTransferring) return 'transfer';
-  if (state.photosOnComputer > 0) return 'print';
+  if (state.photosOnComputer > 0 && canPrint) return 'print';
   if (state.uncutSheetsAtStation > 0) return 'cut';
+  if (state.photosOnComputer > 0) return 'print';
   if (state.isTransferring) return 'busy_transfer';
   return 'none';
 }

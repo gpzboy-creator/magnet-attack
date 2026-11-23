@@ -593,6 +593,16 @@ test('workstation [E] picks transfer > print > cut, and reports a running copy',
   assert.equal(chooseWorkstationAction({ ...idle, isTransferring: true, photosOnComputer: 3 }), 'print');
   assert.equal(chooseWorkstationAction({ ...idle, isTransferring: true, uncutSheetsAtStation: 2 }), 'cut');
   assert.equal(chooseWorkstationAction({ ...idle, isTransferring: true }), 'busy_transfer');
+  // when printing is blocked (out of toner/sheets or jammed), [E] still lets you cut already-printed sheets
+  assert.equal(
+    chooseWorkstationAction({ ...idle, photosOnComputer: 4, uncutSheetsAtStation: 4, canPrint: false }),
+    'cut'
+  );
+  // if nothing is ready to cut and printing is blocked, [E] still hits print so the block reason is shown
+  assert.equal(
+    chooseWorkstationAction({ ...idle, photosOnComputer: 4, uncutSheetsAtStation: 0, canPrint: false }),
+    'print'
+  );
 });
 
 test('workflow objective routes camera photos to the transfer step first', () => {
