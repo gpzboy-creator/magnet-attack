@@ -2316,25 +2316,13 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             }
           }
 
-          // Check Workstation Chair Sitting & Standing Up State Machine
-          const chairStep = updateWorkstationChairState(
-            {
-              isSeated: player.isSeatedAtStation,
-              wasNearStation: player.wasNearStation,
-              sitGraceTimer: player.sitGraceTimer,
-              standUpCooldown: player.standUpCooldown,
-            },
-            {
-              playerPos: { x: player.x, y: player.y },
-              chairPos: WORKSTATION_CHAIR_POS,
-              stationPos: WORKSTATION_POS,
-              stationRadius: STATION_INTERACTION_RADIUS,
-              deskBox: WORKSTATION_DESK_BOX,
-              isMoving: moveResult.isMoving || resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS) === 'cut',
-              isDashing: player.dashActiveTimer > 0,
-              dt: simDt,
-            }
-          );
+          // Check Workstation Chair Sitting & Standing Up State Machine (only when workstation is actually placed!)
+          const chairStep = state.station.wagon.stationPlaced
+            ? updateWorkstationChairState(
+                { isSeated: player.isSeatedAtStation, wasNearStation: player.wasNearStation, sitGraceTimer: player.sitGraceTimer, standUpCooldown: player.standUpCooldown },
+                { playerPos: { x: player.x, y: player.y }, chairPos: WORKSTATION_CHAIR_POS, stationPos: WORKSTATION_POS, stationRadius: STATION_INTERACTION_RADIUS, deskBox: WORKSTATION_DESK_BOX, isMoving: moveResult.isMoving || resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS) === 'cut', isDashing: player.dashActiveTimer > 0, dt: simDt }
+              )
+            : { nextChairState: { isSeated: false, wasNearStation: false, sitGraceTimer: 0, standUpCooldown: 0 }, nextPlayerPos: { x: player.x, y: player.y }, justSatDown: false, justStoodUp: false };
 
           player.isSeatedAtStation = chairStep.nextChairState.isSeated;
           player.wasNearStation = chairStep.nextChairState.wasNearStation;
