@@ -24,7 +24,7 @@ export interface BarGoer {
   speechBubbleText: string | null;
   seekingMagnet?: boolean;
   isSeated?: boolean;
-  guestActivity?: 'dancing' | 'recruiting' | 'seated' | 'bar';
+  guestActivity?: 'dancing' | 'recruiting' | 'seated' | 'bar' | 'break';
   isEnteringFloor?: boolean;
   arrivalDelayTimer?: number;
   activityCooldown?: number;

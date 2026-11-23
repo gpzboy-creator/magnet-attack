@@ -56,7 +56,8 @@ export interface WeddingGuestActor {
   partnerId?: number | null;
   isPartnerSecond?: boolean;
   repositionTimer?: number;
-  guestActivity?: 'dancing' | 'recruiting' | 'seated' | 'bar';
+  guestActivity?: 'dancing' | 'recruiting' | 'seated' | 'bar' | 'break';
+  breakState?: import('./venueBreaks.ts').GuestBreakState;
   recruitTargetId?: number | null;
   recruitProgressTimer?: number;
   arrivalDelayTimer?: number;

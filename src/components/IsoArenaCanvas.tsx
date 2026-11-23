@@ -120,6 +120,7 @@ import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
 import { HALL_BAR_BOX } from '../game/hallBar';
 import { updateGuestAtBar } from '../game/hallBarVisits';
+import { isGuestSmokingOutside, stepHallGuestBreaks, updateGuestOnBreak } from '../game/venueBreaks';
 import { attachCanvasInput, clearCanvasInput } from './canvasInputListeners';
 import { createGameState } from '../game/gameState';
 import { createEveningFlow } from '../game/eveningFlow';
@@ -1847,7 +1848,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         ctx.stroke();
       } else {
         // Dancing arms (smokers at the bar hold the cigarette up by the face)
-        const smokingNow = Boolean(guest.isSmoker && guest.guestActivity === 'bar' && guest.atBarArrived);
+        const smokingNow = Boolean((guest.isSmoker && guest.guestActivity === 'bar' && guest.atBarArrived) || isGuestSmokingOutside(guest));
         ctx.beginPath();
         ctx.moveTo(-9.5 + grooveSway * 0.5, -35 + bob);
         if (smokingNow) {
@@ -2714,12 +2715,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           }
 
           stepCrowd(state.guests, guests, player.partyJoy, simDt, Math.random, !isDancePhase(state.evening.phase)); // sit / dance / recruit (crowdControl.ts)
-
           runSystems(state, simDt, 'beforeGuestUpdate'); // loop systems (systems.ts): bar visits
+          stepHallGuestBreaks(state.guests, guests, player.partyJoy, simDt); // restroom & courtyard air/smoke breaks (venueBreaks.ts)
 
-          // ====================================================================
-          // UPDATE GUESTS (IN-PLACE SOCIAL DANCING, SPOT SWITCHING, RECRUITING & SEATED)
-          // ====================================================================
+          // UPDATE GUESTS (IN-PLACE SOCIAL DANCING, SPOT SWITCHING, RECRUITING, BREAKS & SEATED)
 
           for (const guest of guests) {
             guest.dancePhase += simDt * guest.danceTempo;
@@ -2822,8 +2821,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
                 bestScore = Math.max(bestScore, score);
               }
             } else if (guest.guestActivity === 'bar') {
-              // 1b. AT THE BAR: walk to a free spot, get a drink, then go back (hallBarVisits.ts)
-              updateGuestAtBar(guest, simDt);
+              updateGuestAtBar(guest, simDt); // AT THE BAR (hallBarVisits.ts)
+            } else if (guest.guestActivity === 'break') {
+              updateGuestOnBreak(guest, simDt); // RESTROOM / COURTYARD SMOKE & FRESH AIR (venueBreaks.ts)
             } else if (guest.guestActivity === 'seated') {
               // 2. SEATED GUEST AT BANQUET TABLE (or walking from dancefloor back to their chair)
               const seatX = guest.seatX ?? guest.homeX;

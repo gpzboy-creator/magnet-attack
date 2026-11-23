@@ -46,6 +46,10 @@ export interface GuestsState {
   crowdMoveCooldown: number;
   /** Seconds until the next bar visit is considered (hallBarVisits.ts). */
   barVisitTimer: number;
+  /** Seconds until the next hall guest restroom break (venueBreaks.ts). */
+  restroomBreakTimer: number;
+  /** Seconds until the next hall guest steps outside to smoke / catch fresh air (venueBreaks.ts). */
+  airBreakTimer: number;
   /** The drink waiters (drinkWaiters.ts); created per wave by createDrinkWaiters. */
   waiters: DrinkWaiter[];
 }
@@ -71,7 +75,7 @@ export function createGameState(): GameState {
   return {
     evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5 },
     photographer: {},
-    guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, waiters: [] },
+    guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [] },
     station: { board: createMagnetBoardState() },
     supplies: {},
   };

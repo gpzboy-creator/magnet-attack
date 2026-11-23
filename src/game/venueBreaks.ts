@@ -263,3 +263,24 @@ export function updateGuestOnBreak(guest: BreakActor, dt: number): void {
 export function isGuestSmokingOutside(guest: Pick<BreakActor, 'guestActivity' | 'breakState'>): boolean {
   return guest.guestActivity === 'break' && guest.breakState?.kind === 'smoke' && guest.breakState.stage === 'staying';
 }
+
+/** Tick restroom and courtyard air/smoking timers for hall guests, scaled by current partyJoy. */
+export function stepHallGuestBreaks(
+  timers: { restroomBreakTimer: number; airBreakTimer: number },
+  guests: BreakActor[],
+  partyJoy: number,
+  dt: number,
+  rng: () => number = Math.random
+): void {
+  const profile = breakProfileForJoy(partyJoy);
+  timers.restroomBreakTimer -= dt;
+  if (timers.restroomBreakTimer <= 0) {
+    sendGuestOnBreak(guests, 'restroom', partyJoy, rng);
+    timers.restroomBreakTimer = randBetween(profile.restroomDelaySec, rng);
+  }
+  timers.airBreakTimer -= dt;
+  if (timers.airBreakTimer <= 0) {
+    sendGuestOnBreak(guests, 'air', partyJoy, rng);
+    timers.airBreakTimer = randBetween(profile.airDelaySec, rng);
+  }
+}
