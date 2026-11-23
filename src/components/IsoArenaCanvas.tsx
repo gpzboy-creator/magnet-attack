@@ -138,7 +138,7 @@ import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
 import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultiplier, raiseManagerAnger, stepEventManager } from '../game/eventManager';
 import { applyManagerPrank, type PrankHost } from '../game/managerPranks';
-import { createFlyingMagnetPool } from '../game/flyingMagnets';
+import { createFlyingMagnetPool, createFlyingThumbPool } from '../game/flyingMagnets';
 import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
 import { computePhotographerReport } from '../game/photographerReport';
 import { pushEventManager } from '../render/eventManager';
@@ -217,18 +217,6 @@ interface FlashShot {
   color: string;
 }
 
-interface FlyingPhotoThumb {
-  active: boolean;
-  startX: number;
-  startY: number;
-  targetX: number;
-  targetY: number;
-  currentX: number;
-  currentY: number;
-  progress: number;
-  color: string;
-}
-
 interface Particle {
   active: boolean;
   x: number;
@@ -254,7 +242,6 @@ export interface BanquetTableData {
 
 const MAX_PARTICLES = 240;
 const MAX_PROJECTILES = 60;
-const MAX_FLYING_THUMBS = 16;
 
 const DANCER_SPEECH_BUBBLES = [
   '📸 סלפי!',
@@ -650,36 +637,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       pr.color = color;
     };
 
-    const flyingThumbs: FlyingPhotoThumb[] = Array.from(
-      { length: MAX_FLYING_THUMBS },
-      () => ({
-        active: false,
-        startX: 0,
-        startY: 0,
-        targetX: 0,
-        targetY: 0,
-        currentX: 0,
-        currentY: 0,
-        progress: 0,
-        color: '#ffffff',
-      })
-    );
-    let thumbCursor = 0;
-
-    const spawnFlyingThumb = (sx: number, sy: number, tx: number, ty: number, color = '#ffffff') => {
-      const th = flyingThumbs[thumbCursor];
-      thumbCursor = (thumbCursor + 1) % MAX_FLYING_THUMBS;
-      th.active = true;
-      th.startX = sx;
-      th.startY = sy;
-      th.targetX = tx;
-      th.targetY = ty;
-      th.currentX = sx;
-      th.currentY = sy;
-      th.progress = 0;
-      th.color = color;
-    };
-
+    const { thumbs: flyingThumbs, spawn: spawnFlyingThumb } = createFlyingThumbPool(); // flyingMagnets.ts
     const { magnets: flyingMagnets, spawn: spawnFlyingMagnet } = createFlyingMagnetPool(); // flyingMagnets.ts
 
     const floorPetals = Array.from({ length: 44 }, (_, i) => ({

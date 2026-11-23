@@ -1,5 +1,6 @@
 /**
- * Pool of magnets flying from the station to the board (moved out of IsoArenaCanvas.tsx as-is).
+ * Pools of magnets flying from the station to the board, and photo thumbnails flying from a guest
+ * to the camera (moved out of IsoArenaCanvas.tsx as-is).
  */
 
 export interface FlyingMagnet {
@@ -43,4 +44,40 @@ export function createFlyingMagnetPool(): { magnets: FlyingMagnet[]; spawn(x: nu
     m.isGold = isGold;
   };
   return { magnets, spawn };
+}
+
+export interface FlyingPhotoThumb {
+  active: boolean;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  currentX: number;
+  currentY: number;
+  progress: number;
+  color: string;
+}
+
+export const MAX_FLYING_THUMBS = 16;
+
+/** A fixed pool of flying photo thumbnails plus a spawner that reuses the slots in turn. */
+export function createFlyingThumbPool(): { thumbs: FlyingPhotoThumb[]; spawn(sx: number, sy: number, tx: number, ty: number, color?: string): void } {
+  const thumbs: FlyingPhotoThumb[] = Array.from({ length: MAX_FLYING_THUMBS }, () => ({
+    active: false, startX: 0, startY: 0, targetX: 0, targetY: 0, currentX: 0, currentY: 0, progress: 0, color: '#ffffff',
+  }));
+  let cursor = 0;
+  const spawn = (sx: number, sy: number, tx: number, ty: number, color = '#ffffff') => {
+    const th = thumbs[cursor];
+    cursor = (cursor + 1) % MAX_FLYING_THUMBS;
+    th.active = true;
+    th.startX = sx;
+    th.startY = sy;
+    th.targetX = tx;
+    th.targetY = ty;
+    th.currentX = sx;
+    th.currentY = sy;
+    th.progress = 0;
+    th.color = color;
+  };
+  return { thumbs, spawn };
 }
