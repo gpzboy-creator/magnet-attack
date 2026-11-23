@@ -131,7 +131,9 @@ import { eveningStartSpot } from '../game/eveningStart';
 import { everyoneUp, seatEveryone, stepCrowd } from '../game/crowdControl';
 import { COUPLE_ROAM_SPOTS, createCoupleHall, isCoupleAtChuppah } from '../game/coupleHall';
 import { runSystems } from '../game/systems';
-import { createDrinkWaiters, trayBump, trayBumpMessage } from '../game/drinkWaiters';
+import { createDrinkWaiters, dropWaiterTrayOnBump, trayBump, trayBumpMessage } from '../game/drinkWaiters';
+import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
+import { pushKitchenService } from '../render/kitchenService';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
 import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
@@ -1517,7 +1519,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState(); state.guests.cleaner = createNapkinCleaner(); djState.napkins.length = 0;
+      state.station.board = createMagnetBoardState(); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2431,10 +2433,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             cameraTrauma = Math.min(1, cameraTrauma + 0.25);
             sound.playDanceBump();
             spawnParticles(wActor.x, wActor.y, 12, '#fef08a', 110, 28);
-            if (wActor.carrying) dropWaiterSpill(state.guests.cleaner, wActor.x, wActor.y, wActor.trayItem);
-            player.x += bump.nx * 18;
-            player.y += bump.ny * 18;
-            player.stationFeedbackText = trayBumpMessage(wActor.trayItem); player.stationFeedbackTimer = 2.2;
+            const dropped = dropWaiterTrayOnBump(wActor);
+            if (dropped.dropped) { dropWaiterSpill(state.guests.cleaner, wActor.x, wActor.y, wActor.trayItem); score = Math.max(0, score - dropped.scorePenalty); }
+            player.x += bump.nx * 18; player.y += bump.ny * 18;
+            player.stationFeedbackText = trayBumpMessage(wActor.trayItem, dropped.scorePenalty); player.stationFeedbackTimer = 2.2;
           }
 
           const stepDist = Math.hypot(player.vx * simDt, player.vy * simDt);
@@ -3438,9 +3440,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
       pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor until swept (render/djNapkins.ts)
       pushNapkinCleaner(drawables, ctx, originX, originY, state.guests.cleaner); // venue cleaner with broom (render/napkinCleaner.ts)
-
-      // 2B. Banquet tables (src/render/hallTables.ts)
-      pushHallTables(drawables, ctx, originX, originY, BANQUET_TABLES);
+      pushHallTables(drawables, ctx, originX, originY, BANQUET_TABLES); // 2B. Banquet tables (src/render/hallTables.ts)
+      pushKitchenService(drawables, ctx, originX, originY, state.guests.trayStands, state.guests.waiters.some((w) => Math.hypot(w.x - KITCHEN_DOORS.x, w.y - KITCHEN_DOORS.y) < 50));
 
       // 2C. All-White Draped Chuppah with Baby's-Breath Crown, White Lounge Benches, Lanterns & Floral Pedestals (photos 7, 8, 9)
       // The chuppah's front post: redrawn over anyone standing behind it on the stage

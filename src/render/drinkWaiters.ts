@@ -6,6 +6,7 @@
 
 import { worldToIso } from '../game/rules';
 import type { DrinkWaiter } from '../game/drinkWaiters';
+import { drawOvalFoodTray } from './kitchenService';
 
 /** Queue every waiter into the depth-sorted drawables. */
 export function pushDrinkWaiters(
@@ -62,22 +63,26 @@ export function pushDrinkWaiters(
         ctx.stroke();
 
         if (wActor.carrying) {
-          ctx.fillStyle = '#cbd5e1';
-          ctx.strokeStyle = '#475569';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.ellipse(sx + 14, sy - 42 + bob, 10, 4.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          // Three drinks on the tray
-          const cols = ['rgba(190,18,60,0.85)', 'rgba(254,240,138,0.9)', 'rgba(244,114,182,0.85)'];
-          cols.forEach((c, k) => {
-            ctx.fillStyle = c;
-            ctx.fillRect(sx + 8 + k * 4.5, sy - 50 + bob, 2.6, 5);
-            ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-            ctx.lineWidth = 0.6;
-            ctx.strokeRect(sx + 8 + k * 4.5, sy - 50 + bob, 2.6, 5);
-          });
+          if (wActor.trayPlates && wActor.trayPlates.length > 0) {
+            drawOvalFoodTray(ctx, sx + 14, sy - 44 + bob, wActor.trayPlates);
+          } else {
+            ctx.fillStyle = '#cbd5e1';
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(sx + 14, sy - 42 + bob, 10, 4.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            // Three drinks on the tray
+            const cols = ['rgba(190,18,60,0.85)', 'rgba(254,240,138,0.9)', 'rgba(244,114,182,0.85)'];
+            cols.forEach((c, k) => {
+              ctx.fillStyle = c;
+              ctx.fillRect(sx + 8 + k * 4.5, sy - 50 + bob, 2.6, 5);
+              ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+              ctx.lineWidth = 0.6;
+              ctx.strokeRect(sx + 8 + k * 4.5, sy - 50 + bob, 2.6, 5);
+            });
+          }
         }
       },
     });

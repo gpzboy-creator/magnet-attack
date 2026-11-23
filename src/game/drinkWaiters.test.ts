@@ -102,3 +102,27 @@ test('staff restroom break: one waiter at a time goes to the restrooms when cool
   assert.equal(w1.mode, 'to_bar');
   assert.ok(w1.restroomCooldown >= 45);
 });
+
+test('dinner service: waiter goes to kitchen doors, carries 3-4 plates to a stand, and drops tray with penalty on bump', async () => {
+  const { dropWaiterTrayOnBump } = await import('./drinkWaiters.ts');
+  const { createTrayStands } = await import('./kitchenService.ts');
+  const stands = createTrayStands();
+  const w = waiter({ mode: 'loading', timer: 0.05 });
+
+  updateDrinkWaiter(w, [w], [], 0.1, true, stands);
+  assert.equal(w.mode, 'to_kitchen');
+
+  // Walk to kitchen doors and pick up 3–4 full plates
+  for (let i = 0; i < 400 && (w.mode as string) === 'to_kitchen'; i++) {
+    updateDrinkWaiter(w, [w], [], 0.1, true, stands);
+  }
+  assert.equal(w.mode, 'to_stand');
+  assert.equal(w.carrying, true);
+  assert.ok((w.trayPlates?.length ?? 0) >= 3 && (w.trayPlates?.length ?? 0) <= 4);
+
+  // Bumping a carrying waiter drops the tray and returns 150-point penalty
+  const dropped = dropWaiterTrayOnBump(w);
+  assert.deepEqual(dropped, { dropped: true, scorePenalty: 150 });
+  assert.equal(w.carrying, false);
+  assert.equal(w.trayPlates?.length, 0);
+});
