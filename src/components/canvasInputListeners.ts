@@ -23,6 +23,7 @@ export function attachCanvasInput(
   const clearInputs = () => clearCanvasInput(input);
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.code === 'Space' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
     if (e.repeat) return;
     input.keysHeld.add(e.code);
     input.keysJustPressed.add(e.code);

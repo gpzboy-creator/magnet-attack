@@ -2277,17 +2277,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             if (n > 0) sound.playComboChime(3);
           }
 
-          if (
-            input.keysJustPressed.has('Space') ||
-            input.keysJustPressed.has('ShiftLeft') ||
-            input.keysJustPressed.has('ShiftRight') ||
-            Boolean(vInput?.isDashing)
-          ) {
-            if (vInput?.isDashing) {
-              vInput.isDashing = false;
-            }
+          if (input.keysJustPressed.has('Space') || Boolean(vInput?.isDashing)) {
+            if (vInput?.isDashing) vInput.isDashing = false;
             player.dashBufferTimer = 0.14;
           } else {
+            if (input.keysJustPressed.has('ShiftLeft') || input.keysJustPressed.has('ShiftRight')) { player.stationFeedbackText = '⚡ לספרינט לחץ [Space] (רווח) — Shift בוטל כדי למנוע Sticky Keys'; player.stationFeedbackTimer = 2.6; }
             player.dashBufferTimer = Math.max(0, player.dashBufferTimer - simDt);
           }
 
