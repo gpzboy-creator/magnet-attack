@@ -254,7 +254,7 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
     // Supplies: blank magnet sheets + toner, and the printer may be jammed
     const plan = planPrint(deps.getSupplies(), player.photosOnComputer);
     if (plan.blockedBy) {
-      player.stationFeedbackText = printBlockMessageHe(plan.blockedBy);
+      player.stationFeedbackText = printBlockMessageHe(plan.blockedBy, deps.getSupplies().spareToners);
       player.stationFeedbackTimer = 3;
       sound.playDanceBump();
       deps.emitHud();
@@ -272,7 +272,7 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
 
     player.stationFeedbackText = `🖨️ נשלחו ${batch} תמונות להדפסה (${sheets} דפים · ${printRemainingSec(printer, secPerSheet()).toFixed(0)} שנ'). קח את המצלמה ולך לצלם — חזור לחתוך כשהדפים יוצאים ✂️`;
     if (plan.limitedBy) {
-      player.stationFeedbackText += ` · ${player.photosOnComputer} תמונות נשארו במחשב — ${printBlockMessageHe(plan.limitedBy)}`;
+      player.stationFeedbackText += ` · ${player.photosOnComputer} תמונות נשארו במחשב — ${printBlockMessageHe(plan.limitedBy, deps.getSupplies().spareToners)}`;
     }
     player.stationFeedbackTimer = 4;
     deps.emitHud();

@@ -8,6 +8,7 @@ import {
   isEmptyLoad,
   loadFromCar,
   planPrint,
+  printBlockMessageHe,
 } from './supplies.ts';
 
 test('print plan: full job, partial job limited by sheets, blocked when empty or jammed', () => {
@@ -24,7 +25,7 @@ test('print plan: full job, partial job limited by sheets, blocked when empty or
 
   assert.equal(planPrint({ ...s, sheets: 0 }, 4).blockedBy, 'sheets');
   assert.equal(planPrint({ ...s, toner: SUPPLY.tonerPerSheet - 1 }, 4).blockedBy, 'toner');
-  assert.equal(planPrint({ ...s, jammed: true }, 4).blockedBy, 'jam');
+  assert.equal(planPrint({ ...s, jammed: true, spareToners: 1 }, 4).blockedBy, 'jam');
 });
 
 test('printing uses sheets and toner; jam by roll', () => {
@@ -37,7 +38,7 @@ test('printing uses sheets and toner; jam by roll', () => {
 });
 
 test('car load brings what the station needs and delivery restores it', () => {
-  const low = { sheets: 2, toner: 10, jammed: true };
+  const low = { sheets: 2, toner: 10, jammed: true, spareToners: 1 };
   const load = loadFromCar(low);
   assert.equal(load.toner, true);
   assert.equal(load.repairKit, true);
@@ -46,8 +47,27 @@ test('car load brings what the station needs and delivery restores it', () => {
   assert.equal(fixed.jammed, false);
   assert.equal(fixed.toner, 100);
   assert.ok(fixed.sheets <= SUPPLY.maxSheets);
-  assert.equal(isEmptyLoad(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 100, jammed: false })), true);
-  // Any toner below 100% is topped up when visiting the car trunk
-  assert.equal(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 94, jammed: false }).toner, true);
-  assert.equal(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 100, jammed: false }).toner, false);
+  assert.equal(isEmptyLoad(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 100, jammed: false, spareToners: 1 })), true);
+  // The one spare cartridge is only taken when the toner is low
+  assert.equal(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 94, jammed: false, spareToners: 1 }).toner, false);
+  assert.equal(loadFromCar({ sheets: SUPPLY.maxSheets, toner: 100, jammed: false, spareToners: 1 }).toner, false);
+});
+
+test('one toner cartridge per evening (Shahar 23.11)', () => {
+  let s = createSupplies();
+  assert.equal(s.spareToners, 1);
+  s = { ...s, toner: 12 };
+  const load = loadFromCar(s);
+  assert.equal(load.toner, true);
+  s = deliverLoad(s, load);
+  assert.equal(s.toner, 100);
+  assert.equal(s.spareToners, 0);
+  // empty again: the car has no second cartridge
+  s = { ...s, toner: 0 };
+  assert.equal(loadFromCar(s).toner, false);
+  assert.equal(planPrint(s, 4).blockedBy, 'toner');
+  assert.match(printBlockMessageHe('toner', s.spareToners), /אין עוד/);
+  assert.match(printBlockMessageHe('toner', 1), /ברכב/);
+  // a new evening starts with a spare again
+  assert.equal(createSupplies().spareToners, 1);
 });
