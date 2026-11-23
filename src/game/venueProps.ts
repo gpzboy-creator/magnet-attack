@@ -25,6 +25,12 @@ export const PROP_SPRITES = {
   djStage: { file: 'assets/aistudio/dj-stage.png', ax: 1, ay: 129, lx: 140, ly: 126, h: 37, s: 1.15 },
   /** DJ console: turntables, mixer, laptop, LED front panel facing +y (the dance floor). */
   djConsole: { file: 'assets/aistudio/dj-console.png', ax: 28, ay: 162, lx: 148, ly: 73, h: 78, s: 0.6 },
+  /** Reception sushi bar counter (PixelLab). */
+  foodSushi: { file: 'assets/aistudio/food-sushi.png', ax: 14, ay: 138, lx: 83, ly: 89, h: 86, s: 0.66 },
+  /** Reception BBQ grill station (PixelLab). */
+  foodGrill: { file: 'assets/aistudio/food-grill.png', ax: 16, ay: 150, lx: 79, ly: 87, h: 92, s: 0.66 },
+  /** Reception Asian bao bun steamer station (PixelLab). */
+  foodBao: { file: 'assets/aistudio/food-bao.png', ax: 12, ay: 140, lx: 88, ly: 88, h: 88, s: 0.66 },
 } satisfies Record<string, PropSprite>;
 
 export type PropName = keyof typeof PROP_SPRITES;

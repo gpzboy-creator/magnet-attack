@@ -16,7 +16,7 @@
 import { CHUPPAH_POS, worldToIso } from './rules.ts';
 import { BRIDGE_FOOT, POOL_OBSTACLES } from './chuppahIsland.ts';
 import { CEREMONY } from './ceremonyPhase.ts';
-import { PROP_SPRITES, propFootprint } from './venueProps.ts';
+import { PROP_SPRITES, drawPropSprite, propFootprint, type PropName } from './venueProps.ts';
 import { ROOMS_WALKABLE, ROOM_OBSTACLES, drawRoomsGround, getRoomDrawables } from './venueRooms.ts';
 
 export type Rect = { minX: number; maxX: number; minY: number; maxY: number };
@@ -134,13 +134,31 @@ export const PHOTO_SPOT = { x: 1400, y: 400 };
 export const FLOWER_WALL = { x0: PHOTO_SPOT.x - 34, x1: PHOTO_SPOT.x + 34, y: PHOTO_SPOT.y - 45 };
 /** Where arriving guests come in (the main gate from the plaza) and the hall door they go to. */
 export const ARRIVAL_ENTRY = { x: COURTYARD_FENCE_X + 4, y: 236 };
-/** Reception: a bar with a flower pergola (PixelLab sprite, drawn by the game), two food stations, cocktail tables. */
+/** Reception: a bar with a flower pergola + three PixelLab food stations (Sushi, Grill, Bao), cocktail tables. */
 export const RECEPTION_BAR: Rect = propFootprint(PROP_SPRITES.bar, 1150, 590);
-export const FOOD_STATIONS: Rect[] = [
-  { minX: 1440, maxX: 1530, minY: 520, maxY: 548 },
-  { minX: 1590, maxX: 1680, minY: 520, maxY: 548 },
+export const FOOD_STATION_META: ReadonlyArray<{
+  id: 'sushi' | 'grill' | 'bao';
+  prop: 'foodSushi' | 'foodGrill' | 'foodBao';
+  labelHe: string;
+  rect: Rect;
+  staffSpot: { x: number; y: number };
+}> = [
+  (() => {
+    const rect = propFootprint(PROP_SPRITES.foodSushi, 1355, 562);
+    return { id: 'sushi' as const, prop: 'foodSushi' as const, labelHe: '🍣 עמדת סושי', rect, staffSpot: { x: (rect.minX + rect.maxX) / 2, y: rect.minY - 12 } };
+  })(),
+  (() => {
+    const rect = propFootprint(PROP_SPRITES.foodGrill, 1500, 562);
+    return { id: 'grill' as const, prop: 'foodGrill' as const, labelHe: '🔥 עמדת גריל', rect, staffSpot: { x: (rect.minX + rect.maxX) / 2, y: rect.minY - 12 } };
+  })(),
+  (() => {
+    const rect = propFootprint(PROP_SPRITES.foodBao, 1640, 562);
+    return { id: 'bao' as const, prop: 'foodBao' as const, labelHe: '🥟 עמדת באן', rect, staffSpot: { x: (rect.minX + rect.maxX) / 2, y: rect.minY - 12 } };
+  })(),
 ];
-export const COCKTAIL_TABLES: Array<[number, number]> = [[1215, 630], [1330, 560], [1520, 640], [1650, 620]];
+export const FOOD_STATIONS: Rect[] = FOOD_STATION_META.map((s) => s.rect);
+export const FOOD_STATION_STAFF_SPOTS: ReadonlyArray<{ x: number; y: number }> = FOOD_STATION_META.map((s) => s.staffSpot);
+export const COCKTAIL_TABLES: Array<[number, number]> = [[1215, 630], [1310, 625], [1520, 645], [1660, 640]];
 export const HALL_DOOR = { x: 445, y: 236 };
 
 /** Stall centres. Row A (north of the aisle) parks trunk-first toward the aisle (+y). */
@@ -1357,7 +1375,13 @@ function flowerWall(ctx: CanvasRenderingContext2D, ox: number, oy: number, t: nu
 }
 
 /** All outside props as depth-sorted drawables (the cars are added by the game). */
-export function getOutsideDrawables(ctx: CanvasRenderingContext2D, ox: number, oy: number, t: number): OutsideDrawable[] {
+export function getOutsideDrawables(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  t: number,
+  propImgs?: ReadonlyMap<PropName, HTMLImageElement>
+): OutsideDrawable[] {
   const at = (x: number, y: number) => worldToIso(x, y).y;
   const list: OutsideDrawable[] = [];
   // Doors
@@ -1410,7 +1434,21 @@ export function getOutsideDrawables(ctx: CanvasRenderingContext2D, ox: number, o
   }
   // Reception garden by the gate: flower photo wall, bar, food stations, cocktail tables
   list.push({ sortY: at(PHOTO_SPOT.x, FLOWER_WALL.y), draw: () => flowerWall(ctx, ox, oy, t) });
-  FOOD_STATIONS.forEach((r, i) => list.push({ sortY: at(r.maxX, r.maxY), draw: () => foodStation(ctx, ox, oy, r, i === 0 ? 'עמדת סושי' : 'עמדת גריל') }));
+  FOOD_STATION_META.forEach((st) =>
+    list.push({
+      sortY: at(st.rect.maxX, st.rect.maxY),
+      draw: () => {
+        const img = propImgs?.get(st.prop);
+        if (img) {
+          drawPropSprite(ctx, img, PROP_SPRITES[st.prop], ox, oy, st.rect.minX, st.rect.maxY);
+          const c = p(ox, oy, (st.rect.minX + st.rect.maxX) / 2, st.rect.maxY, 72);
+          label(ctx, c.x, c.y, st.labelHe, '#fef3c7', 10);
+        } else {
+          foodStation(ctx, ox, oy, st.rect, st.labelHe);
+        }
+      },
+    })
+  );
   for (const [x, y] of COCKTAIL_TABLES) list.push({ sortY: at(x, y), draw: () => cocktailTable(ctx, ox, oy, x, y) });
   list.push({ sortY: at(520, 135), draw: () => welcomeEasel(ctx, ox, oy, 520, 135) });
   list.push({ sortY: at(630, 150), draw: () => guestBookTable(ctx, ox, oy, { minX: 575, maxX: 630, minY: 118, maxY: 150 }) });

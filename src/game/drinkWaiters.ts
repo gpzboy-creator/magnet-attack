@@ -20,12 +20,16 @@ import {
   type ServedPlate,
   type TrayStand,
 } from './kitchenService.ts';
+import { FOOD_STATION_STAFF_SPOTS } from './venueOutside.ts';
 import type { GameState } from './gameState.ts';
 import type { GameSystem } from './systems.ts';
 
 export type DrinkWaiter = WaiterActorState & {
   mode:
     | 'briefing'
+    | 'to_food_station'
+    | 'at_food_station'
+    | 'from_food_station'
     | 'to_bar'
     | 'loading'
     | 'to_guest'
@@ -38,6 +42,9 @@ export type DrinkWaiter = WaiterActorState & {
     | 'from_restroom';
   targetGuestId: number | null;
   targetStandId?: number | null;
+  /** Index into FOOD_STATION_STAFF_SPOTS (0=Sushi, 1=Grill, 2=Bao) for waiters assigned after briefing. */
+  foodStationIdx?: number | null;
+  stationWp?: number;
   timer: number;
   carrying: boolean;
   /** Plates currently on the waiter's oval catering tray (3–4 during dinner service or clearing). */
@@ -325,19 +332,34 @@ export function updateDrinkWaiter(
   }
 }
 
-/** Loop system: pre-event manager briefing during couple_shoot/arrival, then full drink & dinner service. */
+/** Wall-free route from the hall briefing area out through the lobby to a reception food station. */
+export function foodStationRoute(stationIdx: number): Array<{ x: number; y: number }> {
+  const spot = FOOD_STATION_STAFF_SPOTS[stationIdx % FOOD_STATION_STAFF_SPOTS.length];
+  return [
+    { x: 390, y: 236 },
+    { x: 580, y: 236 },
+    { x: 820, y: 236 },
+    { x: 1280, y: 260 },
+    { x: spot.x, y: 360 },
+    { x: spot.x, y: spot.y },
+  ];
+}
+
+/** Loop system: pre-event manager briefing during couple_shoot, 3 waiters staff Sushi/Grill/Bao in arrival, then full hall service. */
 export const drinkWaitersSystem: GameSystem = {
   name: 'drinkWaiters',
   slot: 'beforeShooting',
   update(state: GameState, dt: number) {
     const { waiters, actors, trayStands } = state.guests;
-    const isBriefing = state.evening.phase === 'couple_shoot' || state.evening.phase === 'arrival';
-    if (isBriefing) {
+    const phase = state.evening.phase;
+    if (phase === 'couple_shoot') {
       for (let i = 0; i < waiters.length; i++) {
         const w = waiters[i];
         w.bumpCooldown = Math.max(0, w.bumpCooldown - dt);
         w.mode = 'briefing';
         w.carrying = false;
+        w.foodStationIdx = null;
+        w.stationWp = 0;
         const spot = WAITER_BRIEFING_SPOTS[i % WAITER_BRIEFING_SPOTS.length];
         const mv = moveTowardPoint(w, spot, w.speed, dt, 4);
         w.x = mv.x;
@@ -345,9 +367,67 @@ export const drinkWaitersSystem: GameSystem = {
       }
       return;
     }
-    const mainCourse = state.evening.phase === 'dinner';
-    for (const w of waiters) {
+    if (phase === 'arrival') {
+      const stationCount = FOOD_STATION_STAFF_SPOTS.length;
+      for (let i = 0; i < waiters.length; i++) {
+        const w = waiters[i];
+        w.bumpCooldown = Math.max(0, w.bumpCooldown - dt);
+        w.carrying = false;
+        if (i < stationCount) {
+          const route = foodStationRoute(i);
+          if (w.mode !== 'to_food_station' && w.mode !== 'at_food_station') {
+            w.mode = 'to_food_station';
+            w.foodStationIdx = i;
+            w.stationWp = 0;
+          }
+          if (w.mode === 'to_food_station') {
+            const wpIdx = Math.min(w.stationWp ?? 0, route.length - 1);
+            const mv = moveTowardPoint(w, route[wpIdx], w.speed * 1.45, dt, 8);
+            w.x = mv.x;
+            w.y = mv.y;
+            if (mv.arrived) {
+              if (wpIdx < route.length - 1) {
+                w.stationWp = wpIdx + 1;
+              } else {
+                w.mode = 'at_food_station';
+              }
+            }
+          }
+        } else {
+          w.mode = 'briefing';
+          const spot = WAITER_BRIEFING_SPOTS[i % WAITER_BRIEFING_SPOTS.length];
+          const mv = moveTowardPoint(w, spot, w.speed, dt, 4);
+          w.x = mv.x;
+          w.y = mv.y;
+        }
+      }
+      return;
+    }
+    const mainCourse = phase === 'dinner';
+    for (let i = 0; i < waiters.length; i++) {
+      const w = waiters[i];
       if (w.mode === 'briefing') w.mode = 'to_bar';
+      if (w.mode === 'to_food_station' || w.mode === 'at_food_station') {
+        const route = foodStationRoute(w.foodStationIdx ?? (i % FOOD_STATION_STAFF_SPOTS.length));
+        w.mode = 'from_food_station';
+        w.stationWp = Math.max(0, (w.stationWp ?? route.length - 1) - 1);
+      }
+      if (w.mode === 'from_food_station') {
+        w.bumpCooldown = Math.max(0, w.bumpCooldown - dt);
+        const route = foodStationRoute(w.foodStationIdx ?? (i % FOOD_STATION_STAFF_SPOTS.length));
+        const wpIdx = Math.max(0, Math.min(w.stationWp ?? 0, route.length - 1));
+        const mv = moveTowardPoint(w, route[wpIdx], w.speed * 1.5, dt, 10);
+        w.x = mv.x;
+        w.y = mv.y;
+        if (mv.arrived) {
+          if (wpIdx > 0) w.stationWp = wpIdx - 1;
+          else {
+            w.foodStationIdx = null;
+            w.mode = 'to_bar';
+          }
+        }
+        continue;
+      }
       updateDrinkWaiter(w, waiters, actors, dt, mainCourse, trayStands);
     }
   },

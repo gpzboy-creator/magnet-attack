@@ -67,19 +67,31 @@ test('to_guest: the guest went to the bar → the waiter turns back', () => {
   assert.equal(w.mode, 'to_bar');
 });
 
-test('the system gathers all 6 waiters for the manager briefing at start of evening, then disperses to serve', () => {
+test('the system gathers all 6 waiters for briefing in couple_shoot, sends 3 to Sushi/Grill/Bao in arrival, then disperses to serve', async () => {
+  const { FOOD_STATION_STAFF_SPOTS } = await import('./venueOutside.ts');
   const state = createGameState();
-  state.evening.phase = 'arrival';
+  state.evening.phase = 'couple_shoot';
   state.guests.waiters = createDrinkWaiters(1).map((w) => ({ ...w, bumpCooldown: 1 }));
   drinkWaitersSystem.update(state, 0.25);
   assert.equal(state.guests.waiters.length, 6);
   assert.deepEqual(state.guests.waiters.map((w) => w.bumpCooldown), [0.75, 0.75, 0.75, 0.75, 0.75, 0.75]);
   assert.ok(state.guests.waiters.every((w) => w.mode === 'briefing'));
 
-  // Once dancing begins, waiters leave briefing and head to the bar to serve
+  // During arrival (reception), 3 briefed waiters walk out to staff Sushi, Grill, and Bao
+  state.evening.phase = 'arrival';
+  for (let i = 0; i < 160; i++) drinkWaitersSystem.update(state, 0.25);
+  assert.equal(FOOD_STATION_STAFF_SPOTS.length, 3);
+  for (let s = 0; s < 3; s++) {
+    const w = state.guests.waiters[s];
+    assert.equal(w.mode, 'at_food_station');
+    assert.ok(Math.hypot(w.x - FOOD_STATION_STAFF_SPOTS[s].x, w.y - FOOD_STATION_STAFF_SPOTS[s].y) < 12);
+  }
+  assert.ok(state.guests.waiters.slice(3).every((w) => w.mode === 'briefing'));
+
+  // Once dancing begins, waiters leave briefing & food stations and head back to serve in the hall
   state.evening.phase = 'dancing';
   drinkWaitersSystem.update(state, 0.25);
-  assert.ok(state.guests.waiters.every((w) => w.mode !== 'briefing'));
+  assert.ok(state.guests.waiters.every((w) => w.mode !== 'briefing' && w.mode !== 'at_food_station'));
 });
 
 test('trayBump: close photographer is pushed away once, then a 1.6 s cooldown', () => {
