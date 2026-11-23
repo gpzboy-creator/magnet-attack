@@ -93,6 +93,16 @@ export default function App() {
     };
   }, []);
 
+  // Phones keep Web Audio silent until it is started from a tap / key press (see sound.unlock).
+  useEffect(() => {
+    const unlock = () => sound.unlock();
+    const events = ['pointerdown', 'touchend', 'keydown'] as const;
+    for (const e of events) window.addEventListener(e, unlock, { capture: true, passive: true });
+    return () => {
+      for (const e of events) window.removeEventListener(e, unlock, { capture: true });
+    };
+  }, []);
+
   const [muted, setMuted] = useState(() => {
     sound.muted = initialSaved.muted;
     return initialSaved.muted;

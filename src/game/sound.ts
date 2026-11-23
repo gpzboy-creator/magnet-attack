@@ -1,4 +1,4 @@
-class SoundEngine {
+export class SoundEngine {
   private ctx: AudioContext | null = null;
   public muted = false;
 
@@ -18,6 +18,29 @@ class SoundEngine {
     }
     return this.ctx;
   }
+
+  /**
+   * Mobile browsers only let a page make sound once an AudioContext was created or resumed inside a
+   * user gesture (tap / click / key). Our sounds fire from the game loop, so without this the context
+   * stays suspended on phones and the game is silent (Shahar 23.11). Call from a gesture handler;
+   * cheap to call on every gesture (iOS suspends the context again after the app is backgrounded).
+   * Plays one silent sample, which is what iOS Safari needs to really unlock output.
+   */
+  unlock(): boolean {
+    const ctx = this.getContext();
+    if (!ctx) return false;
+    if (!this.unlocked) {
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+      this.unlocked = true;
+    }
+    return true;
+  }
+
+  private unlocked = false;
 
   private pitchJitter(baseFreq: number, variance = 0.08): number {
     return baseFreq * (1 + (Math.random() * 2 - 1) * variance);
