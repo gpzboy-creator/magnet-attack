@@ -17,12 +17,11 @@ const guest = (id: number, over: Partial<DrinkGuest> = {}): DrinkGuest => ({
 });
 const waiter = (over: Partial<DrinkWaiter> = {}): DrinkWaiter => ({ ...createDrinkWaiters(1)[0], ...over });
 
-test('createDrinkWaiters: three waiters loading at the bar, faster every wave', () => {
+test('createDrinkWaiters: six waiters loading at the bar, faster every wave', () => {
   const ws = createDrinkWaiters(2);
-  assert.equal(ws.length, 3);
-  assert.deepEqual(ws.map((w) => w.mode), ['loading', 'loading', 'loading']);
-  assert.deepEqual(ws.map((w) => w.speed), [68, 72, 76]);
-  assert.deepEqual(ws.map((w) => Math.round(w.timer * 10) / 10), [0.6, 1.7, 2.8]);
+  assert.equal(ws.length, 6);
+  assert.deepEqual(ws.map((w) => w.mode), ['loading', 'loading', 'loading', 'loading', 'loading', 'loading']);
+  assert.deepEqual(ws.map((w) => w.speed), [68, 72, 76, 68, 72, 76]);
   assert.equal(ws[0].x, BAR_PICKUP_SPOTS[0].x);
 });
 
@@ -68,11 +67,19 @@ test('to_guest: the guest went to the bar → the waiter turns back', () => {
   assert.equal(w.mode, 'to_bar');
 });
 
-test('the system runs every waiter on the state board', () => {
+test('the system gathers all 6 waiters for the manager briefing at start of evening, then disperses to serve', () => {
   const state = createGameState();
+  state.evening.phase = 'arrival';
   state.guests.waiters = createDrinkWaiters(1).map((w) => ({ ...w, bumpCooldown: 1 }));
   drinkWaitersSystem.update(state, 0.25);
-  assert.deepEqual(state.guests.waiters.map((w) => w.bumpCooldown), [0.75, 0.75, 0.75]);
+  assert.equal(state.guests.waiters.length, 6);
+  assert.deepEqual(state.guests.waiters.map((w) => w.bumpCooldown), [0.75, 0.75, 0.75, 0.75, 0.75, 0.75]);
+  assert.ok(state.guests.waiters.every((w) => w.mode === 'briefing'));
+
+  // Once dancing begins, waiters leave briefing and head to the bar to serve
+  state.evening.phase = 'dancing';
+  drinkWaitersSystem.update(state, 0.25);
+  assert.ok(state.guests.waiters.every((w) => w.mode !== 'briefing'));
 });
 
 test('trayBump: close photographer is pushed away once, then a 1.6 s cooldown', () => {

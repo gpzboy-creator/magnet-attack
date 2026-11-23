@@ -25,6 +25,7 @@ import type { GameSystem } from './systems.ts';
 
 export type DrinkWaiter = WaiterActorState & {
   mode:
+    | 'briefing'
     | 'to_bar'
     | 'loading'
     | 'to_guest'
@@ -46,6 +47,17 @@ export type DrinkWaiter = WaiterActorState & {
   restroomWp: number;
 };
 
+/** Where the hall manager stands during the pre-event waiter briefing, and the 6 waiters' semicircle around him. */
+export const WAITER_BRIEFING_MANAGER_SPOT = { x: -165, y: 155 } as const;
+export const WAITER_BRIEFING_SPOTS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: -115, y: 112 },
+  { x: -95, y: 140 },
+  { x: -92, y: 170 },
+  { x: -112, y: 196 },
+  { x: -148, y: 208 },
+  { x: -188, y: 204 },
+];
+
 /** The guest fields a waiter reads and writes (a slice of WeddingGuestActor). */
 export interface DrinkGuest {
   id: number;
@@ -61,9 +73,9 @@ export interface DrinkGuest {
   wantsPhotoTimer: number;
 }
 
-/** Three waiters at the bar's pickup spots; a little faster every wave. */
+/** Six catering waiters (full wedding hall crew); a little faster every wave. */
 export function createDrinkWaiters(waveNum: number): DrinkWaiter[] {
-  return [0, 1, 2].map((i) => {
+  return [0, 1, 2, 3, 4, 5].map((i) => {
     const start = BAR_PICKUP_SPOTS[i % BAR_PICKUP_SPOTS.length];
     return {
       id: i + 1,
@@ -71,16 +83,16 @@ export function createDrinkWaiters(waveNum: number): DrinkWaiter[] {
       y: start.y + i * 6,
       waypointIdx: 0,
       waypoints: [],
-      speed: 60 + waveNum * 4 + i * 4,
+      speed: 60 + waveNum * 4 + (i % 3) * 4,
       trayItem: 'champagne' as const,
       bumpCooldown: 0,
       mode: 'loading' as const,
       targetGuestId: null,
       targetStandId: null,
-      timer: 0.6 + i * 1.1,
+      timer: 0.6 + i * 0.9,
       carrying: false,
       trayPlates: [],
-      restroomCooldown: randBetween(VENUE_BREAKS.staffRestroomDelaySec) + i * 20,
+      restroomCooldown: randBetween(VENUE_BREAKS.staffRestroomDelaySec) + i * 18,
       restroomWp: 0,
     };
   });
@@ -313,14 +325,31 @@ export function updateDrinkWaiter(
   }
 }
 
-/** Loop system: every waiter, in order (the bump check runs right after it in tick). */
+/** Loop system: pre-event manager briefing during couple_shoot/arrival, then full drink & dinner service. */
 export const drinkWaitersSystem: GameSystem = {
   name: 'drinkWaiters',
   slot: 'beforeShooting',
   update(state: GameState, dt: number) {
     const { waiters, actors, trayStands } = state.guests;
+    const isBriefing = state.evening.phase === 'couple_shoot' || state.evening.phase === 'arrival';
+    if (isBriefing) {
+      for (let i = 0; i < waiters.length; i++) {
+        const w = waiters[i];
+        w.bumpCooldown = Math.max(0, w.bumpCooldown - dt);
+        w.mode = 'briefing';
+        w.carrying = false;
+        const spot = WAITER_BRIEFING_SPOTS[i % WAITER_BRIEFING_SPOTS.length];
+        const mv = moveTowardPoint(w, spot, w.speed, dt, 4);
+        w.x = mv.x;
+        w.y = mv.y;
+      }
+      return;
+    }
     const mainCourse = state.evening.phase === 'dinner';
-    for (const w of waiters) updateDrinkWaiter(w, waiters, actors, dt, mainCourse, trayStands);
+    for (const w of waiters) {
+      if (w.mode === 'briefing') w.mode = 'to_bar';
+      updateDrinkWaiter(w, waiters, actors, dt, mainCourse, trayStands);
+    }
   },
 };
 

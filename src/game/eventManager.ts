@@ -15,6 +15,7 @@
 import { moveTowardPoint } from './rules.ts';
 import type { EventPhaseId } from './eventPhases.ts';
 import { POWER_OUTLETS, type CampingWagonState } from './campingWagon.ts';
+import { WAITER_BRIEFING_MANAGER_SPOT } from './drinkWaiters.ts';
 import { KITCHEN_DOORS } from './kitchenService.ts';
 import { HALL_EXIT, LOBBY, insideRect } from './venueOutside.ts';
 import { KITCHEN_ROOM } from './venueRooms.ts';
@@ -108,10 +109,17 @@ const VIOLATION_WARNING_HE: Record<Exclude<StationViolation, 'ok'>, string> = {
   cord_hazard: '😠 הכבל המאריך שלך מסוכן במעבר! תזיז את העמדה עם [M]!',
 };
 
+const BRIEFING_LINES_HE: ReadonlyArray<string> = [
+  '📋 תדריך מלצרים! חיוך, מגשים יציבים ושירות 5 כוכבים!',
+  '🍽️ כל מלצר אחראי על השולחנות שלו — בלי עיכובים במנות!',
+  '🥂 כוסות מלאות ושולחנות נקיים — האורחים תכף נכנסים!',
+  '📋 שימו לב לצלם ולציוד שלו — שיהיה לנו ערב מושלם!',
+];
+
 export function createEventManager(): EventManagerState {
   return {
-    x: 560,
-    y: 236,
+    x: WAITER_BRIEFING_MANAGER_SPOT.x,
+    y: WAITER_BRIEFING_MANAGER_SPOT.y,
     facing: 1,
     stride: 0,
     mood: 'patrol',
@@ -125,8 +133,8 @@ export function createEventManager(): EventManagerState {
     unplugCount: 0,
     patrolIndex: 0,
     pauseTimer: 2,
-    bubbleText: '📋 מנהל האירוע בתפקיד',
-    bubbleTimer: 4,
+    bubbleText: BRIEFING_LINES_HE[0],
+    bubbleTimer: 4.5,
   };
 }
 
@@ -296,8 +304,22 @@ export function stepEventManager(
     }
   }
 
+  // Pre-event waiter briefing at the start of the evening (couple_shoot & arrival)
+  if ((phase === 'couple_shoot' || phase === 'arrival') && !mgr.grudgeActive) {
+    const arrived = walkManagerToward(mgr, WAITER_BRIEFING_MANAGER_SPOT, EVENT_MANAGER_RULES.patrolSpeed, dt, 6, 7);
+    if (arrived) {
+      mgr.facing = 1;
+      if (!mgr.bubbleText) {
+        mgr.patrolIndex = (mgr.patrolIndex + 1) % BRIEFING_LINES_HE.length;
+        mgr.bubbleText = BRIEFING_LINES_HE[mgr.patrolIndex];
+        mgr.bubbleTimer = 4.5;
+      }
+    }
+    return result;
+  }
+
   // Normal event management patrol
-  const route = phase === 'arrival' || phase === 'ceremony' || phase === 'couple_shoot' ? OUTDOOR_PATROL : HALL_PATROL;
+  const route = phase === 'ceremony' ? OUTDOOR_PATROL : HALL_PATROL;
   const wp = route[mgr.patrolIndex % route.length];
   if (mgr.pauseTimer > 0) {
     mgr.pauseTimer = Math.max(0, mgr.pauseTimer - dt);
