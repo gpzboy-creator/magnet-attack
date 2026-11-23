@@ -11,10 +11,11 @@ import { djFrame, type DjState } from '../game/djNapkins';
 export interface DjSprites {
   sheet: HTMLImageElement | null;
   animSheet: HTMLImageElement | null;
+  speakerStack: HTMLImageElement | null;
 }
 
 export function loadDjSprites(base: string, alive: () => boolean): DjSprites {
-  const sprites: DjSprites = { sheet: null, animSheet: null };
+  const sprites: DjSprites = { sheet: null, animSheet: null, speakerStack: null };
 
   // DJ (PixelLab hi-bit, 8 rotations S,SE,E,NE,N,NW,W,SW in 168px cells)
   const rotImg = new Image();
@@ -29,6 +30,13 @@ export function loadDjSprites(base: string, alive: () => boolean): DjSprites {
     if (alive()) sprites.animSheet = animImg;
   };
   animImg.src = `${base}assets/characters/dj-anim2.png`;
+
+  // PixelLab PA speaker + subwoofer stack flanking both sides of the DJ stage
+  const spkImg = new Image();
+  spkImg.onload = () => {
+    if (alive()) sprites.speakerStack = spkImg;
+  };
+  spkImg.src = `${base}assets/aistudio/dj-speaker-stack.png`;
 
   return sprites;
 }
@@ -168,6 +176,38 @@ export function pushDjSet(
       drawPropSprite(ctx, cn, PROP_SPRITES.djConsole, originX, originY, DJ_SET.console.minX, DJ_SET.console.maxY, DJ_SET.stageZ);
     },
   });
+
+  // Left & right PA speaker + subwoofer stacks flanking the DJ stage (with subtle bass thump)
+  if (sprites.speakerStack) {
+    const spkImg = sprites.speakerStack;
+    const spots: Array<{ x: number; y: number; flip: boolean }> = [
+      { x: DJ_SET.stage.minX - 18, y: DJ_SET.stage.maxY - 22, flip: false },
+      { x: DJ_SET.stage.maxX + 18, y: DJ_SET.stage.maxY - 22, flip: true },
+    ];
+    for (const sp of spots) {
+      const spIso = worldToIso(sp.x, sp.y, 0);
+      drawables.push({
+        sortY: spIso.y,
+        draw: () => {
+          const sx = originX + spIso.x;
+          const sy = originY + spIso.y;
+          const thump = 1 + 0.03 * Math.pow(Math.max(0, Math.sin(discoBeatPhase * 2)), 4);
+          const drawW = 54 * thump;
+          const drawH = (spkImg.naturalHeight / spkImg.naturalWidth) * drawW;
+          ctx.save();
+          ctx.fillStyle = 'rgba(10, 8, 20, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2, 24, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.imageSmoothingEnabled = false;
+          ctx.translate(sx, sy + 6);
+          if (sp.flip) ctx.scale(-1, 1);
+          ctx.drawImage(spkImg, Math.round(-drawW / 2), Math.round(-drawH), Math.round(drawW), Math.round(drawH));
+          ctx.restore();
+        },
+      });
+    }
+  }
 
   if (djBreak?.active) {
     const p = worldToIso(djBreak.x, djBreak.y);
