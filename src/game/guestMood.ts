@@ -70,6 +70,7 @@ export interface DeliveryResult {
   heartDelta: number;
 }
 
+import type { summarizeEveningLog } from './eveningLog.ts';
 import type { PhotographerReport } from './photographerReport.ts';
 
 export interface EveningSummary {
@@ -79,6 +80,8 @@ export interface EveningSummary {
   guests: number;
   brokenPromises: number;
   report?: PhotographerReport;
+  /** What hurt during the evening (eveningLog.ts). */
+  hits?: ReturnType<typeof summarizeEveningLog>;
 }
 
 const clampHearts = (h: number) => Math.max(0, Math.min(MOOD.maxHearts, h));

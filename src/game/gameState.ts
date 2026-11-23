@@ -6,6 +6,7 @@
  * system in systems.ts. Topics that are still empty list what is expected to move into them.
  */
 
+import { createEveningLog, type EveningLog } from './eveningLog.ts';
 import type { BarGoer } from './hallBarVisits.ts';
 import type { DrinkGuest, DrinkWaiter } from './drinkWaiters.ts';
 import type { VipEventState } from './rules.ts';
@@ -80,7 +81,7 @@ export interface StationState {
 export type SuppliesState = Record<string, never>;
 
 export interface GameState {
-  evening: EveningState;
+  evening: EveningState & { log: EveningLog };
   photographer: PhotographerState;
   guests: GuestsState;
   station: StationState;
@@ -90,7 +91,7 @@ export interface GameState {
 /** A fresh board with the values the game starts with. */
 export function createGameState(): GameState {
   return {
-    evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5, missions: createMandatoryMissions() },
+    evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5, missions: createMandatoryMissions(), log: createEveningLog() },
     photographer: {},
     guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [], cleaner: createNapkinCleaner(), trayStands: createTrayStands(), staffBreaks: createStaffBreaks(), manager: createEventManager() },
     station: { board: createMagnetBoardState(), wagon: createCampingWagon(false) },

@@ -29,7 +29,8 @@ test('createGameState has the five topics and the starting values', () => {
   const state = createGameState();
   assert.deepEqual(Object.keys(state), ['evening', 'photographer', 'guests', 'station', 'supplies']);
   assert.equal(state.guests.barVisitTimer, 4);
-  const { missions, ...eveningCore } = state.evening;
+  const { missions, log, ...eveningCore } = state.evening;
+  assert.equal(log.stationDownSec, 0);
   assert.deepEqual(eveningCore, { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5 });
   assert.equal(missions.items.length, 5);
   assert.deepEqual(state.guests.actors, []);

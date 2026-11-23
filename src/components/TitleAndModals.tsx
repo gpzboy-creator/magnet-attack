@@ -322,6 +322,32 @@ export const TitleAndModals: React.FC<TitleAndModalsProps> = ({
                 </div>
               </div>
             )}
+            {evening.hits && (
+              <div dir="rtl" className="mt-3 rounded-lg bg-stone-950/90 border border-rose-400/30 p-3 text-right" data-testid="evening-hits">
+                <div className="text-[11px] text-rose-300/90 font-bold mb-1.5">מה פגע בך הערב</div>
+                {evening.hits.lines.length === 0 ? (
+                  <div className="text-xs text-emerald-300">בלי תקלות והצקות הערב ✓</div>
+                ) : (
+                  <div className="flex flex-col gap-1">
+                    {evening.hits.lines.slice(0, 5).map((h) => (
+                      <div key={h.kind} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="min-w-0 truncate text-stone-100">{h.icon} {h.labelHe}</span>
+                        <span className="font-mono tabular-nums shrink-0 text-stone-300">
+                          ×{h.count}{h.points > 0 && <span className="text-rose-400"> · −{h.points}</span>}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(evening.hits.stationDownSec > 0 || evening.hits.peakManagerAnger > 0) && (
+                  <div className="text-[10px] text-stone-400 mt-2 border-t border-stone-800 pt-1.5">
+                    {evening.hits.stationDownSec > 0 && <>🖨️ העמדה לא הדפיסה {evening.hits.stationDownSec} שנ'</>}
+                    {evening.hits.stationDownSec > 0 && evening.hits.peakManagerAnger > 0 && ' · '}
+                    {evening.hits.peakManagerAnger > 0 && <>😡 כעס המנהל הגיע לרמה {evening.hits.peakManagerAnger}</>}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

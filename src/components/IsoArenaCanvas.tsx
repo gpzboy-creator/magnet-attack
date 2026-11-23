@@ -142,6 +142,7 @@ import { createFlyingMagnetPool, createFlyingThumbPool } from '../game/flyingMag
 import { drawFloorPetals } from '../render/floorPetals';
 import { createTimeoutPool } from './timeoutPool';
 import type { Drawable } from '../render/drawable';
+import { createEveningLog, logHit, sampleEveningLog, summarizeEveningLog } from '../game/eveningLog';
 import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
 import { computePhotographerReport } from '../game/photographerReport';
 import { pushEventManager } from '../render/eventManager';
@@ -731,7 +732,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       takeHallGuests: () => { const hall = guests; guests = []; return hall; },
       seatGuest: (g) => { guests.push(g); },
       onMissed: (g, where) => {
-        mood.onArrivalMissed(moodBook, g.id);
+        mood.onArrivalMissed(moodBook, g.id); logHit(state.evening.log, 'missed_guest');
         addFrameLabel('−❤', g.x, g.y, '#f87171', where === 'yard' ? '😒 ביקשו תמונה ולא צילמת' : '😕 פספסת תמונה בכניסה');
       },
       onAllSeated: () => flow.hallReady(),
@@ -1401,7 +1402,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); state.guests.manager = createEventManager(); state.evening.missions = createMandatoryMissions(); randomizeParkedCars(); djState.napkins.length = 0;
+      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); state.guests.manager = createEventManager(); state.evening.missions = createMandatoryMissions(); state.evening.log = createEveningLog(); randomizeParkedCars(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -1999,9 +2000,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
       stepStaffRestroomBreaks(state.guests.staffBreaks, state.evening.phase, dt);
       const mgrStep = stepEventManager(state.guests.manager, state.station.wagon, player, state.evening.phase, dt, Math.random, { board: state.station.board, couple: vipCouple[0] ?? null });
-      if (mgrStep.scorePenalty > 0 || mgrStep.powerUnplugged) { score = Math.max(0, score - mgrStep.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - mgrStep.joyPenalty); sound.playDanceBump(); if (mgrStep.damagedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; } }
+      if (mgrStep.scorePenalty > 0 || mgrStep.powerUnplugged) { logHit(state.evening.log, mgrStep.powerUnplugged ? 'unplug' : 'harass', mgrStep.scorePenalty); score = Math.max(0, score - mgrStep.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - mgrStep.joyPenalty); sound.playDanceBump(); if (mgrStep.damagedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; } }
       if (mgrStep.feedbackHe) { player.stationFeedbackText = mgrStep.feedbackHe; player.stationFeedbackTimer = 4.2; }
-      if (mgrStep.prank) { player.stationFeedbackText = applyManagerPrank(mgrStep.prank, prankHost()); player.stationFeedbackTimer = 4.5; sound.playDanceBump(); hudEmitTimer = 1; } // anger ladder (managerPranks.ts)
+      sampleEveningLog(state.evening.log, { jammed: supplies.jammed, sheets: supplies.sheets, stationPlaced: state.station.wagon.stationPlaced, printerReady: printerReady(state.station.wagon), managerAnger: state.guests.manager.anger }, dt);
+      if (mgrStep.prank) { logHit(state.evening.log, 'prank'); player.stationFeedbackText = applyManagerPrank(mgrStep.prank, prankHost()); player.stationFeedbackTimer = 4.5; sound.playDanceBump(); hudEmitTimer = 1; } // anger ladder (managerPranks.ts)
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
       if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לנקודת חשמל באולם או בחצר ולחץ [E]'; player.stationFeedbackTimer = 3.8; sound.playBoardStick(); }
       if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); if (!state.station.wagon.boardDeployed) { state.station.wagon.boardDeployed = true; state.station.board.x = state.station.wagon.stationPos.x - 78; state.station.board.y = state.station.wagon.stationPos.y + 16; } player.stationFeedbackText = '✅ העמדה ולוח המגנטים הוקמו! (אפשר להזיז את הלוח עם [T])'; player.stationFeedbackTimer = 3.8; sound.playFanfare(false); hudEmitTimer = 1; }
@@ -2330,7 +2332,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             spawnParticles(wActor.x, wActor.y, 12, '#fef08a', 110, 28);
             const dropped = dropWaiterTrayOnBump(wActor);
             if (dropped.dropped) { dropWaiterSpill(state.guests.cleaner, wActor.x, wActor.y, wActor.trayItem); score = Math.max(0, score - dropped.scorePenalty); }
-            player.x += bump.nx * 18; player.y += bump.ny * 18;
+            logHit(state.evening.log, 'waiter', dropped.scorePenalty); player.x += bump.nx * 18; player.y += bump.ny * 18;
             player.stationFeedbackText = trayBumpMessage(wActor.trayItem, dropped.scorePenalty); player.stationFeedbackTimer = 2.2; raiseManagerAnger(state.guests.manager, 'waiter');
           }
 
@@ -2617,7 +2619,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           if (cordTrip) { score = Math.max(0, score - cordTrip.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - cordTrip.joyPenalty); sound.playDanceBump(); spawnParticles(cordTrip.x, cordTrip.y, 12, '#f97316', 110, 28); player.stationFeedbackText = cordTrip.feedbackHe; player.stationFeedbackTimer = 3.8;
             if (cordTrip.kind === 'waiter') { const wa = state.guests.waiters[cordTrip.actorIndex]; if (wa && dropWaiterTrayOnBump(wa).dropped) dropWaiterSpill(state.guests.cleaner, wa.x, wa.y, wa.trayItem); } else if (cordTrip.kind === 'guest' && guests[cordTrip.actorIndex]) guests[cordTrip.actorIndex].speechBubbleText = cordTrip.bubbleHe; }
           const deskBump = stepStationDeskBump(state.station.wagon, guests, state.guests.waiters, state.evening.phase !== 'couple_shoot', simDt);
-          if (deskBump) { score = Math.max(0, score - deskBump.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - deskBump.joyPenalty); sound.playDanceBump(); spawnParticles(deskBump.x, deskBump.y, 12, '#ef4444', 110, 28); player.stationFeedbackText = deskBump.feedbackHe; player.stationFeedbackTimer = 4.0; if (deskBump.jammedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; }
+          if (deskBump) { logHit(state.evening.log, 'desk_bump', deskBump.scorePenalty); score = Math.max(0, score - deskBump.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - deskBump.joyPenalty); sound.playDanceBump(); spawnParticles(deskBump.x, deskBump.y, 12, '#ef4444', 110, 28); player.stationFeedbackText = deskBump.feedbackHe; player.stationFeedbackTimer = 4.0; if (deskBump.jammedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; }
             if (deskBump.kind === 'waiter') { const wa = state.guests.waiters[deskBump.actorIndex]; if (wa && dropWaiterTrayOnBump(wa).dropped) dropWaiterSpill(state.guests.cleaner, wa.x, wa.y, wa.trayItem); } else if (guests[deskBump.actorIndex]) guests[deskBump.actorIndex].speechBubbleText = deskBump.bubbleHe; }
 
           // UPDATE GUESTS (IN-PLACE SOCIAL DANCING, SPOT SWITCHING, RECRUITING, BREAKS & SEATED)
@@ -3233,7 +3235,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           // End of the evening: the dance set is over -> closing penalties, then stars (guestMood.ts)
           const isStickingAnimActive = pendingBoardSticks > 0 || flyingMagnets.some((m) => m.active);
           if (flow.eveningOver() && !pendingOutcome && !isStickingAnimActive) {
-            eveningSummary = mood.settleEvening(moodBook);
+            eveningSummary = { ...mood.settleEvening(moodBook), hits: summarizeEveningLog(state.evening.log) };
             eveningSummary.report = computePhotographerReport({ happyShare: eveningSummary.happyShare, photographedShare: eveningSummary.photographedShare, brokenPromises: eveningSummary.brokenPromises, magnetsPrinted: totalMagnetsAllWaves, missions: state.evening.missions, manager: state.guests.manager, wagon: state.station.wagon, boardZone: evaluateBoardPlacement(state.station.board.x, state.station.board.y), djChatCount: djChat.idx, spillsCount: state.guests.cleaner.spills.length });
             player.partyJoy = mood.joyPercent(moodBook);
             pendingOutcome = eveningSummary.stars >= 1 ? 'victory' : 'defeat';
