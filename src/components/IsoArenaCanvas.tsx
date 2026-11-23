@@ -117,7 +117,7 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { DJ_CHAT_LINES_HE, loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
-import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, reconnectStationPower, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
+import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, reconnectStationPower, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationDeskBump, stepStationNagging } from '../game/campingWagon';
 import { drawRainOverlay, drawSupplyRunHints, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
@@ -2730,6 +2730,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const cordTrip = stepCordTripHazard(state.station.wagon, guests, state.guests.waiters, state.guests.cleaner, state.evening.phase !== 'couple_shoot', simDt);
           if (cordTrip) { score = Math.max(0, score - cordTrip.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - cordTrip.joyPenalty); sound.playDanceBump(); spawnParticles(cordTrip.x, cordTrip.y, 12, '#f97316', 110, 28); player.stationFeedbackText = cordTrip.feedbackHe; player.stationFeedbackTimer = 3.8;
             if (cordTrip.kind === 'waiter') { const wa = state.guests.waiters[cordTrip.actorIndex]; if (wa && dropWaiterTrayOnBump(wa).dropped) dropWaiterSpill(state.guests.cleaner, wa.x, wa.y, wa.trayItem); } else if (cordTrip.kind === 'guest' && guests[cordTrip.actorIndex]) guests[cordTrip.actorIndex].speechBubbleText = cordTrip.bubbleHe; }
+          const deskBump = stepStationDeskBump(state.station.wagon, guests, state.guests.waiters, state.evening.phase !== 'couple_shoot', simDt);
+          if (deskBump) { score = Math.max(0, score - deskBump.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - deskBump.joyPenalty); sound.playDanceBump(); spawnParticles(deskBump.x, deskBump.y, 12, '#ef4444', 110, 28); player.stationFeedbackText = deskBump.feedbackHe; player.stationFeedbackTimer = 4.0; if (deskBump.jammedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; }
+            if (deskBump.kind === 'waiter') { const wa = state.guests.waiters[deskBump.actorIndex]; if (wa && dropWaiterTrayOnBump(wa).dropped) dropWaiterSpill(state.guests.cleaner, wa.x, wa.y, wa.trayItem); } else if (guests[deskBump.actorIndex]) guests[deskBump.actorIndex].speechBubbleText = deskBump.bubbleHe; }
 
           // UPDATE GUESTS (IN-PLACE SOCIAL DANCING, SPOT SWITCHING, RECRUITING, BREAKS & SEATED)
 

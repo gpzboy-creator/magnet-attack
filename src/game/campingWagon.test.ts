@@ -15,6 +15,7 @@ import {
   stepCampingWagon,
   stepCordTripHazard,
   stepOutdoorWeather,
+  stepStationDeskBump,
   stepStationNagging,
 } from './campingWagon.ts';
 import { PLAYER_CAR_TRUNK_SPOT, isWalkableOutside } from './venueOutside.ts';
@@ -198,4 +199,20 @@ test('extension cord crossing people trips waiters and guests with gameplay pena
 
   // Spot in a solid wall / closed void cannot receive a cord
   assert.equal(canSetupStationAt(-700, 0), false);
+});
+
+test('guests and waiters bumping into a poorly placed workstation desk cause penalties and printer-jam risk', () => {
+  const w = createCampingWagon(true);
+  w.stationPos = { x: 80, y: 40 }; // exposed in the hall
+
+  const guestBump = stepStationDeskBump(w, [{ x: 95, y: 50, seatedAtTable: null }], [], true, 0.1, () => 0.1);
+  assert.ok(guestBump !== null);
+  assert.equal(guestBump.kind, 'guest');
+  assert.equal(guestBump.jammedPrinter, true);
+  assert.equal(w.deskBumpCount, 1);
+
+  // Inside a quiet side room (staff room), guests don't bump the desk
+  w.deskBumpCooldown = 0;
+  w.stationPos = { x: -530, y: 130 };
+  assert.equal(stepStationDeskBump(w, [{ x: -530, y: 130, seatedAtTable: null }], [], true, 0.1, () => 0.1), null);
 });

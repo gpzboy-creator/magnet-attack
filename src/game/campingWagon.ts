@@ -87,6 +87,12 @@ export interface CampingWagonState {
   cordTripFlash: number;
   /** Total number of cord trips during the evening. */
   cordTripCount: number;
+  /** Cooldown (seconds) before another guest or waiter can bump into a poorly placed workstation desk. */
+  deskBumpCooldown: number;
+  /** Visual shake/flash timer after someone bumps the workstation desk. */
+  deskBumpFlash: number;
+  /** Total number of times guests/staff bumped into the workstation desk. */
+  deskBumpCount: number;
   /** True when the workstation is set up outdoors (exposed to rain & faster equipment wear). */
   isOutdoor: boolean;
   /** True when this evening has rain in the forecast (~28% of weddings); dry evenings never rain. */
@@ -163,6 +169,9 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
       cordTripCooldown: 0,
       cordTripFlash: 0,
       cordTripCount: 0,
+      deskBumpCooldown: 0,
+      deskBumpFlash: 0,
+      deskBumpCount: 0,
       isOutdoor: false,
       rainyEvening,
       isRaining: false,
@@ -189,6 +198,9 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
     cordTripCooldown: 0,
     cordTripFlash: 0,
     cordTripCount: 0,
+    deskBumpCooldown: 0,
+    deskBumpFlash: 0,
+    deskBumpCount: 0,
     isOutdoor: false,
     rainyEvening,
     isRaining: false,
@@ -470,6 +482,85 @@ export function stepCordTripHazard(
       joyPenalty: 2,
       bubbleHe: 'אאוץ׳! נתקלתי בכבל המאריך! 🔌😣',
       feedbackHe: '⚠️ אורח מעד על הכבל המאריך! (−45 נק׳, −2 שמחה) — אפשר להזיז עמדה עם [M]',
+    };
+  }
+  return null;
+}
+
+export interface StationDeskBumpEvent {
+  kind: 'waiter' | 'guest';
+  actorIndex: number;
+  x: number;
+  y: number;
+  scorePenalty: number;
+  joyPenalty: number;
+  jammedPrinter: boolean;
+  bubbleHe: string;
+  feedbackHe: string;
+}
+
+/**
+ * Check if any moving guest or waiter bumps into a poorly placed workstation desk (outside the
+ * quiet side rooms). Bumping the desk deducts score & joy, knocks waiter trays, and can shake/jam the printer!
+ */
+export function stepStationDeskBump(
+  wagon: CampingWagonState,
+  guests: ReadonlyArray<{ x: number; y: number; seatedAtTable?: number | null }>,
+  waiters: ReadonlyArray<{ x: number; y: number }>,
+  active: boolean,
+  dt: number,
+  rng: () => number = Math.random
+): StationDeskBumpEvent | null {
+  if (wagon.deskBumpCooldown > 0) wagon.deskBumpCooldown = Math.max(0, wagon.deskBumpCooldown - dt);
+  if (wagon.deskBumpFlash > 0) wagon.deskBumpFlash = Math.max(0, wagon.deskBumpFlash - dt);
+  if (!active || !wagon.stationPlaced || wagon.deskBumpCooldown > 0) return null;
+  if (isInsideIndoorRoom(wagon.stationPos.x, wagon.stationPos.y)) return null;
+
+  const sx = wagon.stationPos.x;
+  const sy = wagon.stationPos.y;
+  const bumpRadius = 54;
+
+  for (let i = 0; i < waiters.length; i++) {
+    const w = waiters[i];
+    if (Math.hypot(w.x - sx, w.y - sy) > bumpRadius) continue;
+    wagon.deskBumpCooldown = 7.5;
+    wagon.deskBumpFlash = 2.0;
+    wagon.deskBumpCount++;
+    const jammed = rng() < 0.35;
+    return {
+      kind: 'waiter',
+      actorIndex: i,
+      x: w.x,
+      y: w.y,
+      scorePenalty: 75,
+      joyPenalty: 3,
+      jammedPrinter: jammed,
+      bubbleHe: 'אוי! השולחן של הצלם תקוע פה באמצע! 🍽️💥',
+      feedbackHe: jammed
+        ? '💥 מלצר נתקע בעמדה, הפיל מגש וטלטל את המדפסת! (−75 נק׳) — הזז עמדה עם [M]'
+        : '⚠️ מלצר נתקל בעמדה שלך! (−75 נק׳, −3 שמחה) — עדיף למקם בצד עם [M]',
+    };
+  }
+  for (let i = 0; i < guests.length; i++) {
+    const g = guests[i];
+    if (g.seatedAtTable != null) continue;
+    if (Math.hypot(g.x - sx, g.y - sy) > bumpRadius) continue;
+    wagon.deskBumpCooldown = 7.5;
+    wagon.deskBumpFlash = 2.0;
+    wagon.deskBumpCount++;
+    const jammed = rng() < 0.3;
+    return {
+      kind: 'guest',
+      actorIndex: i,
+      x: g.x,
+      y: g.y,
+      scorePenalty: 55,
+      joyPenalty: 2,
+      jammedPrinter: jammed,
+      bubbleHe: 'אאוץ׳! נתקלתי בעמדה של הצלם! 💥😣',
+      feedbackHe: jammed
+        ? '💥 אורח נתקע בעמדה וגרם לתקיעה במדפסת! (−55 נק׳) — הזז עמדה עם [M]'
+        : '⚠️ אורח נתקל בעמדה שלך! (−55 נק׳, −2 שמחה) — עדיף להזיז עם [M]',
     };
   }
   return null;

@@ -59,7 +59,7 @@ export function gradeLabelForScore(grade: number): string {
 export function computePhotographerReport(input: PhotographerReportInput): PhotographerReport {
   // 1. Guests (30%)
   const guestBase = input.happyShare * 72 + input.photographedShare * 23 + Math.min(10, input.magnetsPrinted * 0.5);
-  const guestScore = clamp100(guestBase - input.brokenPromises * 10 - input.wagon.cordTripCount * 4);
+  const guestScore = clamp100(guestBase - input.brokenPromises * 10 - input.wagon.cordTripCount * 4 - input.wagon.deskBumpCount * 5);
   const guestNote =
     input.brokenPromises > 0
       ? `${Math.round(input.happyShare * 100)}% מרוצים · ${input.brokenPromises} הבטחות שבורות`
@@ -81,6 +81,7 @@ export function computePhotographerReport(input: PhotographerReportInput): Photo
   if (input.manager.grudgeActive) mgmt -= 35;
   mgmt -= input.manager.unplugCount * 14;
   mgmt -= input.wagon.cordTripCount * 8;
+  mgmt -= input.wagon.deskBumpCount * 6;
   if (input.wagon.cordHazard === 'traffic') mgmt -= 10;
   const mgmtScore = clamp100(mgmt);
   const mgmtNote = input.manager.grudgeActive
