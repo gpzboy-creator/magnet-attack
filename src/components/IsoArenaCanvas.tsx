@@ -117,7 +117,7 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { DJ_CHAT_LINES_HE, loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
-import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, resolveNaggingGuest, stepCampingWagon, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
+import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
 import { drawRainOverlay, drawSupplyRunHints, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
@@ -2732,11 +2732,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           runSystems(state, simDt, 'beforeGuestUpdate'); // loop systems (systems.ts): bar visits
           stepHallGuestBreaks(state.guests, guests, player.partyJoy, simDt); // restroom & courtyard air/smoke breaks (venueBreaks.ts)
           const newNag = stepStationNagging(state.station.wagon, guests, isDancePhase(state.evening.phase) || state.evening.phase === 'dinner', simDt);
-          if (newNag) {
-            hudEmitTimer = 1;
-            const ng = guests.find((g) => g.id === newNag.guestId);
-            if (ng) { ng.speechBubbleText = '😤 תוציא לי תמונה עכשיו!'; ng.wantsPhotoTimer = 5; }
-          }
+          if (newNag) { hudEmitTimer = 1; const ng = guests.find((g) => g.id === newNag.guestId); if (ng) { ng.speechBubbleText = '😤 תוציא לי תמונה עכשיו!'; ng.wantsPhotoTimer = 5; } }
+          const cordTrip = stepCordTripHazard(state.station.wagon, guests, state.guests.waiters, state.guests.cleaner, state.evening.phase !== 'couple_shoot', simDt);
+          if (cordTrip) { score = Math.max(0, score - cordTrip.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - cordTrip.joyPenalty); sound.playDanceBump(); spawnParticles(cordTrip.x, cordTrip.y, 12, '#f97316', 110, 28); player.stationFeedbackText = cordTrip.feedbackHe; player.stationFeedbackTimer = 3.8;
+            if (cordTrip.kind === 'waiter') { const wa = state.guests.waiters[cordTrip.actorIndex]; if (wa && dropWaiterTrayOnBump(wa).dropped) dropWaiterSpill(state.guests.cleaner, wa.x, wa.y, wa.trayItem); } else if (cordTrip.kind === 'guest' && guests[cordTrip.actorIndex]) guests[cordTrip.actorIndex].speechBubbleText = cordTrip.bubbleHe; }
 
           // UPDATE GUESTS (IN-PLACE SOCIAL DANCING, SPOT SWITCHING, RECRUITING, BREAKS & SEATED)
 

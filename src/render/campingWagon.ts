@@ -8,6 +8,7 @@ import { worldToIso } from '../game/rules';
 import {
   POWER_OUTLETS,
   WAGON_RULES,
+  evaluateCordHazard,
   findClosestPowerOutlet,
   findNearestPowerOutlet,
   type CampingWagonState,
@@ -77,19 +78,45 @@ export function pushCampingWagon(
           const stIso = worldToIso(wagon.stationPos.x, wagon.stationPos.y, 2);
           const midX = (sx + originX + stIso.x) / 2;
           const midY = (sy + originY + stIso.y) / 2 + 10;
-          ctx.strokeStyle = '#09090b';
-          ctx.lineWidth = wagon.usesExtensionCord ? 4.2 : 3;
+          const tripped = wagon.cordTripFlash > 0;
+          ctx.strokeStyle = tripped ? '#ef4444' : '#09090b';
+          ctx.lineWidth = wagon.usesExtensionCord ? (tripped ? 5.6 : 4.2) : 3;
           ctx.beginPath();
           ctx.moveTo(sx, sy - 4);
           ctx.quadraticCurveTo(midX, midY, originX + stIso.x, originY + stIso.y);
           ctx.stroke();
           if (wagon.usesExtensionCord) {
-            ctx.strokeStyle = '#f97316';
+            ctx.strokeStyle = tripped ? '#fef08a' : '#f97316';
             ctx.lineWidth = 2.2;
             ctx.beginPath();
             ctx.moveTo(sx, sy - 4);
             ctx.quadraticCurveTo(midX, midY, originX + stIso.x, originY + stIso.y);
             ctx.stroke();
+            if (wagon.cordHazard === 'traffic') {
+              ctx.strokeStyle = '#facc15';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([4, 8]);
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - 4);
+              ctx.quadraticCurveTo(midX, midY, originX + stIso.x, originY + stIso.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            if (tripped) {
+              ctx.font = 'bold 8.5px "Heebo", sans-serif';
+              const tag = '⚠️ מעידה על הכבל!';
+              const tw = Math.ceil(ctx.measureText(tag).width) + 12;
+              ctx.fillStyle = 'rgba(127, 29, 29, 0.94)';
+              ctx.strokeStyle = '#fca5a5';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.roundRect(midX - tw / 2, midY - 22, tw, 15, [4]);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#fef2f2';
+              ctx.textAlign = 'center';
+              ctx.fillText(tag, midX, midY - 11);
+            }
           }
         }
 
@@ -214,6 +241,7 @@ export function pushCampingWagon(
     const { outlet, dist } = findClosestPowerOutlet(px, py);
     const tooFar = dist > WAGON_RULES.maxExtensionCordLength;
     const usesCord = dist > WAGON_RULES.outletInteractRadius;
+    const hazard = !tooFar && evaluateCordHazard(outlet, { x: px, y: py }, usesCord) === 'traffic';
     const pIso = worldToIso(px, py, 0);
     const oIso = worldToIso(outlet.x, outlet.y, 0);
     drawables.push({
@@ -227,8 +255,14 @@ export function pushCampingWagon(
         ctx.save();
 
         // Live dashed extension cord preview from closest power outlet
-        ctx.strokeStyle = tooFar ? 'rgba(248, 113, 113, 0.85)' : usesCord ? 'rgba(249, 115, 22, 0.85)' : 'rgba(56, 189, 248, 0.85)';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = tooFar
+          ? 'rgba(248, 113, 113, 0.85)'
+          : hazard
+          ? 'rgba(251, 146, 60, 0.95)'
+          : usesCord
+          ? 'rgba(249, 115, 22, 0.85)'
+          : 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = hazard ? 3.0 : 2.4;
         ctx.setLineDash([7, 5]);
         ctx.lineDashOffset = -discoBeatPhase * 16;
         ctx.beginPath();
@@ -236,8 +270,12 @@ export function pushCampingWagon(
         ctx.quadraticCurveTo((ox + sx) / 2, (oy + sy) / 2 + 10, sx, sy);
         ctx.stroke();
 
-        ctx.strokeStyle = tooFar ? '#f87171' : '#38bdf8';
-        ctx.fillStyle = tooFar ? `rgba(248, 113, 113, ${(0.18 * pulse).toFixed(2)})` : `rgba(56, 189, 248, ${(0.18 * pulse).toFixed(2)})`;
+        ctx.strokeStyle = tooFar ? '#f87171' : hazard ? '#fb923c' : '#38bdf8';
+        ctx.fillStyle = tooFar
+          ? `rgba(248, 113, 113, ${(0.18 * pulse).toFixed(2)})`
+          : hazard
+          ? `rgba(251, 146, 60, ${(0.18 * pulse).toFixed(2)})`
+          : `rgba(56, 189, 248, ${(0.18 * pulse).toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
@@ -248,19 +286,21 @@ export function pushCampingWagon(
 
         const label = tooFar
           ? '❌ הכבל מאריך קצר מדי — התקרב לשקע ⚡'
+          : hazard
+          ? '⚠️ [E] הקם כאן — הכבל חוצה מעבר (סכנת מעידה!)'
           : usesCord
-          ? '🔌 [E] הקם עמדה כאן (כבל מאריך)'
+          ? '🔌 [E] הקם עמדה כאן (כבל מאריך בטוח ✓)'
           : '🔌 [E] חבר והקם עמדה כאן';
         ctx.font = 'bold 8.5px "Heebo", sans-serif';
         const pillW = Math.max(106, Math.ceil(ctx.measureText(label).width) + 14);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-        ctx.strokeStyle = tooFar ? '#f87171' : usesCord ? '#f97316' : '#38bdf8';
+        ctx.strokeStyle = tooFar ? '#f87171' : hazard ? '#fb923c' : usesCord ? '#f97316' : '#38bdf8';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.roundRect(sx - pillW / 2, sy - 36, pillW, 15, [5]);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = tooFar ? '#fecaca' : usesCord ? '#fdba74' : '#7dd3fc';
+        ctx.fillStyle = tooFar ? '#fecaca' : hazard ? '#fed7aa' : usesCord ? '#fdba74' : '#7dd3fc';
         ctx.textAlign = 'center';
         ctx.fillText(label, sx, sy - 26);
         ctx.restore();

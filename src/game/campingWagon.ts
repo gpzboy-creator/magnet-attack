@@ -11,11 +11,21 @@
  */
 
 import { HALL_LAYOUT } from './hallLayout.ts';
-import { PLAYER_CAR, PLAYER_CAR_TRUNK_SPOT } from './venueOutside.ts';
+import {
+  GARDEN_GATE,
+  HALL_EXIT,
+  LOBBY,
+  PLAYER_CAR,
+  PLAYER_CAR_TRUNK_SPOT,
+  SERVICE_EXIT,
+  insideRect,
+} from './venueOutside.ts';
+import { SIDE_ROOM_DOORWAYS, isInsideIndoorRoom } from './venueRooms.ts';
 
 export type WagonStage = 'at_car' | 'loading' | 'pulling' | 'unloading' | 'parked';
 export type StationExposure = 'exposed' | 'semi_hidden' | 'hidden';
 export type OutletZone = 'indoor' | 'outdoor';
+export type CordHazard = 'safe' | 'traffic';
 export type NagChoice = 'print_now' | 'wait';
 
 export interface PowerOutlet {
@@ -28,12 +38,14 @@ export interface PowerOutlet {
   labelHe: string;
 }
 
-/** Power outlets mounted on the hall and courtyard perimeter walls — extension cords stretch from the nearest wall outlet. */
+/** Power outlets mounted on the hall, selected side rooms, and courtyard walls — some side rooms have no outlet and require an extension cord. */
 export const POWER_OUTLETS: readonly PowerOutlet[] = [
   { id: 'hall_north_dj', x: 185, y: -425, stationPos: { x: 185, y: -365 }, zone: 'indoor', exposure: 'semi_hidden', labelHe: '⚡ שקע קיר במה' },
   { id: 'hall_west_bar', x: -426, y: -150, stationPos: { x: -355, y: -150 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע קיר הבר' },
   { id: 'hall_east_corner', x: 428, y: -235, stationPos: { x: 355, y: -235 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע קיר צד ימין' },
   { id: 'hall_south_tables', x: -90, y: 424, stationPos: { x: -90, y: 370 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע קיר שולחנות' },
+  { id: 'staff_room_wall', x: -598, y: 130, stationPos: { x: -530, y: 130 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע חדר צוות' },
+  { id: 'vip_office_wall', x: -248, y: 530, stationPos: { x: -165, y: 530 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע משרד אירועים' },
   { id: 'courtyard_north_wall', x: 696, y: 85, stationPos: { x: 750, y: 85 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע דופן חצר (צפון)' },
   { id: 'courtyard_south_wall', x: 696, y: 395, stationPos: { x: 750, y: 395 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע דופן גן (דרום)' },
 ] as const;
@@ -61,6 +73,14 @@ export interface CampingWagonState {
   outletId: string | null;
   /** True when the chosen spot is far enough from the nearest outlet to require an extension cord. */
   usesExtensionCord: boolean;
+  /** Whether the active extension cord crosses a high-traffic walkway/doorway/dance floor. */
+  cordHazard: CordHazard;
+  /** Cooldown (seconds) before another guest or staff member can trip on the cord. */
+  cordTripCooldown: number;
+  /** Visual red-flash timer (seconds) after someone trips on the cord. */
+  cordTripFlash: number;
+  /** Total number of cord trips during the evening. */
+  cordTripCount: number;
   /** True when the workstation is set up outdoors (exposed to rain & faster equipment wear). */
   isOutdoor: boolean;
   /** True during an active rain shower outside. */
@@ -127,6 +147,10 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
       stationPos: { ...DEFAULT_STATION_POS },
       outletId: 'hall_east_corner',
       usesExtensionCord: false,
+      cordHazard: 'safe',
+      cordTripCooldown: 0,
+      cordTripFlash: 0,
+      cordTripCount: 0,
       isOutdoor: false,
       isRaining: false,
       rainTimer: WAGON_RULES.rainCooldownSec,
@@ -146,6 +170,10 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
     stationPos: { ...DEFAULT_STATION_POS },
     outletId: null,
     usesExtensionCord: false,
+    cordHazard: 'safe',
+    cordTripCooldown: 0,
+    cordTripFlash: 0,
+    cordTripCount: 0,
     isOutdoor: false,
     isRaining: false,
     rainTimer: WAGON_RULES.rainCooldownSec,
@@ -189,8 +217,145 @@ export function findClosestPowerOutlet(x: number, y: number): { outlet: PowerOut
   return { outlet: best, dist: bestDist };
 }
 
+/** Shortest distance from point (px, py) to segment (ax, ay) -> (bx, by), plus parameter t in [0, 1]. */
+function pointToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): { dist: number; t: number } {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return { dist: Math.hypot(px - ax, py - ay), t: 0 };
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return { dist: Math.hypot(px - (ax + dx * t), py - (ay + dy * t)), t };
+}
+
+const CORD_TRAFFIC_ZONES = [
+  HALL_EXIT,
+  SERVICE_EXIT,
+  GARDEN_GATE,
+  { minX: -195, maxX: -135, minY: -100, maxY: 100 }, // bar front serving aisle
+  { minX: 285, maxX: 350, minY: 420, maxY: 465 }, // restroom entrance
+  ...SIDE_ROOM_DOORWAYS,
+];
+
+/**
+ * Evaluate whether an extension cord from `outlet` to `stationPos` crosses a busy walkway, doorway,
+ * or dance floor. Setting up is still allowed, but a 'traffic' cord can trip guests and staff!
+ */
+export function evaluateCordHazard(
+  outlet: { x: number; y: number },
+  stationPos: { x: number; y: number },
+  usesCord: boolean
+): CordHazard {
+  if (!usesCord) return 'safe';
+  // Crossing the dance floor
+  if (pointToSegment(0, 0, outlet.x, outlet.y, stationPos.x, stationPos.y).dist < HALL_LAYOUT.danceFloorRadius + 16) {
+    return 'traffic';
+  }
+  // Sample points along the cord to check doorways and main walkways
+  const steps = 12;
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const x = outlet.x + (stationPos.x - outlet.x) * t;
+    const y = outlet.y + (stationPos.y - outlet.y) * t;
+    if (CORD_TRAFFIC_ZONES.some((r) => insideRect(r, x, y))) return 'traffic';
+  }
+  return 'safe';
+}
+
+export interface CordTripEvent {
+  kind: 'waiter' | 'cleaner' | 'guest';
+  actorIndex: number;
+  x: number;
+  y: number;
+  scorePenalty: number;
+  joyPenalty: number;
+  bubbleHe: string;
+  feedbackHe: string;
+}
+
+/**
+ * Check if any moving waiter, cleaner, or guest steps over an active extension cord and trips.
+ * Always allowed to place a hazardous cord, but it actively impacts gameplay (spills, joy & score loss).
+ */
+export function stepCordTripHazard(
+  wagon: CampingWagonState,
+  guests: ReadonlyArray<{ x: number; y: number; seatedAtTable?: number | null }>,
+  waiters: ReadonlyArray<{ x: number; y: number }>,
+  cleaner: { x: number; y: number; mode: string } | null,
+  active: boolean,
+  dt: number
+): CordTripEvent | null {
+  if (wagon.cordTripCooldown > 0) wagon.cordTripCooldown = Math.max(0, wagon.cordTripCooldown - dt);
+  if (wagon.cordTripFlash > 0) wagon.cordTripFlash = Math.max(0, wagon.cordTripFlash - dt);
+  if (!active || !wagon.stationPlaced || !wagon.usesExtensionCord || wagon.cordTripCooldown > 0 || !wagon.outletId) {
+    return null;
+  }
+  const outlet = POWER_OUTLETS.find((o) => o.id === wagon.outletId);
+  if (!outlet) return null;
+  const cordLen = Math.hypot(wagon.stationPos.x - outlet.x, wagon.stationPos.y - outlet.y);
+  if (cordLen < 45) return null;
+  const marginT = Math.min(0.2, 20 / cordLen);
+  const hitsCord = (x: number, y: number) => {
+    const hit = pointToSegment(x, y, outlet.x, outlet.y, wagon.stationPos.x, wagon.stationPos.y);
+    return hit.dist < 18 && hit.t > marginT && hit.t < 1 - marginT;
+  };
+  const nextCooldown = wagon.cordHazard === 'traffic' ? 6.0 : 8.5;
+
+  for (let i = 0; i < waiters.length; i++) {
+    const w = waiters[i];
+    if (!hitsCord(w.x, w.y)) continue;
+    wagon.cordTripCooldown = nextCooldown;
+    wagon.cordTripFlash = 2.4;
+    wagon.cordTripCount++;
+    return {
+      kind: 'waiter',
+      actorIndex: i,
+      x: w.x,
+      y: w.y,
+      scorePenalty: 65,
+      joyPenalty: 3,
+      bubbleHe: 'אוי! מעדתי על הכבל המאריך! 🍽️💥',
+      feedbackHe: '⚠️ מלצר מעד על הכבל המאריך! (−65 נק׳, −3 שמחה) — אפשר להזיז עמדה עם [M]',
+    };
+  }
+  if (cleaner && cleaner.mode !== 'offstage' && hitsCord(cleaner.x, cleaner.y)) {
+    wagon.cordTripCooldown = nextCooldown;
+    wagon.cordTripFlash = 2.4;
+    wagon.cordTripCount++;
+    return {
+      kind: 'cleaner',
+      actorIndex: 0,
+      x: cleaner.x,
+      y: cleaner.y,
+      scorePenalty: 45,
+      joyPenalty: 2,
+      bubbleHe: 'איי! הכבל המאריך חוסם את המעבר! 🧹🔌',
+      feedbackHe: '⚠️ העובד מעד על הכבל המאריך! (−45 נק׳, −2 שמחה) — עדיף להזיז עם [M]',
+    };
+  }
+  for (let i = 0; i < guests.length; i++) {
+    const g = guests[i];
+    if (g.seatedAtTable != null) continue;
+    if (!hitsCord(g.x, g.y)) continue;
+    wagon.cordTripCooldown = nextCooldown;
+    wagon.cordTripFlash = 2.4;
+    wagon.cordTripCount++;
+    return {
+      kind: 'guest',
+      actorIndex: i,
+      x: g.x,
+      y: g.y,
+      scorePenalty: 45,
+      joyPenalty: 2,
+      bubbleHe: 'אאוץ׳! נתקלתי בכבל המאריך! 🔌😣',
+      feedbackHe: '⚠️ אורח מעד על הכבל המאריך! (−45 נק׳, −2 שמחה) — אפשר להזיז עמדה עם [M]',
+    };
+  }
+  return null;
+}
+
 /** Classify how exposed the chosen workstation location is to wedding guests. */
 export function evaluateStationExposure(x: number, y: number): StationExposure {
+  if (isInsideIndoorRoom(x, y)) return 'hidden';
   const dist = Math.hypot(x, y);
   if (dist < WAGON_RULES.exposedMaxDist) return 'exposed';
   if (dist >= WAGON_RULES.hiddenMinDist) return 'hidden';
@@ -223,6 +388,8 @@ export function packUpStation(
   wagon.actionTimer = WAGON_RULES.packSec;
   wagon.outletId = null;
   wagon.usesExtensionCord = false;
+  wagon.cordHazard = 'safe';
+  wagon.cordTripFlash = 0;
   wagon.isOutdoor = false;
   wagon.activeNag = null;
   wagon.rainDamageTimer = 0;
@@ -249,24 +416,32 @@ export function interactWithWagon(
     const pos = { x: Math.round(player.x), y: Math.round(player.y - 34) };
     const { outlet, dist } = findClosestPowerOutlet(pos.x, pos.y);
     if (dist > WAGON_RULES.maxExtensionCordLength) {
-      return { ok: false, feedbackHe: '❌ הכבל מאריך קצר מדי! התקרב לאחד משקעי החשמל (⚡) על דפנות האולם או החצר' };
+      return { ok: false, feedbackHe: '❌ הכבל מאריך קצר מדי! התקרב לאחד משקעי החשמל (⚡) באולם, בחדרים או בחצר' };
     }
     const usesCord = dist > WAGON_RULES.outletInteractRadius;
-    const isOutdoor = Math.hypot(pos.x, pos.y) > HALL_LAYOUT.hallRadius + 20;
+    const cordHazard = evaluateCordHazard(outlet, pos, usesCord);
+    const inIndoorArea =
+      (Math.abs(pos.x) <= 440 && Math.abs(pos.y) <= 440) ||
+      isInsideIndoorRoom(pos.x, pos.y) ||
+      insideRect(LOBBY, pos.x, pos.y);
+    const isOutdoor = !inIndoorArea;
     wagon.stage = 'unloading';
     wagon.actionTimer = WAGON_RULES.unloadSec;
     wagon.stationPos = pos;
     wagon.outletId = outlet.id;
     wagon.usesExtensionCord = usesCord;
+    wagon.cordHazard = cordHazard;
     wagon.isOutdoor = isOutdoor;
     return {
       ok: true,
       feedbackHe: isOutdoor
-        ? usesCord
-          ? '🔌 מותח כבל מאריך ומקים עמדה בחוץ — שים לב לגשם ובלאי מוגבר! 🌧️'
+        ? cordHazard === 'traffic'
+          ? '⚠️🔌 מקים בחוץ עם כבל שחוצה מעבר — זהירות מגשם ומעידות! 🌧️'
           : '🔌 מחבר חשמל ומקים עמדה בחוץ — שים לב לגשם ובלאי מוגבר! 🌧️'
+        : cordHazard === 'traffic'
+        ? '⚠️🔌 מותח כבל מאריך דרך המעבר — אורחים ועובדים עלולים למעוד עליו!'
         : usesCord
-        ? '🔌 מותח כבל מאריך מנקודת החשמל הקרובה ומקים עמדה כאן...'
+        ? '🔌 מותח כבל מאריך בבטחה מנקודת החשמל הקרובה ומקים עמדה כאן...'
         : `🔌 מחבר חשמל ומקים עמדה (${outlet.labelHe})...`,
     };
   }

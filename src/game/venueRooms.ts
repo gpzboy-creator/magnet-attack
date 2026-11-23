@@ -25,7 +25,7 @@ interface Rect {
 /** The lobby's south edge (LOBBY.maxY in venueOutside.ts). */
 const LOBBY_FRONT_Y = 370;
 
-type RoomKind = 'suite' | 'tiles' | 'corridor';
+type RoomKind = 'suite' | 'tiles' | 'corridor' | 'service' | 'office';
 interface Room {
   id: string;
   r: Rect;
@@ -40,6 +40,11 @@ const WOMEN: Rect = { minX: 220, maxX: 330, minY: 516, maxY: 730 };
 /** Where it always was (by the lobby), now opening onto the east end of the restroom foyer. */
 const ACCESSIBLE: Rect = { minX: 450, maxX: 496, minY: 392, maxY: 446 };
 const MEN: Rect = { minX: 342, maxX: 452, minY: 516, maxY: 730 };
+/** Four side rooms around the hall where the photographer can set up the workstation (some with outlets, some without). */
+export const STORAGE_ROOM: Rect = { minX: -610, maxX: -452, minY: -260, maxY: -90 };
+export const STAFF_ROOM: Rect = { minX: -610, maxX: -452, minY: 40, maxY: 220 };
+export const MEDIA_ROOM: Rect = { minX: 452, maxX: 620, minY: -145, maxY: 65 };
+export const VIP_OFFICE: Rect = { minX: -260, maxX: -70, minY: 452, maxY: 610 };
 
 const ROOMS: Room[] = [
   { id: 'suite', r: BRIDAL_SUITE, kind: 'suite' },
@@ -47,6 +52,10 @@ const ROOMS: Room[] = [
   { id: 'women', r: WOMEN, kind: 'tiles' },
   { id: 'accessible', r: ACCESSIBLE, kind: 'tiles' },
   { id: 'men', r: MEN, kind: 'tiles' },
+  { id: 'storage', r: STORAGE_ROOM, kind: 'service' },
+  { id: 'staff', r: STAFF_ROOM, kind: 'service' },
+  { id: 'media', r: MEDIA_ROOM, kind: 'office' },
+  { id: 'vip_office', r: VIP_OFFICE, kind: 'office' },
 ];
 
 interface Door {
@@ -62,9 +71,22 @@ const DOORS: Door[] = [
   { r: { minX: 263, maxX: 287, minY: FOYER.maxY - 6, maxY: WOMEN.minY + 6 }, axis: 'h', sign: { text: '♀ נשים', color: '#fbcfe8' } },
   { r: { minX: 461, maxX: 485, minY: ACCESSIBLE.maxY - 6, maxY: FOYER.minY + 6 }, axis: 'h', sign: { text: '♿ נגישים', color: '#bfdbfe' } },
   { r: { minX: 385, maxX: 409, minY: FOYER.maxY - 6, maxY: MEN.minY + 6 }, axis: 'h', sign: { text: '♂ גברים', color: '#bfdbfe' } },
+  { r: { minX: STORAGE_ROOM.maxX - 4, maxX: -424, minY: -195, maxY: -155 }, axis: 'v', sign: { text: '📦 חדר ציוד (ללא שקע)', color: '#cbd5e1' } },
+  { r: { minX: STAFF_ROOM.maxX - 4, maxX: -424, minY: 110, maxY: 150 }, axis: 'v', sign: { text: '🧑‍🍳 חדר צוות ⚡', color: '#fef08a' } },
+  { r: { minX: 424, maxX: MEDIA_ROOM.minX + 4, minY: -60, maxY: -20 }, axis: 'v', sign: { text: '🎥 חדר מדיה (ללא שקע)', color: '#cbd5e1' } },
+  { r: { minX: -185, maxX: -145, minY: 424, maxY: VIP_OFFICE.minY + 4 }, axis: 'h', sign: { text: '💼 משרד אירועים ⚡', color: '#fef08a' } },
 ];
 
 export const ROOMS_WALKABLE: Rect[] = [HALL_APRON, ...ROOMS.map((rm) => rm.r), ...DOORS.map((d) => d.r)];
+
+/** Doorways leading into the side rooms around the hall (used by cord hazard checks). */
+export const SIDE_ROOM_DOORWAYS: Rect[] = DOORS.slice(5).map((d) => d.r);
+
+/** True when (x, y) lies inside one of the indoor rooms around the hall (shielded from rain & hidden from dancers). */
+export function isInsideIndoorRoom(x: number, y: number): boolean {
+  return ROOMS.some((rm) => x >= rm.r.minX && x <= rm.r.maxX && y >= rm.r.minY && y <= rm.r.maxY)
+    || DOORS.some((d) => x >= d.r.minX && x <= d.r.maxX && y >= d.r.minY && y <= d.r.maxY);
+}
 
 // Furniture: PixelLab sprites placed by their floor footprint (left ground corner = minX, maxY).
 // Measured by tools/make_room_props.py; `s` sets the footprint: lx·s × ly·s world units.
@@ -113,6 +135,9 @@ const PLACED: Placed[] = [
   { prop: 'island', minX: 406, maxY: 640 },
   { prop: 'dryer', minX: 428, maxY: 524, z: 30, onWall: true },
   { prop: 'plant', minX: 434, maxY: 726 },
+  // new side rooms corner decor (leaving the center wide open for workstation + board)
+  { prop: 'plant', minX: 598, maxY: -120 },
+  { prop: 'plant', minX: -92, maxY: 598 },
 ];
 
 const footprint = (pl: Placed): Rect => {
@@ -239,6 +264,19 @@ export function drawRoomsGround(ctx: CanvasRenderingContext2D, ox: number, oy: n
           floor(ctx, ox, oy, { minX: x, maxX: Math.min(r.maxX, x + 14), minY: y, maxY: Math.min(r.maxY, y + 14) }, '#c8d4d9');
         }
       }
+    } else if (rm.kind === 'service') {
+      // Back-of-house storage / staff room: cool slate concrete tiles
+      floor(ctx, ox, oy, r, '#94a3b8');
+      for (let x = r.minX; x < r.maxX; x += 26) {
+        for (let y = r.minY; y < r.maxY; y += 26) {
+          if (Math.floor((x - r.minX) / 26 + (y - r.minY) / 26) % 2 === 0) continue;
+          floor(ctx, ox, oy, { minX: x, maxX: Math.min(r.maxX, x + 26), minY: y, maxY: Math.min(r.maxY, y + 26) }, '#8596ab');
+        }
+      }
+    } else if (rm.kind === 'office') {
+      // Media room / VIP event office: warm timber parquet with subtle inner carpet
+      floor(ctx, ox, oy, r, '#b69574');
+      floor(ctx, ox, oy, { minX: r.minX + 18, maxX: r.maxX - 18, minY: r.minY + 18, maxY: r.maxY - 18 }, '#cbb194');
     } else {
       // corridor / foyer: warm stone with a runner
       floor(ctx, ox, oy, r, '#cfc3b2');

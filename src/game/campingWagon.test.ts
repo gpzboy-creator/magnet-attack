@@ -6,16 +6,19 @@ import {
   WAGON_RULES,
   canSetupStationAt,
   createCampingWagon,
+  evaluateCordHazard,
   evaluateStationExposure,
   getStationJamMultiplier,
   interactWithWagon,
   packUpStation,
   resolveNaggingGuest,
   stepCampingWagon,
+  stepCordTripHazard,
   stepOutdoorWeather,
   stepStationNagging,
 } from './campingWagon.ts';
-import { PLAYER_CAR_TRUNK_SPOT } from './venueOutside.ts';
+import { PLAYER_CAR_TRUNK_SPOT, isWalkableOutside } from './venueOutside.ts';
+import { MEDIA_ROOM, STAFF_ROOM, STORAGE_ROOM, VIP_OFFICE } from './venueRooms.ts';
 
 test('wagon starts at car trunk, enforces extension cord limit, sets up within reach, and can pack up to relocate', () => {
   const w = createCampingWagon(false);
@@ -111,4 +114,66 @@ test('nagging guest dilemma trades time for score: print_now adds delay + bonus,
   const waitRes = resolveNaggingGuest(w, 'wait');
   assert.equal(waitRes.delaySec, 0);
   assert.equal(waitRes.scoreDelta, -WAGON_RULES.waitScorePenalty);
+});
+
+test('side rooms around the hall are walkable, hidden, indoor, and rooms without outlets stretch a traffic-hazard cord', () => {
+  for (const r of [STORAGE_ROOM, STAFF_ROOM, MEDIA_ROOM, VIP_OFFICE]) {
+    const cx = (r.minX + r.maxX) / 2;
+    const cy = (r.minY + r.maxY) / 2;
+    assert.equal(isWalkableOutside(cx, cy), true);
+    assert.equal(evaluateStationExposure(cx, cy), 'hidden');
+  }
+
+  // Staff room HAS a power outlet -> indoor, safe cord
+  const wStaff = createCampingWagon(false);
+  wStaff.stage = 'pulling';
+  assert.equal(interactWithWagon(wStaff, { x: -540, y: 164 }).ok, true);
+  assert.equal(wStaff.isOutdoor, false);
+  assert.equal(wStaff.outletId, 'staff_room_wall');
+  assert.equal(wStaff.usesExtensionCord, false);
+  assert.equal(wStaff.cordHazard, 'safe');
+
+  // Storage room has NO power outlet -> pulls extension cord from hall_west_bar across doorway (allowed, flagged as traffic hazard)
+  const wStore = createCampingWagon(false);
+  wStore.stage = 'pulling';
+  assert.equal(interactWithWagon(wStore, { x: -540, y: -146 }).ok, true);
+  assert.equal(wStore.isOutdoor, false);
+  assert.equal(wStore.outletId, 'hall_west_bar');
+  assert.equal(wStore.usesExtensionCord, true);
+  assert.equal(wStore.cordHazard, 'traffic');
+});
+
+test('extension cord crossing people trips waiters and guests with gameplay penalties and cooldown', () => {
+  const w = createCampingWagon(false);
+  w.stage = 'pulling';
+  // Stretch cord from hall_north_dj (185, -425) across the north hall toward (140, -180)
+  assert.equal(interactWithWagon(w, { x: 140, y: -146 }).ok, true);
+  stepCampingWagon(w, { x: 140, y: -146 }, WAGON_RULES.unloadSec + 0.1);
+  assert.equal(w.stationPlaced, true);
+  assert.equal(w.usesExtensionCord, true);
+
+  // Midpoint of cord from hall_north_dj (185, -425) to stationPos (140, -180) is ~(162, -302)
+  const outlet = POWER_OUTLETS.find((o) => o.id === w.outletId)!;
+  const midX = (outlet.x + w.stationPos.x) / 2;
+  const midY = (outlet.y + w.stationPos.y) / 2;
+
+  // Waiter walking over the cord trips!
+  const waiterTrip = stepCordTripHazard(w, [], [{ x: midX, y: midY }], null, true, 0.1);
+  assert.ok(waiterTrip !== null);
+  assert.equal(waiterTrip.kind, 'waiter');
+  assert.ok(waiterTrip.scorePenalty > 0);
+  assert.equal(w.cordTripCount, 1);
+
+  // Cooldown prevents immediate double-tripping
+  assert.equal(stepCordTripHazard(w, [{ x: midX, y: midY }], [], null, true, 0.1), null);
+
+  // After cooldown expires, a moving guest crossing the cord also trips
+  w.cordTripCooldown = 0;
+  const guestTrip = stepCordTripHazard(w, [{ x: midX, y: midY, seatedAtTable: null }], [], null, true, 0.1);
+  assert.ok(guestTrip !== null);
+  assert.equal(guestTrip.kind, 'guest');
+  assert.equal(w.cordTripCount, 2);
+
+  // Direct cord crossing the dance floor is flagged as traffic hazard
+  assert.equal(evaluateCordHazard({ x: 185, y: -425 }, { x: 0, y: 0 }, true), 'traffic');
 });
