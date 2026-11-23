@@ -41,7 +41,7 @@ export const PLAZA: Rect = { minX: 1800, maxX: 2020, minY: 40, maxY: 430 };
 /** Hedges + trees between the plaza and the guest parking; a walkway crosses it on the path line. */
 export const BUFFER: Rect = { minX: 2020, maxX: 2090, minY: -70, maxY: 530 };
 export const BUFFER_WALK: Rect = { minX: 2010, maxX: 2100, minY: COURTYARD_PATH.minY + 20, maxY: COURTYARD_PATH.maxY - 20 };
-export const PARKING: Rect = { minX: 2140, maxX: 3250, minY: 15, maxY: 990 };
+export const PARKING: Rect = { minX: 2140, maxX: 3530, minY: 15, maxY: 1060 };
 /** Pedestrian sidewalk all around the lot. */
 export const PARKING_SIDEWALK: Rect = { minX: PARKING.minX - 45, maxX: PARKING.maxX + 45, minY: PARKING.minY - 45, maxY: PARKING.maxY + 45 };
 
@@ -64,9 +64,12 @@ export const VENDOR_STALLS: Array<{ x: number; y: number }> = [
   { x: 545, y: -440 },
   { x: 630, y: -440 },
 ];
-/** Central driving aisle of the lot (cars park on both sides, trunks/fronts toward it). */
-export const PARKING_AISLE: Rect = { minX: PARKING.minX, maxX: PARKING.maxX, minY: 190, maxY: 285 };
-export const PARKING_AISLE_2: Rect = { minX: PARKING.minX, maxX: PARKING.maxX, minY: 710, maxY: 805 };
+/** Two-way driving aisles of the lot (cars park on both sides, two lanes with opposing arrows). */
+export const PARKING_AISLE: Rect = { minX: PARKING.minX, maxX: PARKING.maxX, minY: 190, maxY: 320 };
+export const PARKING_AISLE_2: Rect = { minX: PARKING.minX, maxX: PARKING.maxX, minY: 745, maxY: 875 };
+/** Two-way north-south connector roads linking PARKING_AISLE and PARKING_AISLE_2 on both ends of the lot. */
+export const PARKING_CONNECTOR_WEST: Rect = { minX: 2145, maxX: 2275, minY: 15, maxY: 875 };
+export const PARKING_CONNECTOR_EAST: Rect = { minX: 3395, maxX: 3525, minY: 190, maxY: 875 };
 
 /**
  * Ceremony lawn (north of the path): the aisle runs along +x up to the chuppah's golden runway;
@@ -142,15 +145,15 @@ export const HALL_DOOR = { x: 445, y: 236 };
 
 /** Stall centres. Row A (north of the aisle) parks trunk-first toward the aisle (+y). */
 export const STALL_WIDTH = 120;
-const stallRow = (y: number) => Array.from({ length: 9 }, (_, i) => ({ x: PARKING.minX + 75 + i * STALL_WIDTH, y }));
-/** Four rows of nine: A | aisle 1 | B, C back to back | aisle 2 | D. */
+const stallRow = (y: number) => Array.from({ length: 9 }, (_, i) => ({ x: PARKING.minX + 205 + i * STALL_WIDTH, y }));
+/** Four rows of nine between the west and east two-way connector roads: A | 2-way aisle 1 | B, C | 2-way aisle 2 | D. */
 export const STALLS_ROW_A = stallRow(110);
-export const STALLS_ROW_B = stallRow(370);
-export const STALLS_ROW_C = stallRow(630);
-export const STALLS_ROW_D = stallRow(890);
+export const STALLS_ROW_B = stallRow(405);
+export const STALLS_ROW_C = stallRow(665);
+export const STALLS_ROW_D = stallRow(960);
 const NORTH_OF_AISLE = new Set([STALLS_ROW_A, STALLS_ROW_C]);
 /** Lamp posts in the middle of the lot, on the line where rows B and C meet back to back. */
-export const PARKING_MID_LAMPS: Array<[number, number]> = [3, 6].map((i) => [PARKING.minX + 15 + i * STALL_WIDTH, 500]);
+export const PARKING_MID_LAMPS: Array<[number, number]> = [3, 6].map((i) => [PARKING.minX + 145 + i * STALL_WIDTH, 535]);
 
 /**
  * The photographer parks in the guests' lot (row A, third stall), trunk toward the aisle: fetching
@@ -531,14 +534,52 @@ export function drawOutsideGround(ctx: CanvasRenderingContext2D, ox: number, oy:
     const g = p(ox, oy, PARKING.minX + hash(i) * (PARKING.maxX - PARKING.minX), PARKING.minY + hash(i + 999) * (PARKING.maxY - PARKING.minY));
     ctx.fillRect(Math.round(g.x), Math.round(g.y), 2, 1);
   }
-  // Aisle direction arrows
-  ctx.strokeStyle = 'rgba(235, 235, 220, 0.35)';
+  // Two-way lane markings: yellow dashed centerlines + opposing white arrows on both horizontal aisles & connectors
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
   ctx.lineWidth = 2;
-  for (const aisle of [PARKING_AISLE, PARKING_AISLE_2]) for (let x = PARKING.minX + 80; x < PARKING.maxX - 40; x += 160) {
-    const cy = (aisle.minY + aisle.maxY) / 2;
-    seg(ctx, ox, oy, x, cy, x + 40, cy);
-    seg(ctx, ox, oy, x + 40, cy, x + 30, cy - 8);
-    seg(ctx, ox, oy, x + 40, cy, x + 30, cy + 8);
+  for (const aisle of [PARKING_AISLE, PARKING_AISLE_2]) {
+    const midY = (aisle.minY + aisle.maxY) / 2;
+    for (let x = PARKING_CONNECTOR_WEST.maxX + 12; x < PARKING_CONNECTOR_EAST.minX - 24; x += 48) {
+      seg(ctx, ox, oy, x, midY, Math.min(x + 26, PARKING_CONNECTOR_EAST.minX - 12), midY);
+    }
+  }
+  for (const conn of [PARKING_CONNECTOR_WEST, PARKING_CONNECTOR_EAST]) {
+    const midX = (conn.minX + conn.maxX) / 2;
+    const yStart = conn === PARKING_CONNECTOR_WEST ? conn.minY + 12 : PARKING_AISLE.maxY + 10;
+    for (let y = yStart; y < PARKING_AISLE_2.minY - 14; y += 48) {
+      if (y > PARKING_AISLE.minY - 8 && y < PARKING_AISLE.maxY + 8) continue;
+      seg(ctx, ox, oy, midX, y, midX, Math.min(y + 26, PARKING_AISLE_2.minY - 10));
+    }
+  }
+  ctx.strokeStyle = 'rgba(235, 235, 220, 0.42)';
+  ctx.lineWidth = 2;
+  for (const aisle of [PARKING_AISLE, PARKING_AISLE_2]) {
+    const laneN = aisle.minY + 32;
+    const laneS = aisle.maxY - 32;
+    for (let x = PARKING_CONNECTOR_WEST.maxX + 80; x < PARKING_CONNECTOR_EAST.minX - 60; x += 220) {
+      // North lane: ← (exit toward west)
+      seg(ctx, ox, oy, x + 36, laneN, x, laneN);
+      seg(ctx, ox, oy, x, laneN, x + 10, laneN - 7);
+      seg(ctx, ox, oy, x, laneN, x + 10, laneN + 7);
+      // South lane: → (drive into lot)
+      seg(ctx, ox, oy, x, laneS, x + 36, laneS);
+      seg(ctx, ox, oy, x + 36, laneS, x + 26, laneS - 7);
+      seg(ctx, ox, oy, x + 36, laneS, x + 26, laneS + 7);
+    }
+  }
+  for (const conn of [PARKING_CONNECTOR_WEST, PARKING_CONNECTOR_EAST]) {
+    const laneW = conn.minX + 32;
+    const laneE = conn.maxX - 32;
+    for (let y = PARKING_AISLE.maxY + 85; y < PARKING_AISLE_2.minY - 65; y += 170) {
+      // West lane: ↓ (southbound)
+      seg(ctx, ox, oy, laneW, y, laneW, y + 34);
+      seg(ctx, ox, oy, laneW, y + 34, laneW - 7, y + 24);
+      seg(ctx, ox, oy, laneW, y + 34, laneW + 7, y + 24);
+      // East lane: ↑ (northbound)
+      seg(ctx, ox, oy, laneE, y + 34, laneE, y);
+      seg(ctx, ox, oy, laneE, y, laneE - 7, y + 10);
+      seg(ctx, ox, oy, laneE, y, laneE + 7, y + 10);
+    }
   }
   // Stall lines
   ctx.strokeStyle = 'rgba(235, 235, 220, 0.75)';

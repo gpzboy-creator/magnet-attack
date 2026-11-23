@@ -120,6 +120,15 @@ test('parking (22.11): 36 stalls, reserved stalls by the plaza, a walkable sidew
   const S = v.PARKING_SIDEWALK;
   for (const [x, y] of [[S.minX + 5, S.minY + 5], [S.maxX - 5, S.maxY - 5]]) assert.ok(v.isWalkableOutside(x, y));
   assert.ok(S.minX >= v.BUFFER.maxX);
+  // Two-way driving aisles + unobstructed west & east connectors linking aisle 1 and aisle 2
+  assert.ok(v.PARKING_AISLE.maxY - v.PARKING_AISLE.minY >= 120, 'aisle 1 is wide enough for two-way traffic');
+  assert.ok(v.PARKING_AISLE_2.maxY - v.PARKING_AISLE_2.minY >= 120, 'aisle 2 is wide enough for two-way traffic');
+  for (const conn of [v.PARKING_CONNECTOR_WEST, v.PARKING_CONNECTOR_EAST]) {
+    const cx = (conn.minX + conn.maxX) / 2;
+    for (let y = v.PARKING_AISLE.minY + 20; y <= v.PARKING_AISLE_2.maxY - 20; y += 25) {
+      assert.ok(v.isWalkableOutside(cx, y) && !blocked(cx, y), `connector blocked at (${cx}, ${y})`);
+    }
+  }
 });
 
 test('parked cars (22.11): never the same model (or a look-alike) next to itself, nor the same model + view twice in a row', async () => {
