@@ -13,6 +13,7 @@ import type { EventPhaseId } from './eventPhases.ts';
 import { createMagnetBoardState, type MagnetBoardState } from './magnetBoardPlacement.ts';
 import { createNapkinCleaner, type NapkinCleanerState } from './napkinCleaner.ts';
 import { createTrayStands, type TrayStand } from './kitchenService.ts';
+import { createCampingWagon, type CampingWagonState } from './campingWagon.ts';
 
 /** The evening: event phase, dance set clock, VIP moments. (score, waves: still in IsoArenaCanvas.tsx) */
 export interface EveningState {
@@ -60,9 +61,10 @@ export interface GuestsState {
   trayStands: TrayStand[];
 }
 
-/** The magnet workstation and board: movable board position/carry state. (print queue & sheets: still in IsoArenaCanvas.tsx) */
+/** The magnet workstation and board: movable board + opening camping wagon & station placement. */
 export interface StationState {
   board: MagnetBoardState;
+  wagon: CampingWagonState;
 }
 
 /** Supplies: paper, ink, magnets, the car trunk. (still in IsoArenaCanvas.tsx) */
@@ -82,7 +84,7 @@ export function createGameState(): GameState {
     evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5 },
     photographer: {},
     guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [], cleaner: createNapkinCleaner(), trayStands: createTrayStands() },
-    station: { board: createMagnetBoardState() },
+    station: { board: createMagnetBoardState(), wagon: createCampingWagon(false) },
     supplies: {},
   };
 }
