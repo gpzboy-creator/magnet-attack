@@ -140,6 +140,7 @@ import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultip
 import { applyManagerPrank, type PrankHost } from '../game/managerPranks';
 import { createFlyingMagnetPool, createFlyingThumbPool } from '../game/flyingMagnets';
 import { drawFloorPetals } from '../render/floorPetals';
+import type { Drawable } from '../render/drawable';
 import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
 import { computePhotographerReport } from '../game/photographerReport';
 import { pushEventManager } from '../render/eventManager';
@@ -3336,10 +3337,6 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       // ========================================================================
       // DEPTH SORTED SCENE DRAWABLES (Olive Tree, DJ Stage, Bar, Chuppah, Tables, Workstation, Board, Guests, Player)
       // ========================================================================
-      interface Drawable {
-        sortY: number;
-        draw: () => void;
-      }
       const drawables: Drawable[] = [];
 
       const hallT = discoBeatPhase / 2.8;

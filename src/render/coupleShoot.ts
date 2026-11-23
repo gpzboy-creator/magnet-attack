@@ -8,7 +8,7 @@ import { worldToIso } from '../game/rules';
 import { COUPLE_CORNERS, COUPLE_SHOOT, type CoupleShootActor, type CoupleShootController } from '../game/coupleShoot';
 import { SUITE_SPOTS } from '../game/venueRooms';
 
-type Drawable = { sortY: number; draw: () => void };
+import type { Drawable } from './drawable';
 
 function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, live: boolean) {
   ctx.save();
