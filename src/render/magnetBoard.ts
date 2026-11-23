@@ -5,7 +5,6 @@
  */
 
 import { MAGNET_FRAMES, worldToIso, type MagnetFrameId } from '../game/rules';
-import { BOARD_ZONE_EFFECTS, type BoardPlacementZone } from '../game/magnetBoardPlacement';
 
 export interface MagnetBoardRenderState {
   isNearBoard: boolean;
@@ -13,7 +12,6 @@ export interface MagnetBoardRenderState {
   availableMagnetsOnBoard: number;
   selectedFrame: MagnetFrameId;
   discoBeatPhase: number;
-  zone?: BoardPlacementZone;
 }
 
 const MAGNET_PALETTE = [
@@ -223,9 +221,7 @@ export function pushMagnetBoard(
       }
 
       // Conditional Micro Badge above Tripod Magnet Board (only when holding magnets, near board, or magnets on board)
-      const zone = state.zone;
-      const zoneEffect = zone ? BOARD_ZONE_EFFECTS[zone] : null;
-      if (hasCutMagnetsToStick || isNearBoard || availableMagnetsOnBoard > 0 || (zone && zone !== 'ideal')) {
+      if (hasCutMagnetsToStick || isNearBoard || availableMagnetsOnBoard > 0) {
         const titleIso = worldToIso(bx, by + 2, 91);
         const tx = originX + titleIso.x;
         const ty = originY + titleIso.y;
@@ -234,32 +230,20 @@ export function pushMagnetBoard(
           ? (isNearBoard ? '🧲 [E] הדבק · [T] הזז' : '🧲 [E] הדבק')
           : isNearBoard
           ? `🧲 ${availableMagnetsOnBoard} · [T] הזז`
-          : zoneEffect && zone !== 'ideal'
-          ? `🧲 ${availableMagnetsOnBoard} · ${zoneEffect.shortLabelHe}`
           : `🧲 ${availableMagnetsOnBoard}`;
 
         ctx.font = 'bold 7.5px "Heebo", sans-serif';
         const pillW = Math.max(52, Math.ceil(ctx.measureText(label).width) + 12);
 
         ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.strokeStyle = hasCutMagnetsToStick
-          ? '#4ade80'
-          : zoneEffect && zone !== 'ideal'
-          ? zoneEffect.color
-          : isNearBoard
-          ? '#f59e0b'
-          : '#475569';
+        ctx.strokeStyle = hasCutMagnetsToStick ? '#4ade80' : isNearBoard ? '#f59e0b' : '#475569';
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.roundRect(tx - pillW / 2, ty - 9, pillW, 13, [4]);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = hasCutMagnetsToStick
-          ? '#4ade80'
-          : zoneEffect && zone !== 'ideal'
-          ? zoneEffect.color
-          : '#fef08a';
+        ctx.fillStyle = hasCutMagnetsToStick ? '#4ade80' : '#fef08a';
         ctx.textAlign = 'center';
         ctx.fillText(label, tx, ty + 0.5);
       }
@@ -268,8 +252,8 @@ export function pushMagnetBoard(
 }
 
 /**
- * Translucent placement ghost & color-coded floor ring drawn while the photographer is carrying
- * the magnet board, showing whether the drop spot is ideal, too close, too far, or blocked.
+ * Translucent placement ghost drawn while the photographer is carrying the magnet board.
+ * Shows only whether the floor spot is physically clear or blocked — never spoils optimal placement.
  */
 export function pushCarriedBoardPreview(
   drawables: Array<{ sortY: number; draw: () => void }>,
@@ -278,7 +262,6 @@ export function pushCarriedBoardPreview(
   originY: number,
   dropPos: { x: number; y: number },
   canPlace: boolean,
-  zone: BoardPlacementZone,
   discoBeatPhase: number
 ) {
   const sortIso = worldToIso(dropPos.x, dropPos.y);
@@ -288,14 +271,12 @@ export function pushCarriedBoardPreview(
       const bx = dropPos.x;
       const by = dropPos.y;
       const baseIso = worldToIso(bx, by, 0);
-      const effect = BOARD_ZONE_EFFECTS[zone];
-      const color = canPlace ? effect.color : '#ef4444';
+      const color = canPlace ? '#38bdf8' : '#ef4444';
       const pulse = 0.72 + 0.28 * Math.sin(discoBeatPhase * 5);
 
       ctx.save();
-      // Pulsing placement ring on the floor
       ctx.strokeStyle = color;
-      ctx.fillStyle = canPlace ? `${color}33` : 'rgba(239, 68, 68, 0.25)';
+      ctx.fillStyle = canPlace ? 'rgba(56, 189, 248, 0.2)' : 'rgba(239, 68, 68, 0.25)';
       ctx.lineWidth = 2.4;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -304,7 +285,6 @@ export function pushCarriedBoardPreview(
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Translucent easel silhouette
       ctx.globalAlpha = 0.55 * pulse;
       const frameBL = worldToIso(bx - 14, by + 2, 28);
       const frameBR = worldToIso(bx + 14, by + 2, 28);
@@ -322,14 +302,13 @@ export function pushCarriedBoardPreview(
       ctx.fill();
       ctx.stroke();
 
-      // Status pill above preview
       ctx.globalAlpha = 1;
       const titleIso = worldToIso(bx, by + 2, 92);
       const tx = originX + titleIso.x;
       const ty = originY + titleIso.y;
-      const label = canPlace ? `📍 [T] הנח · ${effect.labelHe}` : '⛔ לא ניתן להניח כאן';
+      const label = canPlace ? '📍 [T] הנח לוח' : '⛔ חסום';
       ctx.font = 'bold 8px "Heebo", sans-serif';
-      const pillW = Math.max(90, Math.ceil(ctx.measureText(label).width) + 14);
+      const pillW = Math.max(66, Math.ceil(ctx.measureText(label).width) + 14);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;

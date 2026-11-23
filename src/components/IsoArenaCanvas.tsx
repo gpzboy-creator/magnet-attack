@@ -1066,7 +1066,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       score += scaledTips;
       bestScore = Math.max(bestScore, score);
       const frameCfg = MAGNET_FRAMES[selectedFrameRef.current];
-      player.stationFeedbackText = `${mood.deliveryFeedbackHe(batch, scaledTips, kinds)} (${BOARD_ZONE_EFFECTS[boardZone].shortLabelHe})`;
+      player.stationFeedbackText = mood.deliveryFeedbackHe(batch, scaledTips, kinds);
       player.stationFeedbackTimer = 3.5;
 
       spawnParticles(state.station.board.x, state.station.board.y, 38, frameCfg.borderColor, 170, 55);
@@ -2695,8 +2695,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           // AUTONOMOUS GUEST MAGNET PICKUP FROM TRIPOD EASEL BOARD
           // ====================================================================
           guestMagnetTimer -= simDt;
-          if (guestMagnetTimer <= 0 && availableMagnetsOnBoard > 0 && !state.station.board.carried) {
-            guestMagnetTimer = BOARD_ZONE_EFFECTS[evaluateBoardPlacement(state.station.board.x, state.station.board.y)].guestNoticeIntervalSec;
+          const noticeInterval = BOARD_ZONE_EFFECTS[evaluateBoardPlacement(state.station.board.x, state.station.board.y)].guestNoticeIntervalSec;
+          if (noticeInterval !== null && guestMagnetTimer <= 0 && availableMagnetsOnBoard > 0 && !state.station.board.carried) {
+            guestMagnetTimer = noticeInterval;
             const eligible = guests.filter((g) => !g.hasMagnet && !g.seekingMagnet);
             if (eligible.length > 0) {
               const luckyGuest = eligible[Math.floor(Math.random() * eligible.length)];
@@ -2705,11 +2706,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
               luckyGuest.speechBubbleText = luckyGuest.role === 'table_guest' ? 'אני קופץ ללוח החצובה לקחת מגנט! 🧲' : 'הולך ללוח לקחת את המגנט שלי! 💃✨';
             }
           }
-          const boardHit = stepBoardDanceInterference(state.station.board, guests, isDancePhase(state.evening.phase), simDt);
+          const boardHit = stepBoardDanceInterference(state.station.board, guests, isDancePhase(state.evening.phase), simDt, availableMagnetsOnBoard);
           if (boardHit) {
             boardHit.guest.speechBubbleText = boardHit.bubbleHe;
-            score = Math.max(0, score - boardHit.scorePenalty);
-            player.partyJoy = Math.max(0, player.partyJoy - boardHit.joyPenalty);
+            if (boardHit.scorePenalty > 0) score = Math.max(0, score - boardHit.scorePenalty);
+            if (boardHit.joyPenalty > 0) player.partyJoy = Math.max(0, player.partyJoy - boardHit.joyPenalty);
           }
 
           stepCrowd(state.guests, guests, player.partyJoy, simDt, Math.random, !isDancePhase(state.evening.phase)); // sit / dance / recruit (crowdControl.ts)
@@ -3699,11 +3700,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       // 3B. STANDING TRIPOD MAGNETIC WHITEBOARD OR CARRIED PLACEMENT PREVIEW (render/magnetBoard.ts)
       if (state.station.board.carried) {
         const drop = computeBoardDropPos(player.x, player.y, lastAimWX, lastAimWY);
-        pushCarriedBoardPreview(drawables, ctx, originX, originY, drop, canPlaceBoardAt(drop.x, drop.y, FLOOR_OBSTACLES), evaluateBoardPlacement(drop.x, drop.y), discoBeatPhase);
+        pushCarriedBoardPreview(drawables, ctx, originX, originY, drop, canPlaceBoardAt(drop.x, drop.y, FLOOR_OBSTACLES), discoBeatPhase);
       } else {
-        pushMagnetBoard(drawables, ctx, originX, originY, state.station.board, { isNearBoard: player.isNearBoard, hasCutMagnetsToStick: player.cutMagnetsInHand > 0, availableMagnetsOnBoard, selectedFrame: selectedFrameRef.current, discoBeatPhase, zone: evaluateBoardPlacement(state.station.board.x, state.station.board.y) });
+        pushMagnetBoard(drawables, ctx, originX, originY, state.station.board, { isNearBoard: player.isNearBoard, hasCutMagnetsToStick: player.cutMagnetsInHand > 0, availableMagnetsOnBoard, selectedFrame: selectedFrameRef.current, discoBeatPhase });
       }
-
       // PLAYFUL WORKFLOW GUIDE BEACONS ON FLOOR
       if (player.cutMagnetsInHand > 0 && !player.isNearBoard && !state.station.board.carried) {
         const plIso = worldToIso(player.x, player.y, 12);

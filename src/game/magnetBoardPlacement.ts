@@ -23,10 +23,8 @@ export interface MagnetBoardState {
 
 export interface BoardZoneEffect {
   readonly scoreMultiplier: number;
-  readonly guestNoticeIntervalSec: number;
-  readonly labelHe: string;
-  readonly shortLabelHe: string;
-  readonly color: string;
+  /** Seconds between autonomous guest visits to the board, or null if guests won't come on their own. */
+  readonly guestNoticeIntervalSec: number | null;
 }
 
 /** Default starting spot: right next to the DJ stage, facing the dance floor (dist ≈ 208 → ideal). */
@@ -39,7 +37,7 @@ export const BOARD_PLACEMENT_RULES = {
   dropOffset: 24,
   /** Dance floor radius is 168; closer than 172 interferes with dancing. */
   minIdealDist: HALL_LAYOUT.danceFloorRadius + 4,
-  /** Beyond 245 from center, guests on the dance floor barely notice the board. */
+  /** Beyond 245 from center, guests on the dance floor don't notice or walk to the board on their own. */
   maxIdealDist: 245,
   /** Must stay inside the hall disk with wall clearance. */
   maxHallDist: HALL_LAYOUT.hallRadius - 25,
@@ -47,29 +45,21 @@ export const BOARD_PLACEMENT_RULES = {
   danceInterferenceIntervalSec: 4.0,
   danceInterferenceScorePenalty: 25,
   danceInterferenceJoyPenalty: 2,
+  farHintIntervalSec: 12.0,
 } as const;
 
 export const BOARD_ZONE_EFFECTS: Record<BoardPlacementZone, BoardZoneEffect> = {
   ideal: {
     scoreMultiplier: 1.15,
     guestNoticeIntervalSec: 3.0,
-    labelHe: 'מיקום מושלם! +15% ✨',
-    shortLabelHe: '✨ +15%',
-    color: '#4ade80',
   },
   too_close: {
     scoreMultiplier: 0.7,
     guestNoticeIntervalSec: 3.2,
-    labelHe: 'קרוב מדי לרחבה — מפריע לריקודים! −30%',
-    shortLabelHe: '⚠️ מפריע −30%',
-    color: '#f97316',
   },
   too_far: {
     scoreMultiplier: 0.75,
-    guestNoticeIntervalSec: 7.5,
-    labelHe: 'רחוק מהרחבה — אורחים בקושי רואים! −25%',
-    shortLabelHe: '📉 רחוק −25%',
-    color: '#facc15',
+    guestNoticeIntervalSec: null,
   },
 };
 
@@ -149,53 +139,70 @@ export function tryToggleCarryBoard(
   if (board.carried) {
     const drop = computeBoardDropPos(player.x, player.y, aimWX, aimWY);
     if (!canPlaceBoardAt(drop.x, drop.y, staticObstacles)) {
-      return { ok: false, feedbackHe: '⛔ אי אפשר להניח את הלוח כאן — זוז למקום פנוי באולם!' };
+      return { ok: false, feedbackHe: '⛔ אי אפשר להניח כאן — בחר מקום פנוי באולם' };
     }
     board.x = drop.x;
     board.y = drop.y;
     board.carried = false;
     board.interferenceCooldown = 0;
     const zone = evaluateBoardPlacement(board.x, board.y);
-    return { ok: true, action: 'placed', zone, feedbackHe: `📍 הלוח הונח! ${BOARD_ZONE_EFFECTS[zone].labelHe}` };
+    return { ok: true, action: 'placed', zone, feedbackHe: '📍 לוח המגנטים הונח' };
   }
   if (!player.isNearBoard || player.isSeatedAtStation || player.atCutter) return { ok: false };
   board.carried = true;
-  return { ok: true, action: 'picked_up', feedbackHe: '🚚 נושא את לוח המגנטים! בחר מיקום ולחץ [T] להניח' };
+  return { ok: true, action: 'picked_up', feedbackHe: '🚚 מזיז את לוח המגנטים · [T] להניח' };
 }
 
 export interface DanceInterferenceGuest {
   x: number;
   y: number;
+  hasMagnet?: boolean;
   guestActivity?: string;
   speechBubbleText: string | null;
 }
 
 /**
- * When the board is placed inside/too close to the dance floor during dancing, nearby dancers
- * periodically complain and penalize score & joy.
+ * Subtle in-world reactions to board placement (no explicit UI tips):
+ * - Too close to dance floor: nearby dancers complain and penalize score & joy.
+ * - Too far from dance floor with uncollected magnets: occasionally a guest wonders where the board is.
  */
 export function stepBoardDanceInterference<G extends DanceInterferenceGuest>(
   board: MagnetBoardState,
   guests: readonly G[],
   isDancing: boolean,
-  dt: number
+  dt: number,
+  availableMagnetsOnBoard = 0
 ): { guest: G; scorePenalty: number; joyPenalty: number; bubbleHe: string } | null {
-  if (board.carried || !isDancing || evaluateBoardPlacement(board.x, board.y) !== 'too_close') {
-    board.interferenceCooldown = Math.max(0, board.interferenceCooldown - dt);
-    return null;
-  }
   board.interferenceCooldown = Math.max(0, board.interferenceCooldown - dt);
-  if (board.interferenceCooldown > 0) return null;
-  const r = BOARD_PLACEMENT_RULES.danceInterferenceRadius;
-  const annoyed = guests.find(
-    (g) => g.guestActivity === 'dancing' && Math.hypot(g.x - board.x, g.y - board.y) <= r
-  );
-  if (!annoyed) return null;
-  board.interferenceCooldown = BOARD_PLACEMENT_RULES.danceInterferenceIntervalSec;
-  return {
-    guest: annoyed,
-    scorePenalty: BOARD_PLACEMENT_RULES.danceInterferenceScorePenalty,
-    joyPenalty: BOARD_PLACEMENT_RULES.danceInterferenceJoyPenalty,
-    bubbleHe: '😤 הלוח באמצע הרחבה!',
-  };
+  if (board.carried || !isDancing || board.interferenceCooldown > 0) return null;
+
+  const zone = evaluateBoardPlacement(board.x, board.y);
+  if (zone === 'too_close') {
+    const r = BOARD_PLACEMENT_RULES.danceInterferenceRadius;
+    const annoyed = guests.find(
+      (g) => g.guestActivity === 'dancing' && Math.hypot(g.x - board.x, g.y - board.y) <= r
+    );
+    if (!annoyed) return null;
+    board.interferenceCooldown = BOARD_PLACEMENT_RULES.danceInterferenceIntervalSec;
+    return {
+      guest: annoyed,
+      scorePenalty: BOARD_PLACEMENT_RULES.danceInterferenceScorePenalty,
+      joyPenalty: BOARD_PLACEMENT_RULES.danceInterferenceJoyPenalty,
+      bubbleHe: '😤 הלוח באמצע הרחבה!',
+    };
+  }
+
+  if (zone === 'too_far' && availableMagnetsOnBoard > 0) {
+    const puzzled = guests.find((g) => !g.hasMagnet && g.guestActivity === 'dancing');
+    if (!puzzled) return null;
+    board.interferenceCooldown = BOARD_PLACEMENT_RULES.farHintIntervalSec;
+    return {
+      guest: puzzled,
+      scorePenalty: 0,
+      joyPenalty: 0,
+      bubbleHe: 'איפה לוח המגנטים? 🤔',
+    };
+  }
+
+  return null;
 }

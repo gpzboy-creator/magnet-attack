@@ -61,11 +61,12 @@ test('computeBoardDropPos places the board ahead of the photographer along norma
   assert.equal(fallback.y, 44);
 });
 
-test('scaleBoardScore rewards ideal placement and penalizes too_close and too_far', () => {
+test('scaleBoardScore rewards ideal placement and penalizes too_close and too_far; too_far stops autonomous visits', () => {
   assert.equal(scaleBoardScore(200, 'ideal'), 230);
   assert.equal(scaleBoardScore(200, 'too_close'), 140);
   assert.equal(scaleBoardScore(200, 'too_far'), 150);
-  assert.ok(BOARD_ZONE_EFFECTS.too_far.guestNoticeIntervalSec > BOARD_ZONE_EFFECTS.ideal.guestNoticeIntervalSec * 2);
+  assert.equal(BOARD_ZONE_EFFECTS.too_far.guestNoticeIntervalSec, null);
+  assert.equal(BOARD_ZONE_EFFECTS.ideal.guestNoticeIntervalSec, 3.0);
 });
 
 test('tryToggleCarryBoard picks up when near and places when spot is clear, rejects blocked spots', () => {
@@ -88,7 +89,7 @@ test('tryToggleCarryBoard picks up when near and places when spot is clear, reje
   assert.equal(blocked.ok, false);
   assert.equal(board.carried, true);
 
-  // Clear drop in ideal zone succeeds
+  // Clear drop in ideal zone succeeds with neutral feedback (no explicit tip)
   const placed = tryToggleCarryBoard(board, { x: 180, y: 0, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 1, 0, obstacles);
   assert.equal(placed.ok, true);
   assert.equal(placed.action, 'placed');
@@ -98,7 +99,7 @@ test('tryToggleCarryBoard picks up when near and places when spot is clear, reje
   assert.equal(board.y, 0);
 });
 
-test('stepBoardDanceInterference penalizes only when board is too_close during dancing with a nearby dancer', () => {
+test('stepBoardDanceInterference penalizes too_close and emits subtle bubble when too_far with uncollected magnets', () => {
   const board = createMagnetBoardState();
   board.x = 20;
   board.y = 10; // too_close (dist ≈ 22)
@@ -116,4 +117,13 @@ test('stepBoardDanceInterference penalizes only when board is too_close during d
 
   // Immediately next frame -> still on cooldown
   assert.equal(stepBoardDanceInterference(board, [dancer], true, 0.1), null);
+
+  // Too far with magnets on board -> subtle guest bubble without direct penalty
+  board.x = 280;
+  board.y = 0;
+  board.interferenceCooldown = 0;
+  const farHint = stepBoardDanceInterference(board, [dancer], true, 0.5, 3);
+  assert.ok(farHint !== null);
+  assert.equal(farHint.scorePenalty, 0);
+  assert.ok(farHint.bubbleHe.includes('לוח המגנטים'));
 });
