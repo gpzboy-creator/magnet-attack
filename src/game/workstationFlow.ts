@@ -19,57 +19,11 @@ import {
 import { SUPPLY, consumePrint, planPrint, printBlockMessageHe, type SupplyState } from './supplies';
 import {
   calculateCardTransferTiming,
-  chooseWorkstationAction,
   PHOTOS_PER_SHEET,
   calculateWorkstationJobTiming,
   getWorkstationSpeedMultiplier,
   type PhotographerUpgradeLevels,
 } from './rules';
-
-/** Badge text above the workstation table — always matches what pressing [E] will actually do. */
-export function workstationBadgeTitle(params: {
-  isTransferring: boolean;
-  transferBatch: number;
-  transferAnimTimer: number;
-  isPrinting: boolean;
-  printCurrentSheet: number;
-  printerTotalSheets: number;
-  printerAnimTimer: number;
-  isCutting: boolean;
-  cutCurrentSheet: number;
-  cutterTotalSheets: number;
-  cutterAnimTimer: number;
-  uncutSheetsAtStation: number;
-  photosOnComputer: number;
-  photosInCamera: number;
-  cameraOnDesk: boolean;
-  canPrint: boolean;
-}): string {
-  if (params.isTransferring) {
-    return `💾 → 💻 ${params.transferBatch} (${params.transferAnimTimer.toFixed(1)}s)`;
-  }
-  if (params.isPrinting) {
-    return `🖨️ ${params.printCurrentSheet}/${params.printerTotalSheets} (${params.printerAnimTimer.toFixed(0)}s)${params.uncutSheetsAtStation > 0 ? ` · ✂️ [E] ${params.uncutSheetsAtStation}` : ''}`;
-  }
-  if (params.isCutting) {
-    return `✂️ ${params.cutCurrentSheet}/${params.cutterTotalSheets} (${params.cutterAnimTimer.toFixed(1)}s)`;
-  }
-  const next = chooseWorkstationAction({
-    isTransferring: false,
-    uncutSheetsAtStation: params.uncutSheetsAtStation,
-    photosOnComputer: params.photosOnComputer,
-    photosInCamera: params.photosInCamera,
-    canPrint: params.canPrint,
-  });
-  if (next === 'transfer') return `💾 [E] העבר למחשב (${params.photosInCamera})`;
-  if (next === 'print') {
-    return params.canPrint
-      ? `🖨️ [E] הדפס (${params.photosOnComputer})`
-      : `⚠️ חסר אספקה להדפסה (${params.photosOnComputer})`;
-  }
-  if (next === 'cut') return `✂️ [E] חתוך (${params.uncutSheetsAtStation})`;
-  return params.cameraOnDesk ? '📷 המצלמה על השולחן' : '🪑 עמדת מגנטים';
-}
 
 /** The player fields this flow reads and writes (the canvas player object fits). */
 export interface WorkstationPlayer {

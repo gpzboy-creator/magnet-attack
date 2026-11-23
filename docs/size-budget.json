@@ -1,7 +1,7 @@
 {
   "_comment": "Ratchet: these numbers may only go DOWN. After extracting code from a file, lower its line budget (files) and its closure-state `let` count (stateLets) to the new numbers in the same commit. Checked by src/game/codeHealth.test.ts before every deploy.",
   "files": {
-    "src/components/IsoArenaCanvas.tsx": 4954
+    "src/components/IsoArenaCanvas.tsx": 4924
   },
   "maxLinesAnyOtherFile": 1600,
   "stateLets": {

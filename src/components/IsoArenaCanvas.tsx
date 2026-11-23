@@ -107,8 +107,9 @@ import { drawPhaseOverlay, drawPoseRings, receptionLabelHe } from '../render/arr
 import * as mood from '../game/guestMood';
 import { createEntrance, startEntrance, stepEntrance } from '../game/coupleSuite';
 import { cardLimits } from '../game/cameraCard';
-import { createWorkstationFlow, workstationBadgeTitle } from '../game/workstationFlow';
-import { deskFootprint, drawWorkstationDesk } from '../render/workstationDesk';
+import { createWorkstationFlow } from '../game/workstationFlow';
+import { choosePrintStationAction, resolveWorkstationZone } from '../game/workstationZones';
+import { deskFootprint, drawWorkstationBadges, drawWorkstationDesk } from '../render/workstationDesk';
 import { pushWorkstationChair } from '../render/workstationChair';
 import { pushHallTables } from '../render/hallTables';
 import { pushReceptionBar } from '../render/receptionBar';
@@ -293,7 +294,7 @@ const BOARD_INTERACTION_RADIUS = 85;
 const WORKSTATION_POS = { x: 265, y: -262 }; // top-right corner of the hall (between the chuppah and the right-back wall)
 /** The folding table's footprint (render/workstationDesk.ts): solid, and the chair is only reachable from its front. */
 const WORKSTATION_DESK_BOX = { kind: 'box' as const, ...deskFootprint(WORKSTATION_POS) };
-const WORKSTATION_CHAIR_POS = { x: WORKSTATION_POS.x - 8, y: WORKSTATION_POS.y + 34 };
+const WORKSTATION_CHAIR_POS = { x: WORKSTATION_POS.x - 18, y: WORKSTATION_POS.y + 34 };
 const STATION_INTERACTION_RADIUS = 95;
 
 // ---------------------------------------------------------------------------
@@ -305,9 +306,8 @@ const CAR_POS = PLAYER_CAR;
 const CAR_TRUNK_SPOT = PLAYER_CAR_TRUNK_SPOT;
 const CAR_TRUNK_RADIUS = 36;
 const movingHeads = getMovingHeads();
-// Where the photographer stands to operate the guillotine cutter (in front of the desk's right end,
-// facing up-right toward the cutter at WORKSTATION_POS + (28, 8))
-const CUTTER_STAND_POS = { x: WORKSTATION_POS.x + 28, y: WORKSTATION_POS.y + 38 };
+// Where the photographer stands to operate the guillotine cutter (right end of the desk, standing only)
+const CUTTER_STAND_POS = { x: WORKSTATION_POS.x + 36, y: WORKSTATION_POS.y + 36 };
 
 // Solid floor objects the photographer can't walk through (world coords, matching the drawn footprints)
 const PLAYER_BODY_RADIUS = 9;
@@ -1115,8 +1115,31 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         return;
       }
 
-      // 2. If near the Far-Corner Workstation:
+      // 2. If near the Far-Corner Workstation (split into left print zone & right standing cutter zone):
       if (player.isNearStation) {
+        const zone = resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS);
+        if (zone === 'cut' && !player.isSeatedAtStation) {
+          cutAtWorkstation();
+          return;
+        }
+        if (zone === 'print' || player.isSeatedAtStation) {
+          const printAction = choosePrintStationAction({
+            isTransferring: player.transferAnimTimer > 0,
+            photosInCamera: player.photosInCamera,
+            photosOnComputer: player.photosOnComputer,
+          });
+          if (printAction === 'transfer' || printAction === 'busy_transfer') { transferCardToComputer(); return; }
+          if (printAction === 'print') { developAtWorkstation(); return; }
+          player.stationFeedbackText =
+            player.uncutSheetsAtStation > 0
+              ? `✂️ יש ${player.uncutSheetsAtStation} מגנטים מוכנים בצד ימין של השולחן (גליוטינה)!`
+              : player.cutMagnetsInHand > 0
+              ? `יש לך ${player.cutMagnetsInHand} מגנטים חתוכים ביד! רוץ ללוח המגנטים להדביק [E]! 🧲`
+              : 'צלם קודם אורחים ברחבה ובשולחנות ואז בוא להעביר ולהדפיס! 📸';
+          player.stationFeedbackTimer = 2.5;
+          sound.playDanceBump();
+          return;
+        }
         const stationAction = chooseWorkstationAction({
           isTransferring: player.transferAnimTimer > 0,
           uncutSheetsAtStation: player.uncutSheetsAtStation,
@@ -1124,18 +1147,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           photosInCamera: player.photosInCamera,
           canPrint: planPrint(supplies, player.photosOnComputer).blockedBy === null,
         });
-        if (stationAction === 'cut') {
-          cutAtWorkstation();
-          return;
-        }
-        if (stationAction === 'busy_transfer' || stationAction === 'transfer') {
-          transferCardToComputer();
-          return;
-        }
-        if (stationAction === 'print') {
-          developAtWorkstation();
-          return;
-        }
+        if (stationAction === 'cut') { cutAtWorkstation(); return; }
+        if (stationAction === 'busy_transfer' || stationAction === 'transfer') { transferCardToComputer(); return; }
+        if (stationAction === 'print') { developAtWorkstation(); return; }
         player.stationFeedbackText =
           player.cutMagnetsInHand > 0
             ? `יש לך ${player.cutMagnetsInHand} מגנטים חתוכים ביד! רוץ ללוח המגנטים ליד הרחבה להדביק אותם! 🧲🏃‍♂️`
@@ -2339,7 +2353,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
               stationPos: WORKSTATION_POS,
               stationRadius: STATION_INTERACTION_RADIUS,
               deskBox: WORKSTATION_DESK_BOX,
-              isMoving: moveResult.isMoving,
+              isMoving: moveResult.isMoving || resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS) === 'cut',
               isDashing: player.dashActiveTimer > 0,
               dt: simDt,
             }
@@ -3591,8 +3605,12 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const sx = originX + stationIso.x;
           const sy = originY + stationIso.y;
 
-          // Aura + table body (src/render/workstationDesk.ts)
-          drawWorkstationDesk(ctx, originX, originY, sx, sy, WORKSTATION_POS, player, drawIsoBox);
+          // Aura, split floor zones, and table body (src/render/workstationDesk.ts)
+          drawWorkstationDesk(ctx, originX, originY, sx, sy, WORKSTATION_POS, player, drawIsoBox, {
+            printSpot: WORKSTATION_CHAIR_POS,
+            cutSpot: CUTTER_STAND_POS,
+            activeZone: resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS),
+          });
 
           // Compute live sheet-by-sheet animation progress
           const pProg = getWorkstationSheetProgress(
@@ -3729,64 +3747,15 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             { transparentBg: true }
           );
 
-          // Conditional Compact Badge above the Corner Table (only when active or player is nearby)
-          const showStationBadge =
-            isTransferringNow ||
-            player.cameraOnDesk ||
-            isPrintingNow ||
-            isCuttingNow ||
-            player.isNearStation ||
-            player.isSeatedAtStation ||
-            player.uncutSheetsAtStation > 0;
-          if (showStationBadge) {
-            const badgeIso = worldToIso(WORKSTATION_POS.x + 12, WORKSTATION_POS.y - 18, 92);
-            const bx = originX + badgeIso.x;
-            const by = originY + badgeIso.y;
-
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-            ctx.strokeStyle =
-              isPrintingNow || isCuttingNow
-                ? '#38bdf8'
-                : player.uncutSheetsAtStation > 0
-                ? '#22d3ee'
-                : '#f59e0b';
-            ctx.lineWidth = 1.3;
-            ctx.beginPath();
-            ctx.roundRect(bx - 48, by - 13, 96, isTransferringNow || isPrintingNow || isCuttingNow ? 22 : 16, [5]);
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.fillStyle =
-              isTransferringNow
-                ? '#4ade80'
-                : isPrintingNow
-                ? '#38bdf8'
-                : isCuttingNow
-                ? '#fbbf24'
-                : '#fef08a';
-            ctx.font = 'bold 7.5px "Heebo", sans-serif';
-            ctx.textAlign = 'center';
-            const badgeTitle = workstationBadgeTitle({
-              isTransferring: isTransferringNow, transferBatch: player.transferBatch, transferAnimTimer: player.transferAnimTimer,
-              isPrinting: isPrintingNow, printCurrentSheet: pProg.currentSheet, printerTotalSheets: player.printerTotalSheets, printerAnimTimer: player.printerAnimTimer,
-              isCutting: isCuttingNow, cutCurrentSheet: cProg.currentSheet, cutterTotalSheets: player.cutterTotalSheets, cutterAnimTimer: player.cutterAnimTimer,
-              uncutSheetsAtStation: player.uncutSheetsAtStation, photosOnComputer: player.photosOnComputer, photosInCamera: player.photosInCamera,
-              cameraOnDesk: player.cameraOnDesk, canPrint: planPrint(supplies, player.photosOnComputer).blockedBy === null,
-            });
-            ctx.fillText(badgeTitle, bx, by - 2);
-
-            if (isTransferringNow || isPrintingNow || isCuttingNow) {
-              const prog = isTransferringNow
-                ? transferProg
-                : isPrintingNow
-                ? pProg.overallProgress
-                : cProg.overallProgress;
-              ctx.fillStyle = '#1e293b';
-              ctx.fillRect(bx - 38, by + 3, 76, 3.5);
-              ctx.fillStyle = isTransferringNow ? '#4ade80' : isPrintingNow ? '#38bdf8' : '#fbbf24';
-              ctx.fillRect(bx - 38, by + 3, Math.round(76 * prog), 3.5);
-            }
-          }
+          drawWorkstationBadges(ctx, originX, originY, WORKSTATION_POS, {
+            activeZone: resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS),
+            isNearStation: player.isNearStation, isSeated: player.isSeatedAtStation,
+            isTransferring: isTransferringNow, transferBatch: player.transferBatch, transferAnimTimer: player.transferAnimTimer, transferProgress: transferProg,
+            isPrinting: isPrintingNow, printCurrentSheet: pProg.currentSheet, printerTotalSheets: player.printerTotalSheets, printerAnimTimer: player.printerAnimTimer, printProgress: pProg.overallProgress,
+            isCutting: isCuttingNow, cutCurrentSheet: cProg.currentSheet, cutterTotalSheets: player.cutterTotalSheets, cutterAnimTimer: player.cutterAnimTimer, cutProgress: cProg.overallProgress,
+            uncutSheetsAtStation: player.uncutSheetsAtStation, photosOnComputer: player.photosOnComputer, photosInCamera: player.photosInCamera,
+            cameraOnDesk: player.cameraOnDesk, canPrint: planPrint(supplies, player.photosOnComputer).blockedBy === null,
+          });
         },
       });
 
@@ -4056,7 +4025,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         !player.isNearStation
       ) {
         const plIso = worldToIso(player.x, player.y, 12);
-        const stIso = worldToIso(WORKSTATION_CHAIR_POS.x, WORKSTATION_CHAIR_POS.y, 18);
+        const guideSpot = player.uncutSheetsAtStation > 0 ? CUTTER_STAND_POS : WORKSTATION_CHAIR_POS;
+        const stIso = worldToIso(guideSpot.x, guideSpot.y, 18);
         const sx = originX + plIso.x;
         const sy = originY + plIso.y;
         const ex = originX + stIso.x;
