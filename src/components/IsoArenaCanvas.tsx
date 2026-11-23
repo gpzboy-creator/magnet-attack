@@ -113,7 +113,7 @@ import { pushReceptionBar } from '../render/receptionBar';
 import { loadParkedCarImages, pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
 import { pushNapkinCleaner } from '../render/napkinCleaner';
-import { createNapkinCleaner, stepNapkinCleaner } from '../game/napkinCleaner';
+import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game/napkinCleaner';
 import { loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
@@ -2111,7 +2111,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
       discoBeatPhase += dt * 2.8;
       updateDj(djState, dt, isDancePhase(state.evening.phase), () => DJ_DANCE_TARGETS[Math.floor(Math.random() * DJ_DANCE_TARGETS.length)]);
-      stepNapkinCleaner(state.guests.cleaner, djState.napkins, dt);
+      stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
       // Squash & stretch settles back to 1 on a damped spring (slight wobble = more life)
       const springX = stepScaleSpring(player.scaleX, player.scaleVelX, dt);
       const springY = stepScaleSpring(player.scaleY, player.scaleVelY, dt);
@@ -2431,10 +2431,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             cameraTrauma = Math.min(1, cameraTrauma + 0.25);
             sound.playDanceBump();
             spawnParticles(wActor.x, wActor.y, 12, '#fef08a', 110, 28);
+            if (wActor.carrying) dropWaiterSpill(state.guests.cleaner, wActor.x, wActor.y, wActor.trayItem);
             player.x += bump.nx * 18;
             player.y += bump.ny * 18;
-            player.stationFeedbackText = trayBumpMessage(wActor.trayItem);
-            player.stationFeedbackTimer = 2.2;
+            player.stationFeedbackText = trayBumpMessage(wActor.trayItem); player.stationFeedbackTimer = 2.2;
           }
 
           const stepDist = Math.hypot(player.vx * simDt, player.vy * simDt);
