@@ -11,6 +11,23 @@ import {
   type CampingWagonState,
 } from '../game/campingWagon';
 
+let wagonEmptyImg: HTMLImageElement | null = null;
+let wagonLoadedImg: HTMLImageElement | null = null;
+function wagonSprite(loaded: boolean): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  const base = import.meta.env?.BASE_URL ?? '/';
+  if (!wagonEmptyImg) {
+    wagonEmptyImg = new Image();
+    wagonEmptyImg.src = `${base}assets/aistudio/camping-wagon-empty.png`;
+  }
+  if (!wagonLoadedImg) {
+    wagonLoadedImg = new Image();
+    wagonLoadedImg.src = `${base}assets/aistudio/camping-wagon-loaded.png`;
+  }
+  const img = loaded ? wagonLoadedImg : wagonEmptyImg;
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
 export function pushCampingWagon(
   drawables: Array<{ sortY: number; draw: () => void }>,
   ctx: CanvasRenderingContext2D,
@@ -112,82 +129,47 @@ export function pushCampingWagon(
       ctx.save();
 
       // Shadow
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 2, 22, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy + 2, 26, 11, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Telescopic handle reaching toward the photographer when pulling
       if (wagon.stage === 'pulling') {
         const plIso = worldToIso(player.x, player.y, 24);
-        ctx.strokeStyle = '#71717a';
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#52525b';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(sx, sy - 10);
+        ctx.moveTo(sx, sy - 16);
         ctx.lineTo(originX + plIso.x, originY + plIso.y);
         ctx.stroke();
-      } else {
-        // Upright telescopic handle when parked/at car
-        ctx.strokeStyle = '#71717a';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(sx - 14, sy - 10);
-        ctx.lineTo(sx - 20, sy - 30);
-        ctx.stroke();
-        ctx.strokeStyle = '#a1a1aa';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(sx - 21, sy - 32, 3.2, 0, Math.PI * 2);
-        ctx.stroke();
       }
 
-      // 4 chunky off-road wheels
-      for (const [wx, wy] of [
-        [-13, 1],
-        [13, 1],
-        [-11, -4],
-        [11, -4],
-      ]) {
-        ctx.fillStyle = '#09090b';
-        ctx.strokeStyle = '#52525b';
-        ctx.lineWidth = 1.4;
+      const sprite = wagonSprite(loaded);
+      const pillTopY = sprite ? sy - 66 : sy - 44;
+      if (sprite) {
+        const drawW = 64;
+        const drawH = Math.round((sprite.naturalHeight / sprite.naturalWidth) * drawW);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sprite, Math.round(sx - drawW / 2), Math.round(sy - drawH + 8), drawW, drawH);
+      } else {
+        // Procedural fallback while PNG loads
+        for (const [wx, wy] of [[-13, 1], [13, 1], [-11, -4], [11, -4]]) {
+          ctx.fillStyle = '#09090b';
+          ctx.strokeStyle = '#52525b';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(sx + wx, sy + wy, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#18181b';
+        ctx.strokeStyle = '#3f3f46';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(sx + wx, sy + wy, 4.2, 0, Math.PI * 2);
+        ctx.roundRect(sx - 18, sy - 18, 36, 17, [3]);
         ctx.fill();
         ctx.stroke();
-      }
-
-      // Black collapsible fabric body
-      ctx.fillStyle = '#18181b';
-      ctx.strokeStyle = '#3f3f46';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.roundRect(sx - 18, sy - 18, 36, 17, [3]);
-      ctx.fill();
-      ctx.stroke();
-
-      // Steel X-frame side bars
-      ctx.strokeStyle = '#52525b';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(sx - 15, sy - 16);
-      ctx.lineTo(sx + 15, sy - 3);
-      ctx.moveTo(sx + 15, sy - 16);
-      ctx.lineTo(sx - 15, sy - 3);
-      ctx.stroke();
-
-      // Equipment peeking out of the wagon when loaded (printer + laptop + orange cutter)
-      if (loaded) {
-        ctx.fillStyle = '#e2e8f0';
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 1;
-        ctx.fillRect(sx - 14, sy - 25, 11, 8);
-        ctx.strokeRect(sx - 14, sy - 25, 11, 8);
-        ctx.fillStyle = '#0ea5e9';
-        ctx.fillRect(sx - 2, sy - 26, 10, 9);
-        ctx.strokeRect(sx - 2, sy - 26, 10, 9);
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(sx + 8, sy - 23, 8, 6);
       }
 
       // Action prompt pill above wagon
@@ -207,12 +189,12 @@ export function pushCampingWagon(
         ctx.strokeStyle = busy ? '#4ade80' : '#f59e0b';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.roundRect(sx - pillW / 2, sy - 44, pillW, 15, [5]);
+        ctx.roundRect(sx - pillW / 2, pillTopY, pillW, 15, [5]);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = busy ? '#4ade80' : '#fef08a';
         ctx.textAlign = 'center';
-        ctx.fillText(label, sx, sy - 34);
+        ctx.fillText(label, sx, pillTopY + 10);
       }
       ctx.restore();
     },
