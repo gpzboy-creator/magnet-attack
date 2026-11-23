@@ -117,8 +117,8 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
-import { WAGON_RULES, createCampingWagon, interactWithWagon, resolveNaggingGuest, stepCampingWagon, stepStationNagging } from '../game/campingWagon';
-import { pushCampingWagon } from '../render/campingWagon';
+import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, resolveNaggingGuest, stepCampingWagon, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
+import { drawRainOverlay, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
@@ -936,12 +936,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       spawnParticles,
       spawnPaperScraps,
       onCut: (batch) => { score += batch * 80; bestScore = Math.max(bestScore, score); sound.playComboChime(combo + 1); },
+      getJamMultiplier: () => getStationJamMultiplier(state.station.wagon),
       emitHud: () => { hudEmitTimer = 1; },
     });
 
-    // ======================================================================
     // GUEST PERSONALITIES — apply behavior events (dialogue, penalties, rewards)
-    // ======================================================================
     const addFrameLabel = (text: string, x: number, y: number, color: string, sub = '') => {
       if (!text) return;
       // Don't stack on top of a fresh label at the same spot
@@ -2102,8 +2101,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       updateDj(djState, dt, isDancePhase(state.evening.phase), () => DJ_DANCE_TARGETS[Math.floor(Math.random() * DJ_DANCE_TARGETS.length)]);
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
-      if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לתוך האולם ולחץ [E] להקים את העמדה'; player.stationFeedbackTimer = 3.5; sound.playBoardStick(); }
-      if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); player.stationFeedbackText = '✅ העמדה הוקמה! עכשיו אפשר לצלם ולהדפיס!'; player.stationFeedbackTimer = 3.5; sound.playFanfare(false); hudEmitTimer = 1; }
+      if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לנקודת חשמל באולם או בחצר ולחץ [E]'; player.stationFeedbackTimer = 3.8; sound.playBoardStick(); }
+      if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); player.stationFeedbackText = '✅ העמדה חוברה לחשמל והוקמה! עכשיו אפשר לצלם ולהדפיס!'; player.stationFeedbackTimer = 3.5; sound.playFanfare(false); hudEmitTimer = 1; }
+      const weather = stepOutdoorWeather(state.station.wagon, dt);
+      if (weather.rainStarted && state.station.wagon.isOutdoor) { player.stationFeedbackText = '🌧️ מתחיל גשם בחוץ! הציוד בעמדה החיצונית חשוף לרטיבות!'; player.stationFeedbackTimer = 4.0; sound.playDanceBump(); }
+      if (weather.rainJammedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; player.stationFeedbackText = '⚡🌧️ הגשם גרם לקצר במדפסת בחוץ! צריך ערכת תיקון מהרכב 🚗'; player.stationFeedbackTimer = 4.5; sound.playDanceBump(); hudEmitTimer = 1; }
       // Squash & stretch settles back to 1 on a damped spring (slight wobble = more life)
       const springX = stepScaleSpring(player.scaleX, player.scaleVelX, dt);
       const springY = stepScaleSpring(player.scaleY, player.scaleVelY, dt);
@@ -4521,6 +4523,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
       // Subtle Cinematic Warm Ballroom Vignette around Screen Perimeter (cached on resize)
       drawBallroomVignette(ctx, viewW, viewH);
+      drawRainOverlay(ctx, viewW, viewH, state.station.wagon, gameClock);
 
       // EVENT PHASE: title card when a phase starts + live arrival progress (screen space, arrivalOverlay.ts)
       if (stateRef.current === 'playing') {

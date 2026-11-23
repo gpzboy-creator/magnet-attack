@@ -5,7 +5,11 @@
  */
 
 import { worldToIso } from '../game/rules';
-import { canSetupStationAt, type CampingWagonState } from '../game/campingWagon';
+import {
+  POWER_OUTLETS,
+  findNearestPowerOutlet,
+  type CampingWagonState,
+} from '../game/campingWagon';
 
 export function pushCampingWagon(
   drawables: Array<{ sortY: number; draw: () => void }>,
@@ -19,6 +23,85 @@ export function pushCampingWagon(
   const iso = worldToIso(wagon.x, wagon.y);
   const loaded = wagon.stage === 'pulling' || wagon.stage === 'unloading';
   const busy = wagon.stage === 'loading' || wagon.stage === 'unloading';
+  const nearbyOutlet = wagon.stage === 'pulling' ? findNearestPowerOutlet(player.x, player.y) : null;
+
+  // 0. Strategic indoor & outdoor power outlets (⚡)
+  for (const outlet of POWER_OUTLETS) {
+    const oIso = worldToIso(outlet.x, outlet.y, 0);
+    const isActive = wagon.outletId === outlet.id && wagon.stationPlaced;
+    const isNear = nearbyOutlet?.id === outlet.id;
+    drawables.push({
+      sortY: oIso.y - 2,
+      draw: () => {
+        const sx = originX + oIso.x;
+        const sy = originY + oIso.y;
+        const pulse = 0.65 + 0.35 * Math.sin(discoBeatPhase * 4);
+        ctx.save();
+
+        // Highlight ring while looking for a power point with the wagon
+        if (wagon.stage === 'pulling') {
+          ctx.strokeStyle = isNear ? '#38bdf8' : outlet.zone === 'outdoor' ? '#60a5fa' : '#facc15';
+          ctx.fillStyle = isNear
+            ? `rgba(56, 189, 248, ${(0.22 * pulse).toFixed(2)})`
+            : `rgba(250, 204, 21, ${(0.1 * pulse).toFixed(2)})`;
+          ctx.lineWidth = isNear ? 2.2 : 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, 20, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Power cord connecting the active outlet to the placed workstation
+        if (isActive) {
+          const stIso = worldToIso(wagon.stationPos.x, wagon.stationPos.y, 2);
+          ctx.strokeStyle = '#18181b';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 4);
+          ctx.quadraticCurveTo(
+            (sx + originX + stIso.x) / 2,
+            (sy + originY + stIso.y) / 2 + 8,
+            originX + stIso.x,
+            originY + stIso.y
+          );
+          ctx.stroke();
+        }
+
+        // Small isometric power pedestal / socket box
+        ctx.fillStyle = '#27272a';
+        ctx.strokeStyle = isActive ? '#4ade80' : '#facc15';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(sx - 7, sy - 18, 14, 17, [3]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Socket faceplate + lightning glyph
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 9px "Heebo", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡', sx, sy - 6);
+
+        if (wagon.stage === 'pulling') {
+          ctx.font = 'bold 7.5px "Heebo", sans-serif';
+          const tag = outlet.zone === 'outdoor' ? `${outlet.labelHe} 🌧️` : outlet.labelHe;
+          const pw = Math.max(70, Math.ceil(ctx.measureText(tag).width) + 12);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          ctx.strokeStyle = outlet.zone === 'outdoor' ? '#60a5fa' : '#facc15';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.roundRect(sx - pw / 2, sy - 34, pw, 13, [4]);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = outlet.zone === 'outdoor' ? '#93c5fd' : '#fef08a';
+          ctx.fillText(tag, sx, sy - 25);
+        }
+        ctx.restore();
+      },
+    });
+  }
 
   // 1. The collapsible black camping wagon itself
   drawables.push({
@@ -95,17 +178,14 @@ export function pushCampingWagon(
 
       // Equipment peeking out of the wagon when loaded (printer + laptop + orange cutter)
       if (loaded) {
-        // Thermal printer
         ctx.fillStyle = '#e2e8f0';
         ctx.strokeStyle = '#475569';
         ctx.lineWidth = 1;
         ctx.fillRect(sx - 14, sy - 25, 11, 8);
         ctx.strokeRect(sx - 14, sy - 25, 11, 8);
-        // Laptop
         ctx.fillStyle = '#0ea5e9';
         ctx.fillRect(sx - 2, sy - 26, 10, 9);
         ctx.strokeRect(sx - 2, sy - 26, 10, 9);
-        // Guillotine cutter
         ctx.fillStyle = '#f59e0b';
         ctx.fillRect(sx + 8, sy - 23, 8, 6);
       }
@@ -117,7 +197,7 @@ export function pushCampingWagon(
           : busy
           ? wagon.stage === 'loading'
             ? `🛒 מעמיס... ${wagon.actionTimer.toFixed(1)} שנ'`
-            : `🖨️ מקים עמדה... ${wagon.actionTimer.toFixed(1)} שנ'`
+            : `🔌 מקים עמדה... ${wagon.actionTimer.toFixed(1)} שנ'`
           : null;
 
       if (label) {
@@ -138,11 +218,9 @@ export function pushCampingWagon(
     },
   });
 
-  // 2. Neutral workstation setup preview when pulling the wagon inside the hall
-  if (wagon.stage === 'pulling' && canSetupStationAt(player.x, player.y)) {
-    const px = player.x;
-    const py = player.y - 34;
-    const pIso = worldToIso(px, py, 0);
+  // 2. Workstation setup preview snapped to the nearby power outlet
+  if (nearbyOutlet) {
+    const pIso = worldToIso(nearbyOutlet.stationPos.x, nearbyOutlet.stationPos.y, 0);
     drawables.push({
       sortY: pIso.y - 1,
       draw: () => {
@@ -160,9 +238,9 @@ export function pushCampingWagon(
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const label = '🖨️ [E] הקם עמדה כאן';
+        const label = `🔌 [E] חבר והקם עמדה כאן`;
         ctx.font = 'bold 8.5px "Heebo", sans-serif';
-        const pillW = Math.max(92, Math.ceil(ctx.measureText(label).width) + 14);
+        const pillW = Math.max(96, Math.ceil(ctx.measureText(label).width) + 14);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 1.4;
@@ -177,4 +255,52 @@ export function pushCampingWagon(
       },
     });
   }
+}
+
+/** Screen-space falling rain overlay when a rain shower rolls through the venue. */
+export function drawRainOverlay(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  wagon: CampingWagonState,
+  timeSec: number
+) {
+  if (!wagon.isRaining) return;
+  ctx.save();
+  // Subtle cool rain tint
+  ctx.fillStyle = 'rgba(30, 58, 138, 0.08)';
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  // Diagonal falling rain streaks
+  ctx.strokeStyle = 'rgba(147, 197, 253, 0.42)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  const count = 90;
+  for (let i = 0; i < count; i++) {
+    const seed = i * 97.31;
+    const x = ((seed * 17.1 + timeSec * 140) % (viewW + 120)) - 60;
+    const y = ((seed * 31.7 + timeSec * 520) % (viewH + 60)) - 30;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 6, y + 18);
+  }
+  ctx.stroke();
+
+  if (wagon.isOutdoor) {
+    const label = '🌧️ יורד גשם בחוץ! הציוד בעמדה החיצונית בסכנת קצר ותקיעה!';
+    ctx.font = 'bold 13px "Heebo", sans-serif';
+    const w = Math.ceil(ctx.measureText(label).width) + 24;
+    const bx = (viewW - w) / 2;
+    const by = 78;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, w, 28, [8]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#bae6fd';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, viewW / 2, by + 18);
+  }
+  ctx.restore();
 }

@@ -10,12 +10,31 @@
  * Pure logic, unit-tested in campingWagon.test.ts.
  */
 
-import { HALL_LAYOUT } from './hallLayout.ts';
 import { PLAYER_CAR_TRUNK_SPOT } from './venueOutside.ts';
 
 export type WagonStage = 'at_car' | 'loading' | 'pulling' | 'unloading' | 'parked';
 export type StationExposure = 'exposed' | 'semi_hidden' | 'hidden';
+export type OutletZone = 'indoor' | 'outdoor';
 export type NagChoice = 'print_now' | 'wait';
+
+export interface PowerOutlet {
+  id: string;
+  x: number;
+  y: number;
+  stationPos: { x: number; y: number };
+  zone: OutletZone;
+  exposure: StationExposure;
+  labelHe: string;
+}
+
+/** Strategic power outlets in the hall and courtyard — the workstation requires power to run. */
+export const POWER_OUTLETS: readonly PowerOutlet[] = [
+  { id: 'hall_dj_front', x: 168, y: -162, stationPos: { x: 158, y: -150 }, zone: 'indoor', exposure: 'exposed', labelHe: '⚡ שקע צמוד לרחבה' },
+  { id: 'hall_side_bar', x: -248, y: -172, stationPos: { x: -210, y: -165 }, zone: 'indoor', exposure: 'semi_hidden', labelHe: '⚡ שקע צד הבר' },
+  { id: 'hall_back_corner', x: 312, y: -278, stationPos: { x: 265, y: -262 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע פינה מוסתרת' },
+  { id: 'courtyard_patio', x: 765, y: 118, stationPos: { x: 765, y: 145 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע חצר הכניסה' },
+  { id: 'courtyard_garden', x: 865, y: 362, stationPos: { x: 865, y: 390 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע גן האירועים' },
+] as const;
 
 export interface NaggingGuestState {
   guestId: number;
@@ -34,6 +53,16 @@ export interface CampingWagonState {
   stationPlaced: boolean;
   /** Chosen workstation desk center in world coordinates. */
   stationPos: { x: number; y: number };
+  /** ID of the power outlet powering the workstation, or null before setup. */
+  outletId: string | null;
+  /** True when the workstation is set up at an outdoor courtyard outlet (exposed to rain & wear). */
+  isOutdoor: boolean;
+  /** True during an active rain shower outside. */
+  isRaining: boolean;
+  /** Countdown to next rain check (when dry) or remaining shower duration (when raining). */
+  rainTimer: number;
+  /** Accumulated seconds of rain hitting an outdoor workstation before shorting/jamming the printer. */
+  rainDamageTimer: number;
   /** Seconds until the next nagging guest approaches an exposed workstation. */
   nagCooldown: number;
   /** Active nagging guest waiting at the workstation for the photographer's choice, or null. */
@@ -51,6 +80,15 @@ export const WAGON_RULES = {
   followDist: 30,
   pullSpeedMultiplier: 0.88,
   trunkInteractRadius: 56,
+  /** How close the photographer must be to a power outlet to plug in & set up the station. */
+  outletInteractRadius: 95,
+  /** Outdoor humidity/dust makes the printer jam & wear down faster. */
+  outdoorJamMultiplier: 2.2,
+  /** Rain weather cadence & damage timing for outdoor stations. */
+  rainCooldownSec: 48,
+  rainDurationSec: 14,
+  rainStartChance: 0.65,
+  rainJamSec: 6,
   /** Exposure thresholds from hall center (0, 0): < 235 = very exposed, 235..320 = semi, > 320 = hidden corner. */
   exposedMaxDist: 235,
   hiddenMinDist: 320,
@@ -77,6 +115,11 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
       actionTimer: 0,
       stationPlaced: true,
       stationPos: { ...DEFAULT_STATION_POS },
+      outletId: 'hall_back_corner',
+      isOutdoor: false,
+      isRaining: false,
+      rainTimer: WAGON_RULES.rainCooldownSec,
+      rainDamageTimer: 0,
       nagCooldown: WAGON_RULES.nagIntervalSec.hidden,
       activeNag: null,
       nagPrintDelay: 0,
@@ -89,10 +132,33 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
     actionTimer: 0,
     stationPlaced: false,
     stationPos: { ...DEFAULT_STATION_POS },
+    outletId: null,
+    isOutdoor: false,
+    isRaining: false,
+    rainTimer: WAGON_RULES.rainCooldownSec,
+    rainDamageTimer: 0,
     nagCooldown: WAGON_RULES.nagIntervalSec.semi_hidden,
     activeNag: null,
     nagPrintDelay: 0,
   };
+}
+
+/** Find the closest strategic power outlet within `maxDist`, or null if none is in reach. */
+export function findNearestPowerOutlet(
+  x: number,
+  y: number,
+  maxDist: number = WAGON_RULES.outletInteractRadius
+): PowerOutlet | null {
+  let best: PowerOutlet | null = null;
+  let bestDist = maxDist;
+  for (const o of POWER_OUTLETS) {
+    const d = Math.hypot(x - o.x, y - o.y);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = o;
+    }
+  }
+  return best;
 }
 
 /** Classify how exposed the chosen workstation location is to wedding guests. */
@@ -103,12 +169,17 @@ export function evaluateStationExposure(x: number, y: number): StationExposure {
   return 'semi_hidden';
 }
 
-/** True when the photographer is inside the hall and may unload the wagon to set up the desk. */
-export function canSetupStationAt(x: number, y: number): boolean {
-  return Math.hypot(x, y) <= HALL_LAYOUT.hallRadius - 30;
+/** Printer jam probability multiplier (outdoor stations wear down faster). */
+export function getStationJamMultiplier(wagon: CampingWagonState): number {
+  return wagon.isOutdoor ? WAGON_RULES.outdoorJamMultiplier : 1;
 }
 
-/** Handle [E] interaction with the camping wagon (load at car trunk, or set up station inside hall). */
+/** True when the photographer is near a strategic power outlet (hall or courtyard). */
+export function canSetupStationAt(x: number, y: number): boolean {
+  return findNearestPowerOutlet(x, y) !== null;
+}
+
+/** Handle [E] interaction with the camping wagon (load at car trunk, or plug into a power outlet). */
 export function interactWithWagon(
   wagon: CampingWagonState,
   player: { x: number; y: number }
@@ -121,13 +192,22 @@ export function interactWithWagon(
     return { ok: true, feedbackHe: '🛒 מעמיס מדפסת, לפטופ וחותך לעגלת הקמפינג...' };
   }
   if (wagon.stage === 'pulling') {
-    if (!canSetupStationAt(player.x, player.y)) {
-      return { ok: false, feedbackHe: '🏛️ היכנס עם העגלה לתוך האולם כדי להקים את העמדה!' };
+    const outlet = findNearestPowerOutlet(player.x, player.y);
+    if (!outlet) {
+      return { ok: false, feedbackHe: '⚡ צריך נקודת חשמל! התקרב לאחד השקעים באולם או בחצר כדי להקים עמדה' };
     }
     wagon.stage = 'unloading';
     wagon.actionTimer = WAGON_RULES.unloadSec;
-    wagon.stationPos = { x: Math.round(player.x), y: Math.round(player.y - 34) };
-    return { ok: true, feedbackHe: '🖨️ מקים את עמדת המגנטים במקום שבחרת...' };
+    wagon.stationPos = { ...outlet.stationPos };
+    wagon.outletId = outlet.id;
+    wagon.isOutdoor = outlet.zone === 'outdoor';
+    return {
+      ok: true,
+      feedbackHe:
+        outlet.zone === 'outdoor'
+          ? `🔌 מחבר חשמל בחוץ (${outlet.labelHe}) — שים לב לגשם ובלאי מוגבר!`
+          : `🔌 מחבר חשמל ומקים עמדה (${outlet.labelHe})...`,
+    };
   }
   return { ok: false };
 }
@@ -178,6 +258,49 @@ export function stepCampingWagon(
     }
   }
   return {};
+}
+
+/**
+ * Step outdoor weather: rain showers can roll in during the evening. If the workstation is set up
+ * outdoors, sustained rain shorts/jams the printer and requires the repair kit from the car.
+ */
+export function stepOutdoorWeather(
+  wagon: CampingWagonState,
+  dt: number,
+  rng: () => number = Math.random
+): { rainStarted?: boolean; rainEnded?: boolean; rainJammedPrinter?: boolean } {
+  if (!wagon.stationPlaced) return {};
+
+  wagon.rainTimer = Math.max(0, wagon.rainTimer - dt);
+  if (!wagon.isRaining) {
+    if (wagon.rainTimer <= 0) {
+      if (rng() < WAGON_RULES.rainStartChance) {
+        wagon.isRaining = true;
+        wagon.rainTimer = WAGON_RULES.rainDurationSec;
+        wagon.rainDamageTimer = 0;
+        return { rainStarted: true };
+      }
+      wagon.rainTimer = WAGON_RULES.rainCooldownSec * 0.65;
+    }
+    return {};
+  }
+
+  // Active rain shower
+  let rainJammedPrinter = false;
+  if (wagon.isOutdoor) {
+    wagon.rainDamageTimer += dt;
+    if (wagon.rainDamageTimer >= WAGON_RULES.rainJamSec) {
+      wagon.rainDamageTimer = 0;
+      rainJammedPrinter = true;
+    }
+  }
+  if (wagon.rainTimer <= 0) {
+    wagon.isRaining = false;
+    wagon.rainDamageTimer = 0;
+    wagon.rainTimer = WAGON_RULES.rainCooldownSec;
+    return { rainEnded: true, rainJammedPrinter };
+  }
+  return rainJammedPrinter ? { rainJammedPrinter: true } : {};
 }
 
 /** Resolve the photographer's choice when a nagging guest arrives at an exposed workstation. */

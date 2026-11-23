@@ -67,6 +67,8 @@ export interface WorkstationDeps {
   spawnPaperScraps(x: number, y: number, count?: number): void;
   /** Magnets were cut: score + combo chime. */
   onCut(batch: number): void;
+  /** Optional jam probability multiplier (e.g. >1 when stationed outdoors). */
+  getJamMultiplier?(): number;
   /** Push the HUD now. */
   emitHud(): void;
 }
@@ -255,7 +257,8 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
     player.photosOnComputer -= batch;
     // Consume sheets & toner now; if this job causes a jam, apply it when the printer finishes
     deps.setSupplies(consumePrint(deps.getSupplies(), plan.sheets, 1));
-    if (Math.random() < SUPPLY.jamChance) pendingJam = true;
+    const jamMult = deps.getJamMultiplier ? deps.getJamMultiplier() : 1;
+    if (Math.random() < Math.min(0.85, SUPPLY.jamChance * jamMult)) pendingJam = true;
     const sheets = enqueuePrint(printer, batch);
     syncPrinterAnim();
     sound.playDanceBump();
