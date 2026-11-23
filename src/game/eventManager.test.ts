@@ -7,7 +7,7 @@ import {
   getManagerPrintSpeedMultiplier,
   stepEventManager,
 } from './eventManager.ts';
-import { createCampingWagon } from './campingWagon.ts';
+import { POWER_OUTLETS, createCampingWagon, reconnectStationPower } from './campingWagon.ts';
 import { KITCHEN_DOORS } from './kitchenService.ts';
 
 test('evaluateStationSuitability flags dance floor, kitchen, doorway, and hazardous cords, while approving hidden rooms/corners', () => {
@@ -74,4 +74,20 @@ test('event manager warns on bad placement, stands down if moved in time, and ho
   const harass = stepEventManager(mgr, w, player, 'dancing2', 0.1);
   assert.ok(harass.scorePenalty > 0);
   assert.ok(harass.joyPenalty > 0);
+
+  // Patient power unplugging: does not rush (needs unplugCooldown to elapse), then walks to outlet and pulls plug
+  assert.equal(w.powerDisconnected, false);
+  mgr.unplugCooldown = 0.05;
+  const outlet = POWER_OUTLETS.find((o) => o.id === w.outletId)!;
+  mgr.x = outlet.x;
+  mgr.y = outlet.y;
+  const unplug = stepEventManager(mgr, w, player, 'dancing2', 0.2, () => 0.1);
+  assert.equal(unplug.powerUnplugged, true);
+  assert.equal(unplug.damagedPrinter, true);
+  assert.equal(w.powerDisconnected, true);
+
+  // Photographer can reconnect power at the outlet or workstation
+  assert.equal(reconnectStationPower(w, { x: 0, y: 0 }).ok, false, 'must be near outlet or station');
+  assert.equal(reconnectStationPower(w, { x: outlet.x, y: outlet.y }).ok, true);
+  assert.equal(w.powerDisconnected, false);
 });

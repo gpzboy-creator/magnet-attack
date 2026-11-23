@@ -14,7 +14,7 @@
 
 import { moveTowardPoint } from './rules.ts';
 import type { EventPhaseId } from './eventPhases.ts';
-import type { CampingWagonState } from './campingWagon.ts';
+import { POWER_OUTLETS, type CampingWagonState } from './campingWagon.ts';
 import { KITCHEN_DOORS } from './kitchenService.ts';
 import { HALL_EXIT, LOBBY, insideRect } from './venueOutside.ts';
 import { KITCHEN_ROOM } from './venueRooms.ts';
@@ -38,6 +38,12 @@ export interface EventManagerState {
   warningTimer: number;
   /** Countdown between active harassment confrontations once hostile. */
   harassCooldown: number;
+  /** Patient countdown before the hostile manager escalates to pulling the workstation's power plug. */
+  unplugCooldown: number;
+  /** True while the manager is marching over to the active power outlet to unplug it. */
+  goingToUnplug: boolean;
+  /** How many times the manager has unplugged the workstation this evening. */
+  unplugCount: number;
   /** Current patrol waypoint index. */
   patrolIndex: number;
   /** Pause timer at patrol checkpoints. */
@@ -50,6 +56,8 @@ export interface EventManagerState {
 export interface ManagerStepResult {
   scorePenalty: number;
   joyPenalty: number;
+  powerUnplugged?: boolean;
+  damagedPrinter?: boolean;
   feedbackHe?: string;
 }
 
@@ -61,6 +69,10 @@ export const EVENT_MANAGER_RULES = {
   /** Seconds between harassment confrontations once the manager holds a grudge. */
   harassIntervalSec: 16,
   harassIntervalSevereSec: 11,
+  /** Patient delay before the hostile manager decides to pull the power plug (he does not rush). */
+  unplugDelaySec: 38,
+  unplugRepeatDelaySec: 55,
+  unplugDamageChance: 0.45,
   harassScorePenalty: 55,
   harassJoyPenalty: 2,
   /** Workstation print speed multiplier while the event manager is hostile (affects the rest of the game). */
@@ -108,6 +120,9 @@ export function createEventManager(): EventManagerState {
     violation: 'ok',
     warningTimer: 0,
     harassCooldown: 10,
+    unplugCooldown: EVENT_MANAGER_RULES.unplugDelaySec,
+    goingToUnplug: false,
+    unplugCount: 0,
     patrolIndex: 0,
     pauseTimer: 2,
     bubbleText: '📋 מנהל האירוע בתפקיד',
@@ -159,7 +174,8 @@ export function stepEventManager(
   wagon: CampingWagonState,
   player: { x: number; y: number },
   phase: EventPhaseId,
-  dt: number
+  dt: number,
+  rng: () => number = Math.random
 ): ManagerStepResult {
   const result: ManagerStepResult = { scorePenalty: 0, joyPenalty: 0 };
   if (mgr.bubbleTimer > 0) {
@@ -221,6 +237,45 @@ export function stepEventManager(
     mgr.mood = 'hostile';
     mgr.grudgeLevel = violation !== 'ok' ? 3 : Math.max(1, mgr.grudgeLevel);
     mgr.harassCooldown = Math.max(0, mgr.harassCooldown - dt);
+
+    // Patient escalation: if hostility continues and power is plugged in, he can eventually walk over and pull the plug!
+    const activeOutlet = wagon.stationPlaced && !wagon.powerDisconnected && wagon.outletId
+      ? POWER_OUTLETS.find((o) => o.id === wagon.outletId) ?? null
+      : null;
+    if (activeOutlet) {
+      if (!mgr.goingToUnplug) {
+        // Counts down slowly (won't rush); slightly faster if the station is still violating rules
+        const rate = violation !== 'ok' ? 1.0 : 0.45;
+        mgr.unplugCooldown = Math.max(0, mgr.unplugCooldown - dt * rate);
+        if (mgr.unplugCooldown <= 0) {
+          mgr.goingToUnplug = true;
+          mgr.bubbleText = '🔌😠 נמאס לי! אני הולך לנתק לך את החשמל!';
+          mgr.bubbleTimer = 4.5;
+          result.feedbackHe = '🔌⚠️ מנהל האירוע צועד לשקע לנתק לך את החשמל!';
+        }
+      }
+      if (mgr.goingToUnplug) {
+        const arrived = walkManagerToward(mgr, activeOutlet, EVENT_MANAGER_RULES.chaseSpeed, dt, 16, 9.5);
+        if (arrived) {
+          wagon.powerDisconnected = true;
+          mgr.goingToUnplug = false;
+          mgr.unplugCount++;
+          mgr.unplugCooldown = EVENT_MANAGER_RULES.unplugRepeatDelaySec;
+          const damaged = mgr.unplugCount >= 2 || rng() < EVENT_MANAGER_RULES.unplugDamageChance;
+          mgr.bubbleText = damaged ? '🔌💥 ניתקתי לך את החשמל! מקווה שהמדפסת שרדה...' : '🔌😠 ניתקתי לך את החשמל! תחבר לבד!';
+          mgr.bubbleTimer = 5;
+          result.powerUnplugged = true;
+          result.damagedPrinter = damaged;
+          result.scorePenalty = 40;
+          result.feedbackHe = damaged
+            ? '🔌💥 מנהל האירוע ניתק את החשמל וגרם לתקלה במדפסת! חבר [E] ותקן מהרכב!'
+            : '🔌❌ מנהל האירוע ניתק לך את החשמל! התקרב לשקע או לעמדה ולחץ [E] לחבר מחדש';
+        }
+        return result;
+      }
+    } else {
+      mgr.goingToUnplug = false;
+    }
 
     // Shadow the photographer when harassCooldown is low, otherwise patrol the hall menacingly
     if (mgr.harassCooldown < 5) {

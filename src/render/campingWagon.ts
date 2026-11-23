@@ -96,18 +96,19 @@ export function pushCampingWagon(
           const midPt = pts[Math.floor(pts.length / 2)];
           const midX = (pts[0].x + midPt.x) / 2;
           const midY = (pts[0].y + midPt.y) / 2;
+          const disconnected = wagon.powerDisconnected;
           const tripped = wagon.cordTripFlash > 0;
           ctx.lineJoin = 'round';
-          ctx.strokeStyle = tripped ? '#ef4444' : '#09090b';
+          ctx.strokeStyle = disconnected ? '#7f1d1d' : tripped ? '#ef4444' : '#09090b';
           ctx.lineWidth = wagon.usesExtensionCord ? (tripped ? 5.6 : 4.2) : 3;
           traceCord();
           ctx.stroke();
           if (wagon.usesExtensionCord) {
-            ctx.strokeStyle = tripped ? '#fef08a' : '#f97316';
+            ctx.strokeStyle = disconnected ? '#52525b' : tripped ? '#fef08a' : '#f97316';
             ctx.lineWidth = 2.2;
             traceCord();
             ctx.stroke();
-            if (wagon.cordHazard === 'traffic') {
+            if (!disconnected && wagon.cordHazard === 'traffic') {
               ctx.strokeStyle = '#facc15';
               ctx.lineWidth = 2;
               ctx.setLineDash([4, 8]);
@@ -115,7 +116,7 @@ export function pushCampingWagon(
               ctx.stroke();
               ctx.setLineDash([]);
             }
-            if (tripped) {
+            if (tripped && !disconnected) {
               ctx.font = 'bold 8.5px "Heebo", sans-serif';
               const tag = '⚠️ מעידה על הכבל!';
               const tw = Math.ceil(ctx.measureText(tag).width) + 12;
@@ -130,6 +131,21 @@ export function pushCampingWagon(
               ctx.textAlign = 'center';
               ctx.fillText(tag, midX, midY - 11);
             }
+          }
+          if (disconnected) {
+            ctx.font = 'bold 8.5px "Heebo", sans-serif';
+            const tag = '🔌❌ החשמל נותק! [E] לחיבור מחדש';
+            const tw = Math.ceil(ctx.measureText(tag).width) + 14;
+            ctx.fillStyle = 'rgba(127, 29, 29, 0.95)';
+            ctx.strokeStyle = '#f87171';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.roundRect(sx - tw / 2, sy - 38, tw, 16, [5]);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fef2f2';
+            ctx.textAlign = 'center';
+            ctx.fillText(tag, sx, sy - 27);
           }
         }
 

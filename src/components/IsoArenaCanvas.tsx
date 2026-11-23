@@ -117,7 +117,7 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { DJ_CHAT_LINES_HE, loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
-import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
+import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, reconnectStationPower, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
 import { drawRainOverlay, drawSupplyRunHints, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
@@ -2106,7 +2106,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
       stepStaffRestroomBreaks(state.guests.staffBreaks, state.evening.phase, dt);
       const mgrStep = stepEventManager(state.guests.manager, state.station.wagon, player, state.evening.phase, dt);
-      if (mgrStep.scorePenalty > 0) { score = Math.max(0, score - mgrStep.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - mgrStep.joyPenalty); sound.playDanceBump(); }
+      if (mgrStep.scorePenalty > 0 || mgrStep.powerUnplugged) { score = Math.max(0, score - mgrStep.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - mgrStep.joyPenalty); sound.playDanceBump(); if (mgrStep.damagedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; } }
       if (mgrStep.feedbackHe) { player.stationFeedbackText = mgrStep.feedbackHe; player.stationFeedbackTimer = 4.2; }
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
       if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לנקודת חשמל באולם או בחצר ולחץ [E]'; player.stationFeedbackTimer = 3.8; sound.playBoardStick(); }
@@ -2121,7 +2121,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       if (player.ghostJoy > player.partyJoy) player.ghostJoy = Math.max(player.partyJoy, player.ghostJoy - dt * 20);
       if (player.stationFeedbackTimer > 0) { player.stationFeedbackTimer = Math.max(0, player.stationFeedbackTimer - dt); if (player.stationFeedbackTimer === 0) player.stationFeedbackText = null; }
       if (player.stationActionTimer > 0) player.stationActionTimer = Math.max(0, player.stationActionTimer - dt);
-      tickPrinter(dt * getManagerPrintSpeedMultiplier(state.guests.manager)); // slower if the event manager holds a grudge!
+      if (!state.station.wagon.powerDisconnected) tickPrinter(dt * getManagerPrintSpeedMultiplier(state.guests.manager)); // stops if unplugged; slower if manager holds grudge!
       if (player.transferAnimTimer > 0) {
         player.transferAnimTimer = Math.max(0, player.transferAnimTimer - dt);
         if (player.transferAnimTimer === 0) finishCardTransfer();
@@ -2234,7 +2234,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const vInput = virtualInputInternalRef.current?.current;
           const wantsAction = Boolean(vInput?.triggerStation) || ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
           if (vInput?.triggerStation) vInput.triggerStation = false;
-          if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
+          if (state.station.wagon.powerDisconnected && input.keysJustPressed.has('KeyE')) {
+            const rc = reconnectStationPower(state.station.wagon, player);
+            if (rc.feedbackHe) { player.stationFeedbackText = rc.feedbackHe; player.stationFeedbackTimer = 3.2; }
+            if (rc.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
+          } else if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
           if (!state.station.wagon.stationPlaced && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerWagon))) {
             if (vInput?.triggerWagon) vInput.triggerWagon = false;
             const wr = interactWithWagon(state.station.wagon, player);

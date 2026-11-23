@@ -6,10 +6,12 @@ import {
   computeBoardDropPos,
   createMagnetBoardState,
   evaluateBoardPlacement,
+  findBoardPlacementBlockReason,
   scaleBoardScore,
   stepBoardDanceInterference,
   tryToggleCarryBoard,
 } from './magnetBoardPlacement.ts';
+import { HALL_BAR } from './hallLayout.ts';
 
 test('default board position next to DJ stage is in the ideal zone', () => {
   const b = createMagnetBoardState();
@@ -17,6 +19,7 @@ test('default board position next to DJ stage is in the ideal zone', () => {
   assert.equal(b.y, DEFAULT_BOARD_POS.y);
   assert.equal(b.carried, false);
   assert.equal(evaluateBoardPlacement(b.x, b.y), 'ideal');
+  assert.equal(findBoardPlacementBlockReason(b.x, b.y), null);
 });
 
 test('evaluateBoardPlacement classifies too_close, ideal, and too_far by dance floor distance', () => {
@@ -49,7 +52,7 @@ test('scaleBoardScore rewards ideal placement and penalizes too_close and too_fa
   assert.equal(BOARD_ZONE_EFFECTS.ideal.guestNoticeIntervalSec, 3.0);
 });
 
-test('tryToggleCarryBoard picks up when near and allows placing anywhere on the map', () => {
+test('tryToggleCarryBoard picks up when near, blocks placement near the bar/props, and allows valid open spots', () => {
   const board = createMagnetBoardState();
 
   // Too far to pick up
@@ -63,14 +66,24 @@ test('tryToggleCarryBoard picks up when near and allows placing anywhere on the 
   assert.equal(pick.action, 'picked_up');
   assert.equal(board.carried, true);
 
-  // Can place anywhere, even far outside the hall (evaluates as too_far)
-  const placedFar = tryToggleCarryBoard(board, { x: 500, y: 200, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 1, 0);
+  // Refused right next to the hall bar (would hide bartenders/drinks)
+  const nearBar = tryToggleCarryBoard(
+    board,
+    { x: HALL_BAR.center.x + 20, y: HALL_BAR.center.y, isNearBoard: false, isSeatedAtStation: false, atCutter: false },
+    1,
+    0
+  );
+  assert.equal(nearBar.ok, false);
+  assert.equal(board.carried, true, 'board stays carried when placement is blocked');
+
+  // Allowed in an open spot (evaluates as too_far)
+  const placedFar = tryToggleCarryBoard(board, { x: 520, y: 120, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 1, 0);
   assert.equal(placedFar.ok, true);
   assert.equal(placedFar.action, 'placed');
   assert.equal(placedFar.zone, 'too_far');
   assert.equal(board.carried, false);
-  assert.equal(board.x, 524);
-  assert.equal(board.y, 200);
+  assert.equal(board.x, 544);
+  assert.equal(board.y, 120);
 });
 
 test('stepBoardDanceInterference penalizes too_close and emits subtle bubble when too_far with uncollected magnets', () => {

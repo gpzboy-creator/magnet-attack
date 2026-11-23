@@ -75,6 +75,8 @@ export interface CampingWagonState {
   outletId: string | null;
   /** True when the chosen spot is far enough from the nearest outlet to require an extension cord. */
   usesExtensionCord: boolean;
+  /** True when the hostile event manager pulled the plug — photographer must reconnect with [E]. */
+  powerDisconnected: boolean;
   /** Wall-free routed polyline from the outlet through any doorways to the workstation. */
   cordPath: Array<{ x: number; y: number }>;
   /** Whether the active extension cord crosses a high-traffic walkway/doorway/dance floor. */
@@ -155,6 +157,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
       stationPos: { ...DEFAULT_STATION_POS },
       outletId: 'hall_east_corner',
       usesExtensionCord: false,
+      powerDisconnected: false,
       cordPath: [{ x: 428, y: -235 }, { ...DEFAULT_STATION_POS }],
       cordHazard: 'safe',
       cordTripCooldown: 0,
@@ -180,6 +183,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
     stationPos: { ...DEFAULT_STATION_POS },
     outletId: null,
     usesExtensionCord: false,
+    powerDisconnected: false,
     cordPath: [],
     cordHazard: 'safe',
     cordTripCooldown: 0,
@@ -491,6 +495,22 @@ export function canSetupStationAt(x: number, y: number): boolean {
   return !closest.blockedByWall && closest.dist <= WAGON_RULES.maxExtensionCordLength;
 }
 
+/** Reconnect workstation power after the hostile event manager pulled the plug. */
+export function reconnectStationPower(
+  wagon: CampingWagonState,
+  player: { x: number; y: number }
+): { ok: boolean; feedbackHe?: string } {
+  if (!wagon.stationPlaced || !wagon.powerDisconnected) return { ok: false };
+  const outlet = POWER_OUTLETS.find((o) => o.id === wagon.outletId);
+  const dDesk = Math.hypot(player.x - wagon.stationPos.x, player.y - wagon.stationPos.y);
+  const dOutlet = outlet ? Math.hypot(player.x - outlet.x, player.y - outlet.y) : Infinity;
+  if (Math.min(dDesk, dOutlet) > 120) {
+    return { ok: false, feedbackHe: '🔌❌ החשמל מנותק! התקרב לשקע או לעמדה ולחץ [E] לחיבור מחדש' };
+  }
+  wagon.powerDisconnected = false;
+  return { ok: true, feedbackHe: '🔌✅ חיברת את החשמל מחדש! העמדה חזרה לעבוד' };
+}
+
 /** Pack up a placed workstation back into the camping wagon so the photographer can relocate it. */
 export function packUpStation(
   wagon: CampingWagonState,
@@ -507,6 +527,7 @@ export function packUpStation(
   wagon.actionTimer = WAGON_RULES.packSec;
   wagon.outletId = null;
   wagon.usesExtensionCord = false;
+  wagon.powerDisconnected = false;
   wagon.cordPath = [];
   wagon.cordHazard = 'safe';
   wagon.cordTripFlash = 0;
@@ -553,6 +574,7 @@ export function interactWithWagon(
     wagon.stationPos = pos;
     wagon.outletId = outlet.id;
     wagon.usesExtensionCord = usesCord;
+    wagon.powerDisconnected = false;
     wagon.cordPath = path;
     wagon.cordHazard = cordHazard;
     wagon.isOutdoor = isOutdoor;

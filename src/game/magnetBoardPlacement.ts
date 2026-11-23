@@ -8,7 +8,10 @@
  *  - Too far (> 245, far corners/behind tables): −25% score/tips + guests notice magnets much slower.
  */
 
-import { HALL_LAYOUT } from './hallLayout.ts';
+import { HALL_BAR, HALL_LAYOUT, HALL_TABLES } from './hallLayout.ts';
+import { KITCHEN_DOORS } from './kitchenService.ts';
+import { GARDEN_GATE, HALL_EXIT, RECEPTION_BAR, SERVICE_EXIT } from './venueOutside.ts';
+import { SIDE_ROOM_DOORWAYS } from './venueRooms.ts';
 
 export type BoardPlacementZone = 'ideal' | 'too_close' | 'too_far';
 
@@ -76,6 +79,51 @@ export function evaluateBoardPlacement(x: number, y: number): BoardPlacementZone
   return 'ideal';
 }
 
+const inPaddedRect = (r: { minX: number; maxX: number; minY: number; maxY: number }, x: number, y: number, pad: number) =>
+  x >= r.minX - pad && x <= r.maxX + pad && y >= r.minY - pad && y <= r.maxY + pad;
+
+/**
+ * Returns a Hebrew reason why the magnet board cannot be placed at (x, y) — e.g. right next to
+ * the bar, blocking the DJ stage, kitchen doors, banquet tables, or doorways — or null if allowed.
+ */
+export function findBoardPlacementBlockReason(x: number, y: number): string | null {
+  // Never beside/in front of the hall bar (blocks bartenders & drinks)
+  const barHalf = HALL_LAYOUT.bar.length / 2;
+  if (
+    x >= HALL_BAR.center.x - 65 &&
+    x <= HALL_BAR.center.x + 85 &&
+    y >= HALL_BAR.center.y - barHalf - 42 &&
+    y <= HALL_BAR.center.y + barHalf + 42
+  ) {
+    return '❌ אי אפשר לשים את לוח המגנטים ליד הבר — הוא מסתיר ומפריע!';
+  }
+  // Never beside the courtyard reception bar
+  if (inPaddedRect(RECEPTION_BAR, x, y, 36)) {
+    return '❌ אי אפשר לשים את לוח המגנטים ליד הבר בחצר!';
+  }
+  // Never hiding the DJ booth/stage
+  if (x >= -130 && x <= 130 && y >= -410 && y <= -235) {
+    return '❌ אי אפשר להסתיר את עמדת הדיג׳יי עם לוח המגנטים!';
+  }
+  // Never blocking the kitchen swinging doors
+  if (Math.hypot(x - KITCHEN_DOORS.x, y - KITCHEN_DOORS.y) < 88) {
+    return '❌ אי אפשר לחסום את דלתות המטבח עם לוח המגנטים!';
+  }
+  // Never overlapping or hiding banquet tables
+  for (const t of HALL_TABLES) {
+    if (Math.hypot(x - t.x, y - t.y) < HALL_LAYOUT.reach + 14) {
+      return '❌ הלוח קרוב מדי לשולחן ומסתיר לאורחים!';
+    }
+  }
+  // Never blocking doorways or passages
+  for (const d of [HALL_EXIT, GARDEN_GATE, SERVICE_EXIT, ...SIDE_ROOM_DOORWAYS]) {
+    if (inPaddedRect(d, x, y, 16)) {
+      return '❌ אי אפשר לחסום פתח או מעבר עם לוח המגנטים!';
+    }
+  }
+  return null;
+}
+
 /** Compute where the carried board will land in front of the photographer. */
 export function computeBoardDropPos(
   playerX: number,
@@ -104,7 +152,7 @@ export interface BoardToggleResult {
   feedbackHe?: string;
 }
 
-/** Pick up the board when near it, or drop it anywhere in front of the photographer. */
+/** Pick up the board when near it, or drop it in front of the photographer (refused near the bar / obstructing props). */
 export function tryToggleCarryBoard(
   board: MagnetBoardState,
   player: { x: number; y: number; isNearBoard: boolean; isSeatedAtStation: boolean; atCutter: boolean },
@@ -113,6 +161,10 @@ export function tryToggleCarryBoard(
 ): BoardToggleResult {
   if (board.carried) {
     const drop = computeBoardDropPos(player.x, player.y, aimWX, aimWY);
+    const blockedReason = findBoardPlacementBlockReason(drop.x, drop.y);
+    if (blockedReason) {
+      return { ok: false, feedbackHe: blockedReason };
+    }
     board.x = drop.x;
     board.y = drop.y;
     board.carried = false;

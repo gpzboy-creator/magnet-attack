@@ -5,6 +5,7 @@
  */
 
 import { MAGNET_FRAMES, worldToIso, type MagnetFrameId } from '../game/rules';
+import { findBoardPlacementBlockReason } from '../game/magnetBoardPlacement';
 
 export interface MagnetBoardRenderState {
   isNearBoard: boolean;
@@ -269,12 +270,13 @@ export function pushCarriedBoardPreview(
       const bx = dropPos.x;
       const by = dropPos.y;
       const baseIso = worldToIso(bx, by, 0);
-      const color = '#38bdf8';
+      const blockedReason = findBoardPlacementBlockReason(bx, by);
+      const color = blockedReason ? '#f87171' : '#38bdf8';
       const pulse = 0.72 + 0.28 * Math.sin(discoBeatPhase * 5);
 
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+      ctx.fillStyle = blockedReason ? 'rgba(248, 113, 113, 0.22)' : 'rgba(56, 189, 248, 0.2)';
       ctx.lineWidth = 2.4;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -304,7 +306,7 @@ export function pushCarriedBoardPreview(
       const titleIso = worldToIso(bx, by + 2, 92);
       const tx = originX + titleIso.x;
       const ty = originY + titleIso.y;
-      const label = '📍 [T] הנח לוח';
+      const label = blockedReason ?? '📍 [T] הנח לוח';
       ctx.font = 'bold 8px "Heebo", sans-serif';
       const pillW = Math.max(66, Math.ceil(ctx.measureText(label).width) + 14);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
