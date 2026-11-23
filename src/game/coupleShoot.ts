@@ -19,6 +19,7 @@ import { BRIDAL_SUITE, SUITE_SPOTS } from './venueRooms.ts';
 import { CHUPPAH_SPOTS } from './chuppahIsland.ts';
 
 export const COUPLE_SHOOT = {
+  carShots: 2,
   brideShots: 3,
   cornerShots: 3,
   tourSec: 60,
@@ -29,6 +30,7 @@ export const COUPLE_SHOOT = {
   poseHalfGap: 14,
   walkSpeed: 90,
   followGap: 46,
+  scoreCar: 250,
   scoreBride: 300,
   scoreCorner: 500,
   scoreRegular: 100,
@@ -71,7 +73,7 @@ const CAR_TO_LOBBY: Point[] = [
   { x: 619, y: 236 },
 ];
 
-export type CoupleShootStage = 'arrive' | 'bride' | 'tour' | 'home' | 'done';
+export type CoupleShootStage = 'car_wait' | 'arrive' | 'bride' | 'tour' | 'home' | 'done';
 
 export interface CoupleShootActor {
   x: number;
@@ -111,6 +113,7 @@ function facePoint(m: CoupleShootActor, target: Point): void {
 export function createCoupleShoot(onDone: () => void) {
   let stage: CoupleShootStage = 'done';
   let legs: Point[][] = [[], []];
+  let carShots = 0;
   let brideShots = 0;
   let tourLeft: number = COUPLE_SHOOT.tourSec;
   let cornersDone = new Set<CoupleCorner['id']>();
@@ -197,6 +200,9 @@ export function createCoupleShoot(onDone: () => void) {
     get stage() {
       return stage;
     },
+    get carShots() {
+      return carShots;
+    },
     get brideShots() {
       return brideShots;
     },
@@ -214,7 +220,8 @@ export function createCoupleShoot(onDone: () => void) {
     },
 
     start(couple: CoupleShootActor[]) {
-      stage = 'arrive';
+      stage = 'car_wait';
+      carShots = 0;
       brideShots = 0;
       tourLeft = COUPLE_SHOOT.tourSec;
       cornersDone = new Set();
@@ -224,13 +231,13 @@ export function createCoupleShoot(onDone: () => void) {
       couple.forEach((m, i) => {
         m.x = COUPLE_START[i].x;
         m.y = COUPLE_START[i].y;
-        m.direction = 'NW';
+        m.direction = 'SE';
       });
       legs = [
         [...CAR_TO_LOBBY, GROOM_WAIT, SUITE_DOOR, SUITE_SPOTS.bride].map((p, k) => (k < CAR_TO_LOBBY.length ? { x: p.x - 8, y: p.y - 6 } : p)),
         [...CAR_TO_LOBBY.map((p) => ({ x: p.x + 10, y: p.y + 10 })), GROOM_WAIT],
       ];
-      say(couple[0], '💍 הגענו! לחדר הכלה');
+      say(couple[0], '🚗💍 אנחנו ליד האוטו! בוא לצלם אותנו!', 5);
     },
 
     /** Debug (?phase= after the couple shoot): end it at once (the reception puts them in the suite). */
@@ -249,6 +256,12 @@ export function createCoupleShoot(onDone: () => void) {
           if (m.wantsPhotoTimer <= 0) m.speechBubbleText = null;
         }
       });
+
+      if (stage === 'car_wait') {
+        couple.forEach((m) => facePoint(m, player));
+        if (!bride.speechBubbleText) say(bride, '🚗📸 מחכים שתצלם אותנו ליד האוטו!', 4.5);
+        return;
+      }
 
       if (stage === 'arrive') {
         const brideIn = followLeg(bride, legs[0], dt);
@@ -334,6 +347,22 @@ export function createCoupleShoot(onDone: () => void) {
     /** A photo hit `who`: the couple shoot's score for it, or null when it isn't a couple-shoot photo. */
     onShot(who: CoupleShootActor, couple: CoupleShootActor[], player: Point): CoupleShotResult | null {
       if (stage === 'done' || !couple.includes(who)) return null;
+      if (stage === 'car_wait') {
+        carShots++;
+        couple.forEach((m) => (m.celebrateTimer = 0.65));
+        if (carShots >= COUPLE_SHOOT.carShots) {
+          stage = 'arrive';
+          say(couple[0], '✨ איזה תמונות! עכשיו לחדר הכלה 💍', 3.2);
+        } else {
+          say(couple[0], `📸 עוד תמונה אחת ליד האוטו!`, 2.2);
+        }
+        return {
+          score: COUPLE_SHOOT.scoreCar,
+          icon: '🚗',
+          color: '#fbbf24',
+          textHe: `🚗 תמונת הגעה ליד האוטו ${carShots}/${COUPLE_SHOOT.carShots}`,
+        };
+      }
       if (stage === 'bride') {
         const inSuite = (p: Point) => p.x >= BRIDAL_SUITE.minX && p.x <= BRIDAL_SUITE.maxX && p.y >= BRIDAL_SUITE.minY && p.y <= BRIDAL_SUITE.maxY;
         if (who !== couple[0] || !inSuite(player) || brideShots >= COUPLE_SHOOT.brideShots) return null;
@@ -387,7 +416,8 @@ export function createCoupleShoot(onDone: () => void) {
     },
 
     get labelHe(): string {
-      if (stage === 'arrive') return '💍 הזוג הגיע · לך איתם לחדר החתן והכלה';
+      if (stage === 'car_wait') return `🚗 הזוג מחכה מחוץ לאוטו · צלם אותם (${carShots}/${COUPLE_SHOOT.carShots})`;
+      if (stage === 'arrive') return '💍 הזוג הולך לחדר החתן והכלה · בוא אחריהם';
       if (stage === 'bride') return `👰 צלם את הכלה בחדר · ${brideShots}/${COUPLE_SHOOT.brideShots}`;
       if (stage === 'tour') {
         const s = Math.ceil(tourLeft);

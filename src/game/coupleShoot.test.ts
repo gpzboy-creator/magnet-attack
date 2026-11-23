@@ -8,10 +8,18 @@ const run = (sh: ReturnType<typeof createCoupleShoot>, couple: CoupleShootActor[
   for (let t = 0; t < sec; t += 0.1) sh.step(couple, 0.1, player);
 };
 
-test('the couple walks from their car to the suite: the bride inside, the groom waiting in the lobby', () => {
+test('the couple waits outside their wedding car to be photographed, then walks to the suite', () => {
   const couple = [actor(), actor()];
   const sh = createCoupleShoot(() => {});
   sh.start(couple);
+  assert.equal(sh.stage, 'car_wait');
+  // Waiting outside the car: does not walk away before being photographed
+  run(sh, couple, { x: 0, y: 0 }, 15);
+  assert.equal(sh.stage, 'car_wait');
+  // Photographed outside the car -> begins walking to the bridal suite
+  for (let i = 0; i < COUPLE_SHOOT.carShots; i++) {
+    assert.equal(sh.onShot(couple[0], couple, { x: couple[0].x + 40, y: couple[0].y })?.score, COUPLE_SHOOT.scoreCar);
+  }
   assert.equal(sh.stage, 'arrive');
   run(sh, couple, { x: 0, y: 0 }, 60);
   assert.equal(sh.stage, 'bride');
@@ -24,6 +32,7 @@ test('bride stage: only the bride, only from inside the suite, three shots; then
   const couple = [actor(), actor()];
   const sh = createCoupleShoot(() => done++);
   sh.start(couple);
+  for (let i = 0; i < COUPLE_SHOOT.carShots; i++) sh.onShot(couple[0], couple, { x: couple[0].x + 40, y: couple[0].y });
   run(sh, couple, { x: 0, y: 0 }, 60);
   const inSuite = { x: 640, y: 520 };
   assert.equal(sh.onShot(couple[0], couple, { x: 619, y: 300 }), null, 'from the lobby: not counted');
@@ -72,6 +81,7 @@ test('walking far away from a posing corner releases the couple so they follow a
   const couple = [actor(), actor()];
   const sh = createCoupleShoot(() => {});
   sh.start(couple);
+  for (let i = 0; i < COUPLE_SHOOT.carShots; i++) sh.onShot(couple[0], couple, { x: couple[0].x + 40, y: couple[0].y });
   run(sh, couple, { x: 0, y: 0 }, 60);
   const inSuite = { x: 640, y: 520 };
   for (let i = 0; i < COUPLE_SHOOT.brideShots; i++) sh.onShot(couple[0], couple, inSuite);

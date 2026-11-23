@@ -54,6 +54,15 @@ export function pushCoupleShootMarks(
     const p = worldToIso(x, y);
     return { x: originX + p.x, y: originY + p.y, sortY: p.y };
   };
+  if (shoot.stage === 'car_wait' && couple.length >= 2) {
+    const p = at((couple[0].x + couple[1].x) / 2, (couple[0].y + couple[1].y) / 2);
+    drawables.push({ sortY: p.sortY - 60, draw: () => ring(ctx, p.x, p.y, 44, true) });
+    drawables.push({
+      sortY: p.sortY + 400,
+      draw: () => tag(ctx, p.x, p.y - 118, `🚗📸 צלם ליד האוטו! ${shoot.carShots}/${COUPLE_SHOOT.carShots}`, 'rgba(161, 98, 7, 0.94)'),
+    });
+    return;
+  }
   if (shoot.stage === 'bride') {
     const p = at(SUITE_SPOTS.bride.x, SUITE_SPOTS.bride.y);
     drawables.push({ sortY: p.sortY - 60, draw: () => ring(ctx, p.x, p.y, 34, true) });
