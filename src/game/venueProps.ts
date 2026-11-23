@@ -21,8 +21,8 @@ export interface PropSprite {
 export const PROP_SPRITES = {
   /** Outdoor cocktail bar with a flower pergola (reception garden). */
   bar: { file: 'assets/aistudio/bar.png', ax: 0, ay: 202, lx: 115, ly: 154, h: 196, s: 0.95 },
-  /** Raised black DJ stage with a cyan LED edge and steps (mirrored so its long side runs along x). */
-  djStage: { file: 'assets/aistudio/dj-stage.png', ax: 1, ay: 129, lx: 140, ly: 126, h: 37, s: 0.8 },
+  /** Raised black DJ stage with a cyan LED edge and steps (widened so the photographer can step up onto it). */
+  djStage: { file: 'assets/aistudio/dj-stage.png', ax: 1, ay: 129, lx: 140, ly: 126, h: 37, s: 1.15 },
   /** DJ console: turntables, mixer, laptop, LED front panel facing +y (the dance floor). */
   djConsole: { file: 'assets/aistudio/dj-console.png', ax: 28, ay: 162, lx: 148, ly: 73, h: 78, s: 0.6 },
 } satisfies Record<string, PropSprite>;
@@ -61,18 +61,24 @@ export function drawPropSprite(
   ctx.restore();
 }
 
-/** The DJ set in the hall: stage against the LED wall, the DJ behind his console, facing the dance floor. */
+/** The DJ set in the hall: wide walkable stage against the LED wall, DJ behind his console facing the dance floor. */
 export const DJ_SET = (() => {
-  const stage = propFootprint(PROP_SPRITES.djStage, -152, -200);
+  const stage = propFootprint(PROP_SPRITES.djStage, -176, -188);
   const stageZ = propTopZ(PROP_SPRITES.djStage);
-  const console = propFootprint(PROP_SPRITES.djConsole, -140, stage.maxY - 12);
+  const console = propFootprint(PROP_SPRITES.djConsole, -140, stage.maxY - 22);
   return {
     stage,
     stageZ,
     console,
     /** Where the DJ stands (on the stage, between the LED wall and the console). */
-    feet: { x: (console.minX + console.maxX) / 2 - 12.5, y: stage.minY + 39 },
+    feet: { x: (console.minX + console.maxX) / 2 - 12.5, y: console.minY - 12 },
     /** LED video wall along the back edge of the stage. */
-    ledWall: { x0: stage.minX + 6, x1: stage.maxX - 6, y: stage.minY + 6, z0: stageZ + 30, height: 84 },
+    ledWall: { x0: stage.minX + 8, x1: stage.maxX - 8, y: stage.minY + 6, z0: stageZ + 30, height: 86 },
   };
 })();
+
+/** Elevation z when standing on the walkable DJ stage, else 0. */
+export function djStageZ(x: number, y: number): number {
+  const s = DJ_SET.stage;
+  return x >= s.minX + 4 && x <= s.maxX - 4 && y >= s.minY + 4 && y <= s.maxY - 4 ? DJ_SET.stageZ : 0;
+}

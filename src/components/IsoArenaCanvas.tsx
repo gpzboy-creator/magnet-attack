@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { CHUPPAH_SPOTS, CHUPPAH_SPRITE, groundZ } from '../game/chuppahIsland';
-import { DJ_SET, PROP_SPRITES, type PropName } from '../game/venueProps';
+import { DJ_SET, PROP_SPRITES, djStageZ, type PropName } from '../game/venueProps';
 import { createDjState, updateDj } from '../game/djNapkins';
 import {
   EnemyArchetype,
@@ -114,7 +114,7 @@ import { loadParkedCarImages, pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
 import { pushNapkinCleaner } from '../render/napkinCleaner';
 import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game/napkinCleaner';
-import { loadDjSprites, pushDjSet } from '../render/djSet';
+import { DJ_CHAT_LINES_HE, loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
 import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, resolveNaggingGuest, stepCampingWagon, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
@@ -313,7 +313,7 @@ const FLOOR_OBSTACLES: FloorObstacle[] = [
   ...BANQUET_TABLES.map((t) => ({ kind: 'circle' as const, x: t.wx, y: t.wy, r: HALL_LAYOUT.tableRadius })),
   ...LOUNGE_OBSTACLES,
   { kind: 'box', ...HALL_BAR_BOX },
-  { kind: 'box', ...DJ_SET.stage },
+  { kind: 'box', ...DJ_SET.console },
   ...OUTSIDE_OBSTACLES,
 ];
 
@@ -592,7 +592,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       open.src = `${base}assets/aistudio/car-open.png`;
     }
     const djSprites = loadDjSprites(import.meta.env?.BASE_URL ?? '/', () => !seatedSheetDisposed);
-    const djState = createDjState();
+    const djState = createDjState(); const djChat = { text: null as string | null, timer: 0, idx: 0 };
     const DJ_DANCE_TARGETS = [
       { x: -42, y: -32 },
       { x: 42, y: -26 },
@@ -2099,6 +2099,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
       discoBeatPhase += dt * 2.8;
       updateDj(djState, dt, isDancePhase(state.evening.phase), () => DJ_DANCE_TARGETS[Math.floor(Math.random() * DJ_DANCE_TARGETS.length)]);
+      if (djChat.timer > 0) { djChat.timer = Math.max(0, djChat.timer - dt); if (djChat.timer === 0) djChat.text = null; }
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
       stepStaffRestroomBreaks(state.guests.staffBreaks, state.evening.phase, dt);
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
@@ -2238,6 +2239,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             const wr = interactWithWagon(state.station.wagon, player);
             if (wr.feedbackHe) { player.stationFeedbackText = wr.feedbackHe; player.stationFeedbackTimer = 3.0; }
             if (wr.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
+          } else if (input.keysJustPressed.has('KeyE') && !player.isNearStation && !player.isNearBoard && !state.guests.staffBreaks.dj.active && Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 110) {
+            djChat.text = DJ_CHAT_LINES_HE[djChat.idx++ % DJ_CHAT_LINES_HE.length]; djChat.timer = 4.2; sound.playComboChime(1);
           }
           if (state.station.wagon.activeNag) {
             const nagPick = vInput?.nagChoice ?? (input.keysJustPressed.has('Digit1') || input.keysJustPressed.has('Numpad1') ? 'print_now' : input.keysJustPressed.has('Digit2') || input.keysJustPressed.has('Numpad2') ? 'wait' : null);
@@ -3448,7 +3451,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       pushHallBar(drawables, ctx, originX, originY, hallT, state.guests.staffBreaks.bartenders);
 
       // 2A-3. Raised DJ Stage, Giant Animated LED Video Wall, DJ character & Cyan LED Booth (render/djSet.ts)
-      pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25, state.guests.staffBreaks.dj);
+      pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25, state.guests.staffBreaks.dj, { nearDj: Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 110, bubbleText: djChat.text });
 
       pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor until swept (render/djNapkins.ts)
       pushNapkinCleaner(drawables, ctx, originX, originY, state.guests.cleaner); // venue cleaner with broom (render/napkinCleaner.ts)
@@ -3765,7 +3768,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         sY = 1
       ) => {
         const isSeated = player.isSeatedAtStation;
-        const zLift = (isSeated ? 4 : 0) + groundZ(worldX, worldY);
+        const zLift = (isSeated ? 4 : 0) + groundZ(worldX, worldY) + djStageZ(worldX, worldY);
         const isoPos = worldToIso(worldX, worldY, zLift);
         const screenFootX = originX + isoPos.x;
         const screenFootY = originY + isoPos.y;

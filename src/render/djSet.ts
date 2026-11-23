@@ -33,6 +33,15 @@ export function loadDjSprites(base: string, alive: () => boolean): DjSprites {
   return sprites;
 }
 
+export const DJ_CHAT_LINES_HE: readonly string[] = [
+  '🎧 אחי איזה קהל מטורף הערב! תכין פלאש לריקוד הבא!',
+  '🔥 עוד שנייה אני זורק את הטראק שמרים את כל הדודים!',
+  '📸 תצלם אותי גם עושה סקראץ׳, שיהיה לי לפרופיל!',
+  '🎉 תגיד לי מתי להעיף מפיות על הקהל, אני מוכן!',
+  '💃 הרחבה עולה באש! תן להם בוק של החיים!',
+  '🔊 בסים חזקים מדי? אל תדאג, החצובה שלך תחזיק מעמד 😄',
+];
+
 export function pushDjSet(
   drawables: Array<{ sortY: number; draw: () => void }>,
   ctx: CanvasRenderingContext2D,
@@ -43,9 +52,12 @@ export function pushDjSet(
   djState: DjState,
   discoBeatPhase: number,
   photographerScale: number,
-  djBreak?: { active: boolean; x: number; y: number; direction: string }
+  djBreak?: { active: boolean; x: number; y: number; direction: string },
+  djChat?: { nearDj: boolean; bubbleText: string | null }
 ) {
-  const djFront = worldToIso((DJ_SET.stage.minX + DJ_SET.stage.maxX) / 2, DJ_SET.stage.maxY);
+  const stageBack = worldToIso((DJ_SET.stage.minX + DJ_SET.stage.maxX) / 2, DJ_SET.stage.minY + 4);
+  const feetSort = worldToIso(DJ_SET.feet.x, DJ_SET.feet.y);
+  const consoleFront = worldToIso((DJ_SET.console.minX + DJ_SET.console.maxX) / 2, DJ_SET.console.maxY);
 
   const drawDjFigure = (fx: number, fy: number, walkingDir?: string) => {
     const djSheet = sprites.sheet;
@@ -104,19 +116,55 @@ export function pushDjSet(
     return true;
   };
 
+  // Stage deck + LED wall (sorted at the back of the stage so anyone walking on stage renders on top!)
   drawables.push({
-    sortY: djFront.y,
+    sortY: stageBack.y - 30,
     draw: () => {
       const st = propImgs.get('djStage');
-      const cn = propImgs.get('djConsole');
-      if (!st || !cn) return; // sprites still loading
+      if (!st) return;
       drawPropSprite(ctx, st, PROP_SPRITES.djStage, originX, originY, DJ_SET.stage.minX, DJ_SET.stage.maxY);
       const w = DJ_SET.ledWall;
       drawDjLedWall(ctx, originX, originY, discoBeatPhase, w.x0, w.x1, w.y, w.z0, w.height);
-      if (!djBreak?.active) {
+    },
+  });
+
+  // DJ figure on stage + optional chat bubble / [E] talk prompt
+  if (!djBreak?.active) {
+    drawables.push({
+      sortY: feetSort.y,
+      draw: () => {
         const feet = worldToIso(DJ_SET.feet.x, DJ_SET.feet.y, DJ_SET.stageZ);
-        drawDjFigure(originX + feet.x, originY + feet.y);
-      }
+        const fx = originX + feet.x;
+        const fy = originY + feet.y;
+        drawDjFigure(fx, fy);
+        const pillText = djChat?.bubbleText ?? (djChat?.nearDj ? '🎧 [E] דבר עם הדיג׳יי' : null);
+        if (pillText) {
+          ctx.save();
+          ctx.font = 'bold 10.5px "Heebo", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.direction = 'rtl';
+          const pw = Math.max(96, Math.ceil(ctx.measureText(pillText).width) + 18);
+          ctx.fillStyle = djChat?.bubbleText ? 'rgba(15, 23, 42, 0.95)' : 'rgba(15, 23, 42, 0.88)';
+          ctx.strokeStyle = djChat?.bubbleText ? '#38bdf8' : '#a855f7';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(fx - pw / 2, fy - 118, pw, 20, [7]);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = djChat?.bubbleText ? '#e0f2fe' : '#e9d5ff';
+          ctx.fillText(pillText, fx, fy - 104);
+          ctx.restore();
+        }
+      },
+    });
+  }
+
+  // DJ console (sorted at its own front edge so you can walk behind or in front of it on stage)
+  drawables.push({
+    sortY: consoleFront.y,
+    draw: () => {
+      const cn = propImgs.get('djConsole');
+      if (!cn) return;
       drawPropSprite(ctx, cn, PROP_SPRITES.djConsole, originX, originY, DJ_SET.console.minX, DJ_SET.console.maxY, DJ_SET.stageZ);
     },
   });
