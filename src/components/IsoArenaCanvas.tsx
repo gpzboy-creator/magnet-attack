@@ -138,6 +138,7 @@ import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
 import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultiplier, raiseManagerAnger, stepEventManager } from '../game/eventManager';
 import { applyManagerPrank, type PrankHost } from '../game/managerPranks';
+import { createFlyingMagnetPool } from '../game/flyingMagnets';
 import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
 import { computePhotographerReport } from '../game/photographerReport';
 import { pushEventManager } from '../render/eventManager';
@@ -228,21 +229,6 @@ interface FlyingPhotoThumb {
   color: string;
 }
 
-interface FlyingMagnet {
-  active: boolean;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  rot: number;
-  vRot: number;
-  life: number;
-  maxLife: number;
-  isGold: boolean;
-}
-
 interface Particle {
   active: boolean;
   x: number;
@@ -268,7 +254,6 @@ export interface BanquetTableData {
 
 const MAX_PARTICLES = 240;
 const MAX_PROJECTILES = 60;
-const MAX_FLYING_MAGNETS = 30;
 const MAX_FLYING_THUMBS = 16;
 
 const DANCER_SPEECH_BUBBLES = [
@@ -695,44 +680,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       th.color = color;
     };
 
-    const flyingMagnets: FlyingMagnet[] = Array.from(
-      { length: MAX_FLYING_MAGNETS },
-      () => ({
-        active: false,
-        x: 0,
-        y: 0,
-        z: 0,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        rot: 0,
-        vRot: 0,
-        life: 0,
-        maxLife: 1.0,
-        isGold: false,
-      })
-    );
-    let magnetCursor = 0;
-
-    const spawnFlyingMagnet = (x: number, y: number, targetX = state.station.board.x, targetY = state.station.board.y, isGold = false) => {
-      const m = flyingMagnets[magnetCursor];
-      magnetCursor = (magnetCursor + 1) % MAX_FLYING_MAGNETS;
-      m.active = true;
-      m.x = x;
-      m.y = y;
-      m.z = 24;
-      const dx = targetX - x;
-      const dy = targetY - y;
-      const flightDuration = 0.55;
-      m.vx = dx / flightDuration;
-      m.vy = dy / flightDuration;
-      m.vz = 190;
-      m.rot = Math.random() * Math.PI;
-      m.vRot = (Math.random() - 0.5) * 8;
-      m.life = flightDuration;
-      m.maxLife = flightDuration;
-      m.isGold = isGold;
-    };
+    const { magnets: flyingMagnets, spawn: spawnFlyingMagnet } = createFlyingMagnetPool(); // flyingMagnets.ts
 
     const floorPetals = Array.from({ length: 44 }, (_, i) => ({
       x: Math.cos(i * 1.9) * (35 + (i * 9) % 290),
