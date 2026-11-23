@@ -207,11 +207,12 @@ export function pushCampingWagon(
     },
   });
 
-  // 2. Live workstation setup preview anywhere while pulling (with dashed extension cord from nearest outlet)
+  // 2. Live workstation setup preview while pulling (with dashed extension cord from nearest outlet)
   if (wagon.stage === 'pulling') {
     const px = Math.round(player.x);
     const py = Math.round(player.y - 34);
     const { outlet, dist } = findClosestPowerOutlet(px, py);
+    const tooFar = dist > WAGON_RULES.maxExtensionCordLength;
     const usesCord = dist > WAGON_RULES.outletInteractRadius;
     const pIso = worldToIso(px, py, 0);
     const oIso = worldToIso(outlet.x, outlet.y, 0);
@@ -226,7 +227,7 @@ export function pushCampingWagon(
         ctx.save();
 
         // Live dashed extension cord preview from closest power outlet
-        ctx.strokeStyle = usesCord ? 'rgba(249, 115, 22, 0.85)' : 'rgba(56, 189, 248, 0.85)';
+        ctx.strokeStyle = tooFar ? 'rgba(248, 113, 113, 0.85)' : usesCord ? 'rgba(249, 115, 22, 0.85)' : 'rgba(56, 189, 248, 0.85)';
         ctx.lineWidth = 2.4;
         ctx.setLineDash([7, 5]);
         ctx.lineDashOffset = -discoBeatPhase * 16;
@@ -235,8 +236,8 @@ export function pushCampingWagon(
         ctx.quadraticCurveTo((ox + sx) / 2, (oy + sy) / 2 + 10, sx, sy);
         ctx.stroke();
 
-        ctx.strokeStyle = '#38bdf8';
-        ctx.fillStyle = `rgba(56, 189, 248, ${(0.18 * pulse).toFixed(2)})`;
+        ctx.strokeStyle = tooFar ? '#f87171' : '#38bdf8';
+        ctx.fillStyle = tooFar ? `rgba(248, 113, 113, ${(0.18 * pulse).toFixed(2)})` : `rgba(56, 189, 248, ${(0.18 * pulse).toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
@@ -245,17 +246,21 @@ export function pushCampingWagon(
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const label = usesCord ? '🔌 [E] הקם עמדה כאן (כבל מאריך)' : '🔌 [E] חבר והקם עמדה כאן';
+        const label = tooFar
+          ? '❌ הכבל מאריך קצר מדי — התקרב לשקע ⚡'
+          : usesCord
+          ? '🔌 [E] הקם עמדה כאן (כבל מאריך)'
+          : '🔌 [E] חבר והקם עמדה כאן';
         ctx.font = 'bold 8.5px "Heebo", sans-serif';
         const pillW = Math.max(106, Math.ceil(ctx.measureText(label).width) + 14);
         ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-        ctx.strokeStyle = usesCord ? '#f97316' : '#38bdf8';
+        ctx.strokeStyle = tooFar ? '#f87171' : usesCord ? '#f97316' : '#38bdf8';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.roundRect(sx - pillW / 2, sy - 36, pillW, 15, [5]);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = usesCord ? '#fdba74' : '#7dd3fc';
+        ctx.fillStyle = tooFar ? '#fecaca' : usesCord ? '#fdba74' : '#7dd3fc';
         ctx.textAlign = 'center';
         ctx.fillText(label, sx, sy - 26);
         ctx.restore();

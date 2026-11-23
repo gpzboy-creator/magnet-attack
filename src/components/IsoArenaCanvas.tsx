@@ -117,7 +117,7 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { DJ_CHAT_LINES_HE, loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
-import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, resolveNaggingGuest, stepCampingWagon, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
+import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, resolveNaggingGuest, stepCampingWagon, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
 import { drawRainOverlay, drawSupplyRunHints, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
@@ -2239,6 +2239,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             const wr = interactWithWagon(state.station.wagon, player);
             if (wr.feedbackHe) { player.stationFeedbackText = wr.feedbackHe; player.stationFeedbackTimer = 3.0; }
             if (wr.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
+          } else if (state.station.wagon.stationPlaced && (input.keysJustPressed.has('KeyM') || Boolean(vInput?.triggerWagon))) {
+            if (vInput?.triggerWagon) vInput.triggerWagon = false;
+            const pr = packUpStation(state.station.wagon, player);
+            if (pr.feedbackHe) { player.stationFeedbackText = pr.feedbackHe; player.stationFeedbackTimer = 3.0; }
+            if (pr.ok) { player.isSeatedAtStation = false; player.atCutter = false; sound.playBoardStick(); hudEmitTimer = 1; }
           }
           if (input.keysJustPressed.has('KeyE') && !state.guests.staffBreaks.dj.active && (djStageZ(player.x, player.y) > 0 || Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 145)) {
             djChat.text = DJ_CHAT_LINES_HE[djChat.idx++ % DJ_CHAT_LINES_HE.length]; djChat.timer = 4.5; player.stationFeedbackText = djChat.text; player.stationFeedbackTimer = 4.0; sound.playComboChime(1); hudEmitTimer = 1;

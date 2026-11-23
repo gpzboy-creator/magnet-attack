@@ -757,8 +757,8 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* ── CAMPING WAGON SETUP ACTION BUTTON (clickable on desktop & mobile, or [E]) ── */}
-      {!isTouch && (hud.wagonStage === 'at_car' || hud.wagonStage === 'pulling') && (
+      {/* ── CAMPING WAGON SETUP / RELOCATE BUTTON (clickable or [E]/[M]) ── */}
+      {!isTouch && (hud.wagonStage === 'at_car' || hud.wagonStage === 'pulling' || (hud.wagonStage === 'parked' && hud.isAtMagnetStation)) && (
         <div
           dir="rtl"
           className="fixed left-1/2 -translate-x-1/2 bottom-16 z-30 pointer-events-auto"
@@ -768,11 +768,13 @@ export const GameHud: React.FC<GameHudProps> = ({
             onClick={() => onWagonAction?.()}
             className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 text-stone-950 font-black text-sm border-2 border-stone-950 shadow-2xl hover:brightness-105 active:scale-95 cursor-pointer"
           >
-            <span>{hud.wagonStage === 'at_car' ? '🛒' : '⚡'}</span>
+            <span>{hud.wagonStage === 'at_car' ? '🛒' : hud.wagonStage === 'pulling' ? '⚡' : '📦'}</span>
             <span>
               {hud.wagonStage === 'at_car'
                 ? '[E] העמס ציוד מהרכב לעגלת הקמפינג'
-                : '[E] חבר לנקודת חשמל והקם עמדה'}
+                : hud.wagonStage === 'pulling'
+                ? '[E] חבר לנקודת חשמל והקם עמדה'
+                : '[M] קפל והעבר עמדה למקום אחר'}
             </span>
           </button>
         </div>

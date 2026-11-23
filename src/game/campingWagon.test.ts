@@ -9,6 +9,7 @@ import {
   evaluateStationExposure,
   getStationJamMultiplier,
   interactWithWagon,
+  packUpStation,
   resolveNaggingGuest,
   stepCampingWagon,
   stepOutdoorWeather,
@@ -16,7 +17,7 @@ import {
 } from './campingWagon.ts';
 import { PLAYER_CAR_TRUNK_SPOT } from './venueOutside.ts';
 
-test('wagon starts at car trunk, loads equipment, and sets up only near a strategic power outlet', () => {
+test('wagon starts at car trunk, enforces extension cord limit, sets up within reach, and can pack up to relocate', () => {
   const w = createCampingWagon(false);
   assert.equal(w.stage, 'at_car');
   assert.equal(w.stationPlaced, false);
@@ -32,11 +33,15 @@ test('wagon starts at car trunk, loads equipment, and sets up only near a strate
   assert.equal(loaded.justLoaded, true);
   assert.equal(w.stage, 'pulling');
 
-  // Can set up anywhere — even away from an outlet, stretching an extension cord automatically
-  assert.equal(canSetupStationAt(0, 0), true);
-  assert.equal(interactWithWagon(w, { x: 40, y: 10 }).ok, true);
+  // Beyond max extension cord length (e.g. parking lot) -> refused
+  assert.equal(canSetupStationAt(PLAYER_CAR_TRUNK_SPOT.x, PLAYER_CAR_TRUNK_SPOT.y), false);
+  assert.equal(interactWithWagon(w, { x: PLAYER_CAR_TRUNK_SPOT.x, y: PLAYER_CAR_TRUNK_SPOT.y }).ok, false);
+
+  // Within extension cord reach of a wall outlet -> sets up with extension cord
+  assert.equal(canSetupStationAt(220, -240), true);
+  assert.equal(interactWithWagon(w, { x: 220, y: -206 }).ok, true);
   assert.equal(w.stage, 'unloading');
-  const setup = stepCampingWagon(w, { x: 40, y: 10 }, WAGON_RULES.unloadSec + 0.1);
+  const setup = stepCampingWagon(w, { x: 220, y: -206 }, WAGON_RULES.unloadSec + 0.1);
   assert.equal(setup.justSetup, true);
   assert.equal(w.stationPlaced, true);
   assert.equal(w.stage, 'parked');
@@ -44,7 +49,13 @@ test('wagon starts at car trunk, loads equipment, and sets up only near a strate
   assert.equal(w.usesExtensionCord, true);
   assert.equal(w.isOutdoor, false);
   assert.equal(getStationJamMultiplier(w), 1);
-  assert.equal(w.stationPos.x, 40);
+
+  // Pack up placed workstation to relocate it to a new spot
+  assert.equal(packUpStation(w, { x: 220, y: -240 }).ok, true);
+  assert.equal(w.stationPlaced, false);
+  assert.equal(w.stage, 'loading');
+  stepCampingWagon(w, { x: 220, y: -240 }, WAGON_RULES.packSec + 0.1);
+  assert.equal(w.stage, 'pulling');
 });
 
 test('outdoor courtyard power outlets work, raise wear multiplier, and risk rain-induced printer jams', () => {

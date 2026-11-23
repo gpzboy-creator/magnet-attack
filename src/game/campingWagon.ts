@@ -80,12 +80,15 @@ export const DEFAULT_STATION_POS = { x: 265, y: -262 } as const;
 export const WAGON_RULES = {
   loadSec: 2.2,
   unloadSec: 1.8,
+  packSec: 1.6,
   /** Distance the wagon trails behind the photographer while pulling. */
   followDist: 30,
   pullSpeedMultiplier: 0.88,
   trunkInteractRadius: 125,
   /** Distance within which the station plugs directly into an outlet; farther stretches an extension cord. */
   outletInteractRadius: 105,
+  /** Maximum reach of the extension cord from the nearest wall power outlet. */
+  maxExtensionCordLength: 320,
   /** Outdoor humidity/dust makes the printer jam & wear down faster. */
   outdoorJamMultiplier: 2.2,
   /** Rain weather cadence & damage timing for outdoor stations. */
@@ -195,12 +198,34 @@ export function getStationJamMultiplier(wagon: CampingWagonState): number {
   return wagon.isOutdoor ? WAGON_RULES.outdoorJamMultiplier : 1;
 }
 
-/** Workstation can be placed anywhere — an extension cord stretches automatically from the nearest outlet. */
-export function canSetupStationAt(_x: number, _y: number): boolean {
-  return true;
+/** Workstation can be placed anywhere within extension-cord reach of a wall power outlet. */
+export function canSetupStationAt(x: number, y: number): boolean {
+  return findClosestPowerOutlet(x, y).dist <= WAGON_RULES.maxExtensionCordLength;
 }
 
-/** Handle [E] interaction with the camping wagon (load at car trunk, or set up station anywhere with power/extension cord). */
+/** Pack up a placed workstation back into the camping wagon so the photographer can relocate it. */
+export function packUpStation(
+  wagon: CampingWagonState,
+  player: { x: number; y: number }
+): { ok: boolean; feedbackHe?: string } {
+  if (!wagon.stationPlaced || wagon.stage !== 'parked') return { ok: false };
+  const dDesk = Math.hypot(player.x - wagon.stationPos.x, player.y - wagon.stationPos.y);
+  const dWagon = Math.hypot(player.x - wagon.x, player.y - wagon.y);
+  if (Math.min(dDesk, dWagon) > 120) {
+    return { ok: false, feedbackHe: '📦 התקרב לעמדה כדי לקפל ולהעביר אותה למקום אחר' };
+  }
+  wagon.stationPlaced = false;
+  wagon.stage = 'loading';
+  wagon.actionTimer = WAGON_RULES.packSec;
+  wagon.outletId = null;
+  wagon.usesExtensionCord = false;
+  wagon.isOutdoor = false;
+  wagon.activeNag = null;
+  wagon.rainDamageTimer = 0;
+  return { ok: true, feedbackHe: '📦 מקפל את העמדה חזרה לעגלת הקמפינג...' };
+}
+
+/** Handle [E] interaction with the camping wagon (load at car trunk, or set up station within extension cord reach). */
 export function interactWithWagon(
   wagon: CampingWagonState,
   player: { x: number; y: number }
@@ -219,6 +244,9 @@ export function interactWithWagon(
   if (wagon.stage === 'pulling') {
     const pos = { x: Math.round(player.x), y: Math.round(player.y - 34) };
     const { outlet, dist } = findClosestPowerOutlet(pos.x, pos.y);
+    if (dist > WAGON_RULES.maxExtensionCordLength) {
+      return { ok: false, feedbackHe: '❌ הכבל מאריך קצר מדי! התקרב לאחד משקעי החשמל (⚡) על דפנות האולם או החצר' };
+    }
     const usesCord = dist > WAGON_RULES.outletInteractRadius;
     const isOutdoor = Math.hypot(pos.x, pos.y) > HALL_LAYOUT.hallRadius + 20;
     wagon.stage = 'unloading';
