@@ -151,6 +151,7 @@ import {
   drawOutsideGround,
   getOutsideDrawables,
   isWalkableOutside,
+  randomizeParkedCars,
 } from '../game/venueOutside';
 import {
   CarriedLoad,
@@ -314,7 +315,6 @@ const FLOOR_OBSTACLES: FloorObstacle[] = [
   ...LOUNGE_OBSTACLES,
   { kind: 'box', ...HALL_BAR_BOX },
   { kind: 'box', ...DJ_SET.console },
-  ...OUTSIDE_OBSTACLES,
 ];
 
 export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
@@ -1505,7 +1505,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); djState.napkins.length = 0;
+      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); randomizeParkedCars(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2379,7 +2379,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             // Stay on walkable ground: slide along walls, step toward doorways, never teleport (playerMovement.ts)
             const walkable = (x: number, y: number) => insideHallFloor(x, y) || isWalkableOutside(x, y);
             const walked = constrainToWalkable({ x: prevX, y: prevY }, { x: player.x, y: player.y }, walkable, doorwaySlideTarget, moveSpeed * simDt);
-            const activeObstacles = [...FLOOR_OBSTACLES, ...(state.station.wagon.stationPlaced ? [WORKSTATION_DESK_BOX] : []), ...(state.station.board.carried ? [] : [{ kind: 'circle' as const, x: state.station.board.x, y: state.station.board.y, r: BOARD_PLACEMENT_RULES.obstacleRadius }])];
+            const activeObstacles = [...FLOOR_OBSTACLES, ...OUTSIDE_OBSTACLES, ...(state.station.wagon.stationPlaced ? [WORKSTATION_DESK_BOX] : []), ...(state.station.board.carried ? [] : [{ kind: 'circle' as const, x: state.station.board.x, y: state.station.board.y, r: BOARD_PLACEMENT_RULES.obstacleRadius }])];
             const pushed = walked ? resolveFloorObstacles(walked, PLAYER_BODY_RADIUS, activeObstacles) : null;
             const settled = settlePosition(walked, pushed, playerLastSafe, walkable);
             player.x = settled.x;

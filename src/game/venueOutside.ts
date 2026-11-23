@@ -258,6 +258,64 @@ export const OUTSIDE_OBSTACLES: Array<
   ...PARKED_CARS.map(carBox),
 ];
 
+const OUTSIDE_STATIC_COUNT = OUTSIDE_OBSTACLES.length - PARKED_CARS.length;
+const GUEST_CAR_MODELS: readonly ParkedCarSprite[] = [
+  'white', 'black-suv', 'red-hatch', 'silver-van', 'blue-hybrid',
+  'yellow-taxi', 'beige-sedan', 'mazda-6', 'mazda-5', 'terios',
+];
+
+/**
+ * Randomize the parking lot for each new game:
+ * - Photographer's car (PLAYER_CAR) stays fixed in its stall.
+ * - Couple's wedding car stays in STALLS_ROW_B[0], parked either front or rear.
+ * - Accessible stalls (A[0], A[2]) are occupied only sometimes (with permit badge); aisle A[1] stays empty.
+ * - Guest stalls vary occupancy, car models (no look-alike neighbors), and front/rear direction.
+ */
+export function randomizeParkedCars(rng: () => number = Math.random): void {
+  const next: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean }> = [
+    { ...VENDOR_STALLS[0], sprite: 'white', rear: rng() < 0.5 },
+    { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: rng() < 0.5 },
+    { x: STALLS_ROW_B[0].x, y: STALLS_ROW_B[0].y, sprite: 'wedding', rear: rng() < 0.5 },
+  ];
+
+  // Accessible stalls: sometimes occupied (with disabled permit), sometimes empty
+  if (rng() < 0.55) {
+    next.push({ x: STALLS_ROW_A[0].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[0].y + Math.round((rng() - 0.5) * 8), sprite: 'silver-van', badge: true, rear: rng() < 0.5 });
+  }
+  if (rng() < 0.55) {
+    next.push({ x: STALLS_ROW_A[2].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[2].y + Math.round((rng() - 0.5) * 8), sprite: 'beige-sedan', badge: true, rear: rng() < 0.5 });
+  }
+
+  const rows = [
+    { name: 'A', stalls: STALLS_ROW_A, skip: new Set([0, 1, 2, 6]) },
+    { name: 'B', stalls: STALLS_ROW_B, skip: new Set([0]) },
+    { name: 'C', stalls: STALLS_ROW_C, skip: new Set<number>() },
+    { name: 'D', stalls: STALLS_ROW_D, skip: new Set<number>() },
+  ];
+  const keyOf = (s: ParkedCarSprite) => LOOK_ALIKE[s] ?? s;
+
+  for (const row of rows) {
+    let prevKey: string | null = null;
+    for (let i = 0; i < row.stalls.length; i++) {
+      if (row.skip.has(i)) { prevKey = null; continue; }
+      if (rng() > 0.78) { prevKey = null; continue; }
+      const choices = GUEST_CAR_MODELS.filter((m) => keyOf(m) !== prevKey);
+      const sprite = choices[Math.floor(rng() * choices.length)];
+      prevKey = keyOf(sprite);
+      const st = row.stalls[i];
+      next.push({
+        x: st.x + Math.round((rng() - 0.5) * 12),
+        y: st.y + Math.round((rng() - 0.5) * 8),
+        sprite,
+        rear: rng() < 0.5,
+      });
+    }
+  }
+
+  PARKED_CARS.splice(0, PARKED_CARS.length, ...next);
+  OUTSIDE_OBSTACLES.splice(OUTSIDE_STATIC_COUNT, OUTSIDE_OBSTACLES.length - OUTSIDE_STATIC_COUNT, ...PARKED_CARS.map(carBox));
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

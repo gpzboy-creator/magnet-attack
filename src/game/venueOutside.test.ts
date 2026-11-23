@@ -149,3 +149,20 @@ test('parked cars (22.11): never the same model (or a look-alike) next to itself
   const van = v.RESERVED_STALLS.find((r) => r.kind === 'van')!;
   assert.equal(van.x, Math.min(...v.RESERVED_STALLS.filter((r) => r.y === van.y).map((r) => r.x)));
 });
+
+test('randomizeParkedCars keeps couple car in B[0] (front or rear), keeps player stall & aisle empty, and varies accessible stalls', async () => {
+  const v = await import('./venueOutside.ts');
+  const at = (s: { x: number; y: number }) => v.PARKED_CARS.find((c) => Math.abs(c.x - s.x) < 20 && Math.abs(c.y - s.y) < 20);
+  v.randomizeParkedCars(() => 0.1);
+  assert.equal(at(v.STALLS_ROW_B[0])?.sprite, 'wedding');
+  assert.equal(at(v.STALLS_ROW_B[0])?.rear, true);
+  assert.equal(at(v.PLAYER_CAR), undefined);
+  assert.equal(at(v.STALLS_ROW_A[1]), undefined, 'access aisle stays empty');
+  assert.equal(at(v.STALLS_ROW_A[0])?.badge, true);
+
+  v.randomizeParkedCars(() => 0.9);
+  assert.equal(at(v.STALLS_ROW_B[0])?.sprite, 'wedding');
+  assert.equal(at(v.STALLS_ROW_B[0])?.rear, false);
+  assert.equal(at(v.STALLS_ROW_A[0]), undefined, 'accessible stall can be empty');
+  assert.equal(at(v.STALLS_ROW_A[2]), undefined, 'accessible stall can be empty');
+});
