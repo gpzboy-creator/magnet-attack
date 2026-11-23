@@ -83,6 +83,8 @@ export interface CampingWagonState {
   cordTripCount: number;
   /** True when the workstation is set up outdoors (exposed to rain & faster equipment wear). */
   isOutdoor: boolean;
+  /** True when this evening has rain in the forecast (~28% of weddings); dry evenings never rain. */
+  rainyEvening: boolean;
   /** True during an active rain shower outside. */
   isRaining: boolean;
   /** Countdown to next rain check (when dry) or remaining shower duration (when raining). */
@@ -113,10 +115,11 @@ export const WAGON_RULES = {
   maxExtensionCordLength: 320,
   /** Outdoor humidity/dust makes the printer jam & wear down faster. */
   outdoorJamMultiplier: 2.2,
-  /** Rain weather cadence & damage timing for outdoor stations. */
-  rainCooldownSec: 48,
-  rainDurationSec: 14,
-  rainStartChance: 0.65,
+  /** Rain weather cadence & damage timing for outdoor stations (most evenings stay completely dry). */
+  rainyEveningChance: 0.28,
+  rainCooldownSec: 75,
+  rainDurationSec: 12,
+  rainStartChance: 0.45,
   rainJamSec: 6,
   /** Exposure thresholds from hall center (0, 0): < 235 = very exposed, 235..320 = semi, > 320 = hidden corner. */
   exposedMaxDist: 235,
@@ -135,7 +138,8 @@ export const WAGON_RULES = {
 } as const;
 
 /** Create wagon state: `alreadySetup = true` skips the opening wagon phase (for ?phase= shortcuts). */
-export function createCampingWagon(alreadySetup = false): CampingWagonState {
+export function createCampingWagon(alreadySetup = false, rng: () => number = Math.random): CampingWagonState {
+  const rainyEvening = rng() < WAGON_RULES.rainyEveningChance;
   if (alreadySetup) {
     return {
       stage: 'parked',
@@ -152,6 +156,7 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
       cordTripFlash: 0,
       cordTripCount: 0,
       isOutdoor: false,
+      rainyEvening,
       isRaining: false,
       rainTimer: WAGON_RULES.rainCooldownSec,
       rainDamageTimer: 0,
@@ -175,6 +180,7 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
     cordTripFlash: 0,
     cordTripCount: 0,
     isOutdoor: false,
+    rainyEvening,
     isRaining: false,
     rainTimer: WAGON_RULES.rainCooldownSec,
     rainDamageTimer: 0,
@@ -506,6 +512,7 @@ export function stepOutdoorWeather(
   rng: () => number = Math.random
 ): { rainStarted?: boolean; rainEnded?: boolean; rainJammedPrinter?: boolean } {
   if (!wagon.stationPlaced) return {};
+  if (!wagon.rainyEvening && !wagon.isRaining) return {};
 
   wagon.rainTimer = Math.max(0, wagon.rainTimer - dt);
   if (!wagon.isRaining) {

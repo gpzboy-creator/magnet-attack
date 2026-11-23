@@ -61,8 +61,17 @@ test('wagon starts at car trunk, enforces extension cord limit, sets up within r
   assert.equal(w.stage, 'pulling');
 });
 
-test('outdoor courtyard power outlets work, raise wear multiplier, and risk rain-induced printer jams', () => {
-  const w = createCampingWagon(false);
+test('outdoor courtyard power outlets work, raise wear multiplier, and rain only happens on rainy evenings', () => {
+  // Dry evening (rng = 0.9 >= rainyEveningChance) -> never rains all night
+  const dryNight = createCampingWagon(true, () => 0.9);
+  assert.equal(dryNight.rainyEvening, false);
+  dryNight.rainTimer = 0.05;
+  assert.equal(Boolean(stepOutdoorWeather(dryNight, 0.1, () => 0.01).rainStarted), false);
+  assert.equal(dryNight.isRaining, false);
+
+  // Rainy evening (rng = 0.1 < rainyEveningChance) -> showers can roll in
+  const w = createCampingWagon(false, () => 0.1);
+  assert.equal(w.rainyEvening, true);
   w.stage = 'pulling';
   const outdoorOutlet = POWER_OUTLETS.find((o) => o.zone === 'outdoor')!;
   assert.equal(interactWithWagon(w, { x: outdoorOutlet.x, y: outdoorOutlet.y }).ok, true);
@@ -82,7 +91,7 @@ test('outdoor courtyard power outlets work, raise wear multiplier, and risk rain
   assert.equal(jammed.rainJammedPrinter, true);
 
   // Indoor station stays unaffected by rain
-  const indoor = createCampingWagon(true);
+  const indoor = createCampingWagon(true, () => 0.1);
   indoor.isRaining = true;
   indoor.rainTimer = 10;
   const dry = stepOutdoorWeather(indoor, WAGON_RULES.rainJamSec + 0.1, () => 0.5);
