@@ -778,6 +778,26 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* ── SUPPLY RUN BANNER: crystal-clear guidance for car trunk → workstation ── */}
+      {hud.wagonStage === 'parked' && hud.supplies && (hud.supplies.carrying || hud.supplies.jammed || hud.supplies.toner < 12 || hud.supplies.sheets < 3) && (
+        <div
+          dir="rtl"
+          className={`fixed left-1/2 -translate-x-1/2 top-14 z-30 pointer-events-none px-3.5 py-1.5 rounded-xl font-black text-xs sm:text-sm border-2 shadow-xl text-center ${
+            hud.supplies.carrying
+              ? 'bg-emerald-950/95 border-emerald-400 text-emerald-100'
+              : 'bg-amber-950/95 border-amber-400 text-amber-100 animate-pulse'
+          }`}
+        >
+          {hud.supplies.carrying
+            ? '📦 לקחת ציוד מהרכב! חזור לעמדת המגנטים (השולחן) — הפריקה מתבצעת אוטומטית 🖨️'
+            : hud.supplies.jammed
+            ? '⚠️ המדפסת נתקעה! צא לחניה אל תא המטען של הרכב (עקוב אחרי החץ) לקחת ערכת תיקון 🚗'
+            : hud.supplies.toner < 12
+            ? '🖨️ נגמר הטונר! צא לחניה אל תא המטען של הרכב (עקוב אחרי החץ) לקחת טונר חדש 🚗'
+            : '📄 נגמרו דפי המגנט! צא לחניה אל תא המטען של הרכב (עקוב אחרי החץ) לקחת חבילת דפים 🚗'}
+        </div>
+      )}
+
       {/* ── BOTTOM STRIP (center): contextual prompt + one-line toast ────────── */}
       {!isTouch && (toast || prompt || showCallGuests) && (
         <div className="mhud-bottom">

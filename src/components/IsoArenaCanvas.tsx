@@ -118,7 +118,7 @@ import { loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
 import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, resolveNaggingGuest, stepCampingWagon, stepOutdoorWeather, stepStationNagging } from '../game/campingWagon';
-import { drawRainOverlay, pushCampingWagon } from '../render/campingWagon';
+import { drawRainOverlay, drawSupplyRunHints, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
@@ -302,7 +302,7 @@ const WORKSTATION_CHAIR_POS = { x: WORKSTATION_POS.x - 18, y: WORKSTATION_POS.y 
 const STATION_INTERACTION_RADIUS = 95;
 const CAR_POS = PLAYER_CAR;
 const CAR_TRUNK_SPOT = PLAYER_CAR_TRUNK_SPOT;
-const CAR_TRUNK_RADIUS = 36;
+const CAR_TRUNK_RADIUS = 65;
 const movingHeads = getMovingHeads();
 const CUTTER_STAND_POS = { x: WORKSTATION_POS.x + 36, y: WORKSTATION_POS.y + 36 };
 const syncStationPos = (p: { x: number; y: number }) => { WORKSTATION_POS.x = p.x; WORKSTATION_POS.y = p.y; WORKSTATION_CHAIR_POS.x = p.x - 18; WORKSTATION_CHAIR_POS.y = p.y + 34; CUTTER_STAND_POS.x = p.x + 36; CUTTER_STAND_POS.y = p.y + 36; Object.assign(WORKSTATION_DESK_BOX, deskFootprint(WORKSTATION_POS)); };
@@ -3724,7 +3724,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         ctx.lineTo(originX + bdIso.x, originY + bdIso.y);
         ctx.stroke();
         ctx.setLineDash([]);
-      } else if (state.station.wagon.stationPlaced && (player.photosInCamera > 0 || player.photosOnComputer > 0 || player.uncutSheetsAtStation > 0 || player.cameraOnDesk) && !player.isNearStation) {
+      } else if (state.station.wagon.stationPlaced && (!isEmptyLoad(carried) || player.photosInCamera > 0 || player.photosOnComputer > 0 || player.uncutSheetsAtStation > 0 || player.cameraOnDesk) && !player.isNearStation) {
         const plIso = worldToIso(player.x, player.y, 12);
         const guideSpot = player.uncutSheetsAtStation > 0 ? CUTTER_STAND_POS : WORKSTATION_CHAIR_POS;
         const stIso = worldToIso(guideSpot.x, guideSpot.y, 18);
@@ -4208,34 +4208,21 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       // Ceiling-hung chandeliers, mirror spheres & fairy-light curtain always render above floor actors
       drawHallCeiling(ctx, originX, originY, discoBeatPhase / 2.8);
 
-      // Supplies hints: what he is carrying, and a pointer to the parking lot when the printer needs something
-      {
-        const pIso = worldToIso(player.x, player.y);
-        ctx.save();
-        ctx.textAlign = 'center';
-        if (!isEmptyLoad(carried)) {
-          ctx.font = '18px sans-serif';
-          ctx.fillText('📦', originX + pIso.x, originY + pIso.y - 128 + Math.sin(discoBeatPhase * 3) * 2);
-        }
-        const needsCar =
-          stateRef.current === 'playing' &&
-          isEmptyLoad(carried) &&
-          (supplies.jammed || supplies.toner < SUPPLY.tonerPerSheet * 2 || supplies.sheets < 3);
-        if (needsCar) {
-          const exitIso = worldToIso(HALL_EXIT.minX + 40, (HALL_EXIT.minY + HALL_EXIT.maxY) / 2, 60);
-          const bob = Math.sin(discoBeatPhase * 4) * 4;
-          ctx.globalAlpha = 0.75 + Math.sin(discoBeatPhase * 5) * 0.25;
-          ctx.font = 'bold 13px "Heebo", sans-serif';
-          ctx.direction = 'rtl';
-          ctx.lineWidth = 3.5;
-          ctx.strokeStyle = 'rgba(10, 8, 20, 0.85)';
-          const label = supplies.jammed ? '🚗 לרכב: ערכת תיקון' : supplies.toner < SUPPLY.tonerPerSheet * 2 ? '🚗 לרכב: טונר' : '🚗 לרכב: דפי מגנט';
-          ctx.strokeText(label, originX + exitIso.x, originY + exitIso.y + bob);
-          ctx.fillStyle = '#fbbf24';
-          ctx.fillText(label, originX + exitIso.x, originY + exitIso.y + bob);
-        }
-        ctx.restore();
-      }
+      drawSupplyRunHints(ctx, originX, originY, {
+        playing: stateRef.current === 'playing',
+        stationPlaced: state.station.wagon.stationPlaced,
+        player,
+        trunkPos: CAR_TRUNK_SPOT,
+        hallExitPos: { x: HALL_EXIT.minX + 40, y: (HALL_EXIT.minY + HALL_EXIT.maxY) / 2 },
+        stationPos: WORKSTATION_POS,
+        insideHall: insideHallFloor(player.x, player.y),
+        needsCar: isEmptyLoad(carried) && (supplies.jammed || supplies.toner < SUPPLY.tonerPerSheet * 2 || supplies.sheets < 3),
+        needLabelHe: supplies.jammed ? '🚗 לרכב: ערכת תיקון' : supplies.toner < SUPPLY.tonerPerSheet * 2 ? '🚗 לרכב: טונר' : '🚗 לרכב: דפי מגנט',
+        carrying: !isEmptyLoad(carried),
+        carriedLabelHe: describeLoadHe(carried),
+        carLoadProgress: carLoadTimer / SUPPLY.loadSec,
+        beatPhase: discoBeatPhase,
+      });
 
       drawGuestHearts(ctx, [...guests, ...vipCouple, ...arrival.guests.filter((g) => g.arrival?.state !== 'waiting')], moodBook, originX, originY, player, gameClock);
 

@@ -304,3 +304,142 @@ export function drawRainOverlay(
   }
   ctx.restore();
 }
+
+/**
+ * World-space guidance for supply runs (toner / magnet sheets / repair kit):
+ * - When the printer needs supplies: arrow around the photographer pointing to the car trunk + glowing
+ *   target ring & loading progress bar at the trunk.
+ * - While carrying supplies back: clear badge above the photographer + green arrow pointing to the workstation.
+ */
+export function drawSupplyRunHints(
+  ctx: CanvasRenderingContext2D,
+  originX: number,
+  originY: number,
+  opts: {
+    playing: boolean;
+    stationPlaced: boolean;
+    player: { x: number; y: number };
+    trunkPos: { x: number; y: number };
+    hallExitPos: { x: number; y: number };
+    stationPos: { x: number; y: number };
+    insideHall: boolean;
+    needsCar: boolean;
+    needLabelHe: string;
+    carrying: boolean;
+    carriedLabelHe: string;
+    carLoadProgress: number;
+    beatPhase: number;
+  }
+) {
+  if (!opts.playing || !opts.stationPlaced) return;
+  const pIso = worldToIso(opts.player.x, opts.player.y);
+  const px = originX + pIso.x;
+  const py = originY + pIso.y;
+  const pulse = 0.72 + 0.28 * Math.sin(opts.beatPhase * 4.5);
+
+  const drawDirectionArrow = (target: { x: number; y: number }, color: string, text: string) => {
+    const tIso = worldToIso(target.x, target.y);
+    const dx = originX + tIso.x - px;
+    const dy = originY + tIso.y - py;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 75) return;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const ax = px + ux * 58;
+    const ay = py - 24 + uy * 34;
+    const ang = Math.atan2(uy, ux);
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(ang);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#09090b';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = 'bold 9px "Heebo", sans-serif';
+    ctx.textAlign = 'center';
+    const pw = Math.max(76, Math.ceil(ctx.measureText(text).width) + 12);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(ax - pw / 2, ay - 22, pw, 15, [5]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(text, ax, ay - 11.5);
+    ctx.restore();
+  };
+
+  ctx.save();
+  ctx.textAlign = 'center';
+
+  if (opts.carrying) {
+    // Carrying badge above photographer + green arrow pointing back to workstation
+    const bob = Math.sin(opts.beatPhase * 3.5) * 2.5;
+    const badge = `📦 ${opts.carriedLabelHe} ← חזור לעמדה!`;
+    ctx.font = 'bold 9.5px "Heebo", sans-serif';
+    const bw = Math.max(118, Math.ceil(ctx.measureText(badge).width) + 16);
+    ctx.fillStyle = 'rgba(6, 78, 59, 0.94)';
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(px - bw / 2, py - 140 + bob, bw, 17, [6]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillText(badge, px, py - 128 + bob);
+
+    drawDirectionArrow(opts.stationPos, '#4ade80', '🖨️ לעמדת המגנטים');
+  } else if (opts.needsCar) {
+    // Directional arrow from photographer toward car (via hall exit when inside)
+    const navTarget = opts.insideHall ? opts.hallExitPos : opts.trunkPos;
+    drawDirectionArrow(navTarget, '#fbbf24', opts.needLabelHe);
+
+    // Glowing ring + instruction/progress bar at the car trunk
+    const trIso = worldToIso(opts.trunkPos.x, opts.trunkPos.y, 0);
+    const tx = originX + trIso.x;
+    const ty = originY + trIso.y;
+    ctx.strokeStyle = '#fbbf24';
+    ctx.fillStyle = `rgba(251, 191, 36, ${(0.2 * pulse).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, 38, 19, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const label = opts.carLoadProgress > 0
+      ? `📦 לוקח מהרכב... ${Math.round(opts.carLoadProgress * 100)}%`
+      : `🚗 עמוד כאן ליד תא המטען`;
+    ctx.font = 'bold 9.5px "Heebo", sans-serif';
+    const lw = Math.max(115, Math.ceil(ctx.measureText(label).width) + 16);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(tx - lw / 2, ty - 42, lw, 17, [5]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(label, tx, ty - 30.5);
+
+    if (opts.carLoadProgress > 0) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(tx - 36, ty - 21, 72, 6);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(tx - 35, ty - 20, 70 * Math.min(1, opts.carLoadProgress), 4);
+    }
+  }
+  ctx.restore();
+}
