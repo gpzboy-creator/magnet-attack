@@ -8,6 +8,7 @@ import {
   handleCanvasTouchStart,
   mapJoystickVector,
   shouldRestartOnKeyR,
+  updateFloatingJoystick,
 } from './canvasInput.ts';
 
 test('multi-touch: right-side shoot touch works while left-side joystick touch is active', () => {
@@ -86,4 +87,15 @@ test('KeyR only restarts on paused or gameover, never during active gameplay', (
   assert.equal(shouldRestartOnKeyR('title'), false);
   assert.equal(shouldRestartOnKeyR('paused'), true);
   assert.equal(shouldRestartOnKeyR('gameover'), true);
+});
+
+test('updateFloatingJoystick slides origin behind thumb when dragged past radius so reversal is instant', () => {
+  // Dragging far right (100 -> 220 with radius 48) pulls origin to 172 and keeps full right output
+  const dragRight = updateFloatingJoystick(100, 300, 220, 300, 48, 0.14);
+  assert.ok(Math.abs(dragRight.originX - 172) < 1e-6);
+  assert.ok(Math.abs(dragRight.moveX - 1) < 1e-6);
+
+  // Immediately pulling back slightly left of the followed origin (172 -> 140) reverses right away
+  const reverse = updateFloatingJoystick(dragRight.originX, dragRight.originY, 140, 300, 48, 0.14);
+  assert.ok(reverse.moveX < -0.4, 'reverses direction immediately without dragging back to 100');
 });

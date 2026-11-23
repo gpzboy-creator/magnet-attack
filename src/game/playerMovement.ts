@@ -6,6 +6,7 @@
 import {
   ISO_DIRECTION_SCREEN_ANGLE,
   angleToIsoDirection,
+  worldToIso,
 } from './rules.ts';
 import type { IsoDirection } from './spriteExtractor.ts';
 
@@ -143,4 +144,119 @@ export function resolvePhotographerFacing(params: {
     direction: angleToIsoDirection(pointerAimAngle),
     aimScreenAngle: pointerAimAngle,
   };
+}
+
+/**
+ * Computes the camera's target iso offset with gentle lookahead in the photographer's velocity
+ * direction so the player always sees ahead of where they are walking.
+ */
+export function computeCameraTarget(
+  playerX: number,
+  playerY: number,
+  vx: number,
+  vy: number,
+  lookaheadPx = 28
+): { x: number; y: number } {
+  const targetIso = worldToIso(playerX, playerY);
+  const outsideK = Math.max(0, Math.min(1, (playerX - 360) / 220));
+  const follow = 0.55 + 0.45 * outsideK;
+
+  const velIso = worldToIso(vx, vy);
+  const velScreenSpeed = Math.hypot(velIso.x, velIso.y);
+  const lookScale = Math.min(1, velScreenSpeed / 220) * lookaheadPx * (0.6 + 0.4 * outsideK);
+  const lookX = velScreenSpeed > 1 ? (velIso.x / velScreenSpeed) * lookScale : 0;
+  const lookY = velScreenSpeed > 1 ? (velIso.y / velScreenSpeed) * lookScale : 0;
+
+  return {
+    x: targetIso.x * follow + lookX,
+    y: targetIso.y * follow + lookY,
+  };
+}
+
+export interface AutoAimTarget {
+  x: number;
+  y: number;
+  isVip?: boolean;
+  wantsPhoto?: boolean;
+  unphotographed?: boolean;
+}
+
+/**
+ * Soft Auto-Aim for the mobile virtual shoot button: picks the best target within `maxRange`
+ * inside a forward cone (<= 65°) or very close nearby (<= 95 units) so mobile players don't have
+ * to pixel-aim with a thumb while walking. Returns screen-space aim angle, or null if none.
+ */
+export function findSoftAutoAimAngle(
+  playerX: number,
+  playerY: number,
+  currentAimAngle: number,
+  maxRange: number,
+  targets: readonly AutoAimTarget[]
+): number | null {
+  const pIso = worldToIso(playerX, playerY);
+  let bestScore = Infinity;
+  let bestAngle: number | null = null;
+
+  for (const t of targets) {
+    const dist = Math.hypot(t.x - playerX, t.y - playerY);
+    if (dist < 4 || dist > maxRange) continue;
+
+    const tIso = worldToIso(t.x, t.y);
+    const angle = Math.atan2(tIso.y - pIso.y, tIso.x - pIso.x);
+    const diff = Math.abs(shortestAngleDiff(angle, currentAimAngle));
+
+    // Only snap within a generous forward cone, unless the target is right next to the photographer
+    if (diff > 1.15 && dist > 95) continue;
+
+    // Lower score = higher priority
+    let score = dist + diff * 75;
+    if (t.isVip) score -= 55;
+    if (t.wantsPhoto) score -= 45;
+    if (t.unphotographed) score -= 25;
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestAngle = angle;
+    }
+  }
+
+  return bestAngle;
+}
+
+/** Convenience wrapper that extracts AutoAimTargets from live actors and snaps facing when matched. */
+export function applyMobileSoftAutoAim(params: {
+  enabled: boolean;
+  playerX: number;
+  playerY: number;
+  currentAimAngle: number;
+  currentDir: IsoDirection;
+  maxRange: number;
+  vipCouple: ReadonlyArray<{ x: number; y: number }>;
+  guests: ReadonlyArray<{ x: number; y: number; wantsPhotoTimer: number; photoCount: number }>;
+  arrivalGuests: ReadonlyArray<{ x: number; y: number; wantsPhotoTimer: number; photoCount: number; arrival?: { state: string } }>;
+}): { aimScreenAngle: number; direction: IsoDirection } {
+  if (!params.enabled) {
+    return { aimScreenAngle: params.currentAimAngle, direction: params.currentDir };
+  }
+  const targets: AutoAimTarget[] = [];
+  for (const m of params.vipCouple) targets.push({ x: m.x, y: m.y, isVip: true });
+  for (const g of params.guests) {
+    targets.push({ x: g.x, y: g.y, wantsPhoto: g.wantsPhotoTimer > 0, unphotographed: g.photoCount === 0 });
+  }
+  for (const g of params.arrivalGuests) {
+    if (g.arrival && g.arrival.state !== 'waiting') {
+      targets.push({ x: g.x, y: g.y, wantsPhoto: g.wantsPhotoTimer > 0, unphotographed: g.photoCount === 0 });
+    }
+  }
+  const angle = findSoftAutoAimAngle(
+    params.playerX,
+    params.playerY,
+    params.currentAimAngle,
+    params.maxRange,
+    targets
+  );
+  if (angle === null) {
+    return { aimScreenAngle: params.currentAimAngle, direction: params.currentDir };
+  }
+  return { aimScreenAngle: angle, direction: angleToIsoDirection(angle) };
 }

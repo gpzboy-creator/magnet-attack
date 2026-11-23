@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { mapJoystickVector } from '../game/canvasInput';
+import { updateFloatingJoystick } from '../game/canvasInput';
 
 export type WeaponMode = 'pulse' | 'scatter';
 
@@ -32,6 +32,8 @@ interface MobileControlsProps {
 }
 
 const JOYSTICK_RADIUS = 48;
+const BASE_DIAMETER = JOYSTICK_RADIUS * 2 + 30;
+const BASE_HALF = BASE_DIAMETER / 2;
 
 export const MobileControls = React.memo<MobileControlsProps>(({
   virtualInputRef,
@@ -53,10 +55,12 @@ export const MobileControls = React.memo<MobileControlsProps>(({
   const [isDragging, setIsDragging] = useState(false);
   const [activeDpadDirs, setActiveDpadDirs] = useState<{ [key: string]: boolean }>({});
 
+  const zoneRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const activePointerId = useRef<number | null>(null);
   const baseCenterRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const zoneRectRef = useRef<DOMRect | null>(null);
 
   // Reset virtual input on unmount
   useEffect(() => {
@@ -75,34 +79,64 @@ export const MobileControls = React.memo<MobileControlsProps>(({
     }
   };
 
-  // Handle pointer down on joystick base
-  const handleJoystickPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activePointerId.current !== null) return;
-    activePointerId.current = e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setIsDragging(true);
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    baseCenterRef.current = { x: centerX, y: centerY };
-
-    updateJoystickPos(e.clientX, e.clientY);
+  const setBasePosition = (clientX: number, clientY: number) => {
+    const rect = zoneRectRef.current;
+    if (!baseRef.current || !rect) return;
+    const localX = clientX - rect.left - BASE_HALF;
+    const localY = clientY - rect.top - BASE_HALF;
+    baseRef.current.style.left = `${localX}px`;
+    baseRef.current.style.top = `${localY}px`;
+    baseRef.current.style.bottom = 'auto';
   };
 
-  const updateJoystickPos = (clientX: number, clientY: number) => {
-    const dx = clientX - baseCenterRef.current.x;
-    const dy = clientY - baseCenterRef.current.y;
-    const mapped = mapJoystickVector(dx, dy, JOYSTICK_RADIUS);
+  const resetBaseToRest = () => {
+    if (!baseRef.current) return;
+    baseRef.current.style.left = '16px';
+    baseRef.current.style.top = 'auto';
+    baseRef.current.style.bottom = '16px';
+  };
 
-    setKnobTransform(mapped.knobX, mapped.knobY);
-    virtualInputRef.current.moveX = mapped.moveX;
-    virtualInputRef.current.moveY = mapped.moveY;
+  // Floating joystick: touch anywhere in the left movement zone to spawn the stick under your thumb
+  const handleJoystickPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerId.current !== null) return;
+    e.stopPropagation();
+    activePointerId.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    zoneRectRef.current = e.currentTarget.getBoundingClientRect();
+    setIsDragging(true);
+
+    baseCenterRef.current = { x: e.clientX, y: e.clientY };
+    setBasePosition(e.clientX, e.clientY);
+    setKnobTransform(0, 0);
+    virtualInputRef.current.moveX = 0;
+    virtualInputRef.current.moveY = 0;
   };
 
   const handleJoystickPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== activePointerId.current) return;
-    updateJoystickPos(e.clientX, e.clientY);
+    const rect = zoneRectRef.current;
+    const bounds = rect
+      ? {
+          minX: rect.left + 20,
+          maxX: rect.right - 20,
+          minY: rect.top + 20,
+          maxY: rect.bottom - 20,
+        }
+      : undefined;
+    const step = updateFloatingJoystick(
+      baseCenterRef.current.x,
+      baseCenterRef.current.y,
+      e.clientX,
+      e.clientY,
+      JOYSTICK_RADIUS,
+      0.14,
+      bounds
+    );
+    baseCenterRef.current = { x: step.originX, y: step.originY };
+    setBasePosition(step.originX, step.originY);
+    setKnobTransform(step.knobX, step.knobY);
+    virtualInputRef.current.moveX = step.moveX;
+    virtualInputRef.current.moveY = step.moveY;
   };
 
   const handleJoystickPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -114,6 +148,7 @@ export const MobileControls = React.memo<MobileControlsProps>(({
     }
     activePointerId.current = null;
     setIsDragging(false);
+    resetBaseToRest();
     setKnobTransform(0, 0);
     virtualInputRef.current.moveX = 0;
     virtualInputRef.current.moveY = 0;
@@ -198,10 +233,71 @@ export const MobileControls = React.memo<MobileControlsProps>(({
       className="fixed inset-x-0 bottom-0 pointer-events-none select-none z-20 pb-4 px-3 sm:px-6 flex items-end justify-between"
       style={{ touchAction: 'none' }}
     >
-      {/* Left: Virtual Joystick or D-Pad */}
-      <div className="flex flex-col items-center pointer-events-auto">
+      {/* Left: Floating Analog Joystick Zone or D-Pad */}
+      <div className="flex flex-col items-start pointer-events-none">
+        {controlMode === 'analog' && (
+          <div
+            ref={zoneRef}
+            data-testid="floating-joystick-zone"
+            onPointerDown={handleJoystickPointerDown}
+            onPointerMove={handleJoystickPointerMove}
+            onPointerUp={handleJoystickPointerUp}
+            onPointerCancel={handleJoystickPointerUp}
+            className="fixed left-0 bottom-0 pointer-events-auto"
+            style={{
+              width: '45vw',
+              height: '65vh',
+              touchAction: 'none',
+            }}
+          >
+            {/* Floating Joystick Base (rests subtly in bottom-left; spawns & follows under thumb) */}
+            <div
+              ref={baseRef}
+              data-testid="virtual-joystick-base"
+              className={`absolute rounded-full border-3 border-amber-400/60 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center shadow-2xl pointer-events-none transition-opacity ${
+                isDragging ? 'opacity-100 shadow-amber-500/40 ring-4 ring-amber-400/30' : 'opacity-55'
+              }`}
+              style={{
+                left: '16px',
+                bottom: '16px',
+                width: `${BASE_DIAMETER}px`,
+                height: `${BASE_DIAMETER}px`,
+              }}
+            >
+              {/* Direction hints on the base ring */}
+              <span className="absolute top-1.5 text-amber-300/60 text-[11px] font-mono select-none">▲</span>
+              <span className="absolute bottom-1.5 text-amber-300/60 text-[11px] font-mono select-none">▼</span>
+              <span className="absolute left-1.5 text-amber-300/60 text-[11px] font-mono select-none">◀</span>
+              <span className="absolute right-1.5 text-amber-300/60 text-[11px] font-mono select-none">▶</span>
+
+              {/* Inner guideline circles */}
+              <div className="w-16 h-16 rounded-full border border-dashed border-amber-400/30 pointer-events-none" />
+
+              {/* Draggable Knob (moved via DOM ref for 0 React re-renders while dragging) */}
+              <div
+                ref={knobRef}
+                data-testid="virtual-joystick-knob"
+                className="absolute w-14 h-14 rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 border-2 border-stone-950 shadow-lg flex items-center justify-center pointer-events-none will-change-transform"
+                style={{
+                  transform: 'translate3d(0px, 0px, 0px)',
+                  transition: isDragging ? 'none' : 'transform 0.14s ease-out',
+                  boxShadow: isDragging
+                    ? '0 0 16px rgba(251, 191, 36, 0.9), inset 0 2px 4px rgba(255, 255, 255, 0.6)'
+                    : '0 4px 8px rgba(0,0,0,0.5)',
+                }}
+              >
+                <div className="w-4 h-4 rounded-full bg-stone-950/60 border border-amber-200/50" />
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Toggle Mode: Analog Stick vs D-Pad */}
-        <div className="mb-2 flex items-center gap-1 bg-stone-950/80 backdrop-blur-sm border border-amber-500/40 rounded-full px-2 py-0.5 shadow-md">
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="relative z-20 mb-2 flex items-center gap-1 bg-stone-950/80 backdrop-blur-sm border border-amber-500/40 rounded-full px-2 py-0.5 shadow-md pointer-events-auto"
+          style={controlMode === 'analog' ? { marginBottom: `${BASE_DIAMETER + 12}px` } : undefined}
+        >
           <button
             type="button"
             onClick={() => setControlMode('analog')}
@@ -226,54 +322,11 @@ export const MobileControls = React.memo<MobileControlsProps>(({
           </button>
         </div>
 
-        {controlMode === 'analog' ? (
-          /* Analog Touch Joystick */
-          <div
-            ref={baseRef}
-            data-testid="virtual-joystick-base"
-            onPointerDown={handleJoystickPointerDown}
-            onPointerMove={handleJoystickPointerMove}
-            onPointerUp={handleJoystickPointerUp}
-            onPointerCancel={handleJoystickPointerUp}
-            className={`relative rounded-full border-3 border-amber-400/60 bg-stone-950/75 backdrop-blur-sm flex items-center justify-center shadow-2xl transition-shadow ${
-              isDragging ? 'shadow-amber-500/40 ring-4 ring-amber-400/30' : ''
-            }`}
-            style={{
-              width: `${JOYSTICK_RADIUS * 2 + 30}px`,
-              height: `${JOYSTICK_RADIUS * 2 + 30}px`,
-              touchAction: 'none',
-            }}
-          >
-            {/* Direction hints on the base ring */}
-            <span className="absolute top-1.5 text-amber-300/60 text-[11px] font-mono select-none">▲</span>
-            <span className="absolute bottom-1.5 text-amber-300/60 text-[11px] font-mono select-none">▼</span>
-            <span className="absolute left-1.5 text-amber-300/60 text-[11px] font-mono select-none">◀</span>
-            <span className="absolute right-1.5 text-amber-300/60 text-[11px] font-mono select-none">▶</span>
-
-            {/* Inner guideline circles */}
-            <div className="w-16 h-16 rounded-full border border-dashed border-amber-400/30 pointer-events-none" />
-
-            {/* Draggable Knob (moved via DOM ref for 0 React re-renders while dragging) */}
-            <div
-              ref={knobRef}
-              data-testid="virtual-joystick-knob"
-              className="absolute w-14 h-14 rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 border-2 border-stone-950 shadow-lg flex items-center justify-center pointer-events-none will-change-transform"
-              style={{
-                transform: 'translate3d(0px, 0px, 0px)',
-                transition: isDragging ? 'none' : 'transform 0.14s ease-out',
-                boxShadow: isDragging
-                  ? '0 0 16px rgba(251, 191, 36, 0.9), inset 0 2px 4px rgba(255, 255, 255, 0.6)'
-                  : '0 4px 8px rgba(0,0,0,0.5)',
-              }}
-            >
-              <div className="w-4 h-4 rounded-full bg-stone-950/60 border border-amber-200/50" />
-            </div>
-          </div>
-        ) : (
+        {controlMode === 'dpad' && (
           /* 4-Way D-Pad Buttons for precision */
           <div
             data-testid="virtual-dpad-grid"
-            className="grid grid-cols-3 gap-1 bg-stone-950/80 backdrop-blur-sm p-1.5 rounded-2xl border-2 border-amber-500/50 shadow-2xl"
+            className="relative z-20 grid grid-cols-3 gap-1 bg-stone-950/80 backdrop-blur-sm p-1.5 rounded-2xl border-2 border-amber-500/50 shadow-2xl pointer-events-auto"
             style={{ touchAction: 'none' }}
           >
             <div />

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   angleToIsoDirectionWithHysteresis,
+  computeCameraTarget,
   constrainToWalkable,
+  findSoftAutoAimAngle,
   insideHallFloor,
   resolvePhotographerFacing,
   settlePosition,
@@ -75,4 +77,27 @@ test('stopping on mobile touch keeps the walking direction instead of snapping t
     currentDir: 'SW',
   });
   assert.equal(mouseRes.direction, 'E');
+});
+
+test('computeCameraTarget shifts slightly ahead of movement velocity and settles when stopped', () => {
+  const still = computeCameraTarget(600, 200, 0, 0);
+  const movingEast = computeCameraTarget(600, 200, 150, -150); // screen-right in iso
+  assert.ok(movingEast.x > still.x + 15, 'camera looks ahead in screen-right direction');
+});
+
+test('findSoftAutoAimAngle snaps to a nearby forward target and ignores distant rear targets', () => {
+  // Facing screen-right (angle 0); target at (+80, -80) is directly screen-right (dist ~113)
+  const forward = findSoftAutoAimAngle(0, 0, 0, 200, [{ x: 80, y: -80, unphotographed: true }]);
+  assert.ok(forward !== null && Math.abs(forward) < 0.05);
+
+  // Target far behind (screen-left at -120, +120, dist ~170 > 95) is ignored
+  const behind = findSoftAutoAimAngle(0, 0, 0, 200, [{ x: -120, y: 120 }]);
+  assert.equal(behind, null);
+
+  // VIP / photo-requesting target takes priority over an already-photographed regular guest at similar range
+  const chosen = findSoftAutoAimAngle(0, 0, 0, 200, [
+    { x: 90, y: -60, unphotographed: false },
+    { x: 95, y: -95, isVip: true },
+  ]);
+  assert.ok(chosen !== null && Math.abs(chosen) < 0.05, 'prefers the VIP target');
 });

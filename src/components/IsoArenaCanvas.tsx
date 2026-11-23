@@ -29,7 +29,9 @@ import {
   getWorkstationSheetProgress,
   isoToWorld,
   PLAYER_ACCEL_RATE,
+  PLAYER_BASE_SPEED,
   PLAYER_DASH_RATE,
+  PLAYER_DASH_SPEED,
   PLAYER_DECEL_RATE,
   approachVelocity,
   moveTowardPoint,
@@ -127,7 +129,7 @@ import { COUPLE_ROAM_SPOTS, createCoupleHall, isCoupleAtChuppah } from '../game/
 import { runSystems } from '../game/systems';
 import { createDrinkWaiters, trayBump, trayBumpMessage } from '../game/drinkWaiters';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
-import { constrainToWalkable, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
+import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
 import { drawGuestHearts } from '../render/guestHearts';
 import { drawBallroomVignette } from '../render/vignette';
@@ -2372,7 +2374,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             player.isNearStation = true;
           } else {
             const isDashing = player.dashActiveTimer > 0;
-            const moveSpeed = (isDashing ? 380 : 165) * sneakerBoost;
+            const moveSpeed = (isDashing ? PLAYER_DASH_SPEED : PLAYER_BASE_SPEED) * sneakerBoost;
             const targetVx = normMoveX * moveSpeed;
             const targetVy = normMoveY * moveSpeed;
             // Smooth acceleration / deceleration instead of instant start & stop
@@ -2483,21 +2485,14 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             input.keysHeld.has('KeyF') ||
             Boolean(vInput?.isShooting);
 
-          const facing = resolvePhotographerFacing({
-            isSeated: player.isSeatedAtStation, wantsShoot, isMoving: moveResult.isMoving, moveScreenAngle: moveResult.screenAngle,
-            mouseDown: input.mouseDown, pointerAimActive: input.pointerAimActive, virtualShooting: Boolean(vInput?.isShooting),
-            pointerAimAngle, currentDir: player.direction,
-          });
-          player.direction = facing.direction;
-          const aimScreenAngle = facing.aimScreenAngle;
-
-          {
-            // Remember where the camera points (attention seekers plant themselves in front of the lens)
-            const aw = isoToWorld(Math.cos(aimScreenAngle), Math.sin(aimScreenAngle));
-            const al = Math.hypot(aw.x, aw.y) || 1;
-            lastAimWX = aw.x / al;
-            lastAimWY = aw.y / al;
-          }
+          const facing = resolvePhotographerFacing({ isSeated: player.isSeatedAtStation, wantsShoot, isMoving: moveResult.isMoving, moveScreenAngle: moveResult.screenAngle, mouseDown: input.mouseDown, pointerAimActive: input.pointerAimActive, virtualShooting: Boolean(vInput?.isShooting), pointerAimAngle, currentDir: player.direction });
+          const aimed = applyMobileSoftAutoAim({ enabled: Boolean(vInput?.isShooting) && !input.mouseDown, playerX: player.x, playerY: player.y, currentAimAngle: facing.aimScreenAngle, currentDir: facing.direction, maxRange: 210 * (1 + upgradeLevels.pro_sdcard * 0.15), vipCouple, guests, arrivalGuests: arrival.guests });
+          player.direction = aimed.direction;
+          const aimScreenAngle = aimed.aimScreenAngle;
+          const aw = isoToWorld(Math.cos(aimScreenAngle), Math.sin(aimScreenAngle));
+          const al = Math.hypot(aw.x, aw.y) || 1;
+          lastAimWX = aw.x / al;
+          lastAimWY = aw.y / al;
 
           player.shootCooldown = Math.max(0, player.shootCooldown - simDt);
           player.shootAnimTimer = Math.max(0, player.shootAnimTimer - simDt);
@@ -3353,13 +3348,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           }
         }
 
-        const targetIso = worldToIso(player.x, player.y);
-        // Inside the hall the camera keeps the room framed; outside it follows the photographer fully
-        const outsideK = Math.max(0, Math.min(1, (player.x - 360) / 220));
-        const follow = 0.55 + 0.45 * outsideK;
+        const camTarget = computeCameraTarget(player.x, player.y, player.vx, player.vy);
         const camAlpha = 1 - Math.exp(-8.5 * dt);
-        camX += (targetIso.x * follow - camX) * camAlpha;
-        camY += (targetIso.y * follow - camY) * camAlpha;
+        camX += (camTarget.x - camX) * camAlpha;
+        camY += (camTarget.y - camY) * camAlpha;
       }
 
       // Update Flying Magnets

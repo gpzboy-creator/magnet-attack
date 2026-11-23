@@ -79,6 +79,60 @@ export function mapJoystickVector(
   };
 }
 
+export interface FloatingJoystickBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+/**
+ * Floating + Follow virtual joystick step:
+ * If the thumb drifts past `radius`, the joystick base smoothly slides behind it so reversing
+ * direction is always instant without needing to drag all the way back across the screen.
+ */
+export function updateFloatingJoystick(
+  originX: number,
+  originY: number,
+  pointerX: number,
+  pointerY: number,
+  radius: number,
+  deadzone = 0.14,
+  bounds?: FloatingJoystickBounds
+): {
+  originX: number;
+  originY: number;
+  knobX: number;
+  knobY: number;
+  moveX: number;
+  moveY: number;
+} {
+  let nextOriginX = originX;
+  let nextOriginY = originY;
+  const dx = pointerX - originX;
+  const dy = pointerY - originY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > radius && radius > 0) {
+    nextOriginX = pointerX - (dx / dist) * radius;
+    nextOriginY = pointerY - (dy / dist) * radius;
+    if (bounds) {
+      nextOriginX = Math.max(bounds.minX, Math.min(bounds.maxX, nextOriginX));
+      nextOriginY = Math.max(bounds.minY, Math.min(bounds.maxY, nextOriginY));
+    }
+  }
+  const mapped = mapJoystickVector(
+    pointerX - nextOriginX,
+    pointerY - nextOriginY,
+    radius,
+    deadzone
+  );
+  return {
+    originX: nextOriginX,
+    originY: nextOriginY,
+    ...mapped,
+  };
+}
+
 /**
  * Multi-touch safe touchstart: tracks the right-side shooting finger by identifier so a left-thumb
  * virtual joystick touch never blocks or hijacks tap-to-shoot.

@@ -184,10 +184,14 @@ export function computeCombinedMovementVector(
   // Calculate screen-space angle for character orientation
   const screenAngle = Math.atan2(moveIsoY, moveIsoX);
   const moveMagnitude = Math.min(1.0, rawJoyMag);
+  // Isometric 2:1 projection compresses vertical screen travel by 0.5x; gently boost vertical
+  // world speed (1.0x horizontal → 1.28x vertical) so walking up/down feels light, not sluggish.
+  const sinY = Math.sin(screenAngle);
+  const isoVerticalBoost = 1 + 0.28 * sinY * sinY;
 
   return {
-    normMoveX: (worldMove.x / moveLen) * moveMagnitude,
-    normMoveY: (worldMove.y / moveLen) * moveMagnitude,
+    normMoveX: (worldMove.x / moveLen) * moveMagnitude * isoVerticalBoost,
+    normMoveY: (worldMove.y / moveLen) * moveMagnitude * isoVerticalBoost,
     moveMagnitude,
     screenAngle,
     isMoving: true,
@@ -1186,6 +1190,9 @@ export function computePartyJoyTick(params: {
 // PHOTOGRAPHER MOVEMENT JUICE & CAMERA-FACING HELPERS
 // ============================================================================
 
+/** Base walking & dash speeds (world units/sec) tuned for responsive traversal of the venue. */
+export const PLAYER_BASE_SPEED = 205;
+export const PLAYER_DASH_SPEED = 420;
 /** Velocity response rates (1/sec) — higher = snappier. */
 export const PLAYER_ACCEL_RATE = 15;
 export const PLAYER_DECEL_RATE = 11;
