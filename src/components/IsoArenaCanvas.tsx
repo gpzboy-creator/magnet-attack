@@ -140,6 +140,7 @@ import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultip
 import { applyManagerPrank, type PrankHost } from '../game/managerPranks';
 import { createFlyingMagnetPool, createFlyingThumbPool } from '../game/flyingMagnets';
 import { drawFloorPetals } from '../render/floorPetals';
+import { createTimeoutPool } from './timeoutPool';
 import type { Drawable } from '../render/drawable';
 import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
 import { computePhotographerReport } from '../game/photographerReport';
@@ -642,21 +643,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
     const { thumbs: flyingThumbs, spawn: spawnFlyingThumb } = createFlyingThumbPool(); // flyingMagnets.ts
     const { magnets: flyingMagnets, spawn: spawnFlyingMagnet } = createFlyingMagnetPool(); // flyingMagnets.ts
 
-    // Track active timeouts so they can be cleanly cancelled on wave reset or unmount
-    let activeTimeouts: number[] = [];
-    const scheduleTimeout = (fn: () => void, delayMs: number) => {
-      const id = window.setTimeout(() => {
-        activeTimeouts = activeTimeouts.filter((t) => t !== id);
-        fn();
-      }, delayMs);
-      activeTimeouts.push(id);
-    };
-    const clearAllTimeouts = () => {
-      for (const id of activeTimeouts) {
-        window.clearTimeout(id);
-      }
-      activeTimeouts = [];
-    };
+    const { schedule: scheduleTimeout, clearAll: clearAllTimeouts } = createTimeoutPool(); // cancelled on wave reset / unmount (timeoutPool.ts)
 
     let playerLastSafe = { x: 0, y: 0 }; // last walkable spot (playerMovement.ts falls back to it)
     const player = {
