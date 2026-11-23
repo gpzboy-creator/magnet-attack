@@ -112,6 +112,8 @@ import { pushHallTables } from '../render/hallTables';
 import { pushReceptionBar } from '../render/receptionBar';
 import { loadParkedCarImages, pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
+import { pushNapkinCleaner } from '../render/napkinCleaner';
+import { createNapkinCleaner, stepNapkinCleaner } from '../game/napkinCleaner';
 import { loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
@@ -1515,7 +1517,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState();
+      state.station.board = createMagnetBoardState(); state.guests.cleaner = createNapkinCleaner(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2109,6 +2111,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
       discoBeatPhase += dt * 2.8;
       updateDj(djState, dt, isDancePhase(state.evening.phase), () => DJ_DANCE_TARGETS[Math.floor(Math.random() * DJ_DANCE_TARGETS.length)]);
+      stepNapkinCleaner(state.guests.cleaner, djState.napkins, dt);
       // Squash & stretch settles back to 1 on a damped spring (slight wobble = more life)
       const springX = stepScaleSpring(player.scaleX, player.scaleVelX, dt);
       const springY = stepScaleSpring(player.scaleY, player.scaleVelY, dt);
@@ -2117,19 +2120,12 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.scaleY = springY.scale;
       player.scaleVelY = springY.velocity;
       cameraTrauma = Math.max(0, cameraTrauma - dt * 2.5);
-
-      if (player.ghostJoy > player.partyJoy) {
-        player.ghostJoy = Math.max(player.partyJoy, player.ghostJoy - dt * 20);
-      }
-
+      if (player.ghostJoy > player.partyJoy) player.ghostJoy = Math.max(player.partyJoy, player.ghostJoy - dt * 20);
       if (player.stationFeedbackTimer > 0) {
         player.stationFeedbackTimer = Math.max(0, player.stationFeedbackTimer - dt);
         if (player.stationFeedbackTimer === 0) player.stationFeedbackText = null;
       }
-
-      if (player.stationActionTimer > 0) {
-        player.stationActionTimer = Math.max(0, player.stationActionTimer - dt);
-      }
+      if (player.stationActionTimer > 0) player.stationActionTimer = Math.max(0, player.stationActionTimer - dt);
       tickPrinter(dt); // the printer works on its own, the cutter while he stands at it (printQueue.ts)
       if (player.transferAnimTimer > 0) {
         player.transferAnimTimer = Math.max(0, player.transferAnimTimer - dt);
@@ -3440,7 +3436,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       // 2A-3. Raised DJ Stage, Giant Animated LED Video Wall, DJ character & Cyan LED Booth (render/djSet.ts)
       pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25);
 
-      pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor (render/djNapkins.ts)
+      pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor until swept (render/djNapkins.ts)
+      pushNapkinCleaner(drawables, ctx, originX, originY, state.guests.cleaner); // venue cleaner with broom (render/napkinCleaner.ts)
 
       // 2B. Banquet tables (src/render/hallTables.ts)
       pushHallTables(drawables, ctx, originX, originY, BANQUET_TABLES);

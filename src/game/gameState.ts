@@ -11,6 +11,7 @@ import type { DrinkGuest, DrinkWaiter } from './drinkWaiters.ts';
 import type { VipEventState } from './rules.ts';
 import type { EventPhaseId } from './eventPhases.ts';
 import { createMagnetBoardState, type MagnetBoardState } from './magnetBoardPlacement.ts';
+import { createNapkinCleaner, type NapkinCleanerState } from './napkinCleaner.ts';
 
 /** The evening: event phase, dance set clock, VIP moments. (score, waves: still in IsoArenaCanvas.tsx) */
 export interface EveningState {
@@ -52,6 +53,8 @@ export interface GuestsState {
   airBreakTimer: number;
   /** The drink waiters (drinkWaiters.ts); created per wave by createDrinkWaiters. */
   waiters: DrinkWaiter[];
+  /** Venue cleaner who sweeps up DJ napkins from the dance floor (napkinCleaner.ts). */
+  cleaner: NapkinCleanerState;
 }
 
 /** The magnet workstation and board: movable board position/carry state. (print queue & sheets: still in IsoArenaCanvas.tsx) */
@@ -75,7 +78,7 @@ export function createGameState(): GameState {
   return {
     evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5 },
     photographer: {},
-    guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [] },
+    guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [], cleaner: createNapkinCleaner() },
     station: { board: createMagnetBoardState() },
     supplies: {},
   };

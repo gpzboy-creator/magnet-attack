@@ -193,10 +193,8 @@ function placeNapkin(n: Napkin) {
   n.flutter = 0.3 + 0.7 * Math.abs(Math.cos(t * n.swayFreq * 1.3 + n.phase));
 }
 
-/** Advance napkins; returns the ones still alive. */
+/** Advance napkins; landed napkins stay on the floor until swept by the cleaner (capped at 160 for safety). */
 export function stepNapkins(list: Napkin[], dt: number): Napkin[] {
-  const { lieSec, fadeSec } = DJ_NAPKINS;
-  const alive: Napkin[] = [];
   for (const n of list) {
     if (n.landedFor < 0) {
       n.t += dt;
@@ -209,15 +207,13 @@ export function stepNapkins(list: Napkin[], dt: number): Napkin[] {
     } else {
       n.landedFor += dt;
     }
-    if (n.landedFor < lieSec + fadeSec) alive.push(n);
   }
-  return alive;
+  return list.length > 160 ? list.slice(list.length - 160) : list;
 }
 
-/** 0..1 opacity of a napkin (fades out at the end of its life on the floor). */
-export function napkinAlpha(n: Napkin): number {
-  if (n.landedFor < DJ_NAPKINS.lieSec) return 1;
-  return Math.max(0, 1 - (n.landedFor - DJ_NAPKINS.lieSec) / DJ_NAPKINS.fadeSec);
+/** 0..1 opacity of a napkin (stays visible on the floor until swept). */
+export function napkinAlpha(_n: Napkin): number {
+  return 1;
 }
 
 /**

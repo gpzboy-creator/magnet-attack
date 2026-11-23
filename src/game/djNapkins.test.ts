@@ -30,16 +30,14 @@ test('napkins float down slowly: still in the air after 2s, a quick toss up firs
   assert.ok(list.every((n) => n.landedFor < 0 && n.z > 0), 'still floating at ~2.2s');
 });
 
-test('napkins fade and disappear after lying on the floor', () => {
+test('napkins stay visible on the floor until swept by a cleaner', () => {
   let list = spawnNapkins({ x: 0, y: 0 }, seeded(5));
-  const total = DJ_NAPKINS.flightMaxSec + DJ_NAPKINS.lieSec + DJ_NAPKINS.fadeSec + 0.5;
-  let sawFade = false;
+  const total = DJ_NAPKINS.flightMaxSec + DJ_NAPKINS.lieSec + DJ_NAPKINS.fadeSec + 5;
   for (let t = 0; t < total; t += 0.1) {
     list = stepNapkins(list, 0.1);
-    if (list.some((n) => napkinAlpha(n) < 1 && napkinAlpha(n) > 0)) sawFade = true;
   }
-  assert.ok(sawFade);
-  assert.equal(list.length, 0);
+  assert.equal(list.length, DJ_NAPKINS.napkinsPerThrow);
+  assert.ok(list.every((n) => n.landedFor > 0 && napkinAlpha(n) === 1));
 });
 
 test('no throws while throws are disabled (arrival phase)', () => {
