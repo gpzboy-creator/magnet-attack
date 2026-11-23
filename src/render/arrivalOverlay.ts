@@ -40,11 +40,13 @@ export function drawPoseRings(ctx: CanvasRenderingContext2D, arriving: readonly 
   ctx.restore();
 }
 
+/** Top of the phase title strip, in screen pixels: below the HUD's top bar. */
+const PHASE_CARD_TOP = 40;
+
 /** Screen layer: phase title card while `introTimer` runs, and the reception progress bar. */
 export function drawPhaseOverlay(
   ctx: CanvasRenderingContext2D,
   viewW: number,
-  viewH: number,
   phase: EventPhaseId,
   introTimer: number,
   receptionLabel: string | null
@@ -57,15 +59,17 @@ export function drawPhaseOverlay(
     const t = introTimer / PHASE_INTRO_SEC;
     const a = Math.min(1, (1 - t) * 6, t * 4);
     ctx.globalAlpha = a;
-    ctx.fillStyle = 'rgba(10, 8, 20, 0.66)';
-    const w = Math.min(viewW - 32, 560);
-    ctx.fillRect(viewW / 2 - w / 2, viewH * 0.3 - 46, w, 92);
+    // A slim strip near the top (Shahar 23.11: the old centred card covered the DJ and the action)
+    const top = PHASE_CARD_TOP + (receptionLabel ? 30 : 0);
+    ctx.fillStyle = 'rgba(10, 8, 20, 0.7)';
+    const w = Math.min(viewW - 32, 480);
+    ctx.fillRect(viewW / 2 - w / 2, top, w, 58);
     ctx.fillStyle = '#fde68a';
-    ctx.font = 'bold 30px "Heebo", "Assistant", sans-serif';
-    ctx.fillText(info.titleHe, viewW / 2, viewH * 0.3 - 4);
+    ctx.font = 'bold 22px "Heebo", "Assistant", sans-serif';
+    ctx.fillText(info.titleHe, viewW / 2, top + 25, w - 24);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '15px "Heebo", "Assistant", sans-serif';
-    ctx.fillText(info.goalHe, viewW / 2, viewH * 0.3 + 26, w - 24);
+    ctx.font = '13px "Heebo", "Assistant", sans-serif';
+    ctx.fillText(info.goalHe, viewW / 2, top + 47, w - 24);
     ctx.globalAlpha = 1;
   }
   if (receptionLabel) {

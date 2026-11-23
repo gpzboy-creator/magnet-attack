@@ -4340,7 +4340,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
       // EVENT PHASE: title card when a phase starts + live arrival progress (screen space, arrivalOverlay.ts)
       if (stateRef.current === 'playing') {
-        drawPhaseOverlay(ctx, viewW, viewH, state.evening.phase, state.evening.phaseIntroTimer, state.evening.phase === 'couple_shoot' ? coupleShoot.labelHe : state.evening.phase === 'arrival' ? receptionLabelHe(arrival.stats, arrival.comingCount, arrival.yardCount) : state.evening.phase === 'ceremony' ? arrival.ceremonyLabelHe : null);
+        drawPhaseOverlay(ctx, viewW, state.evening.phase, state.evening.phaseIntroTimer, state.evening.phase === 'couple_shoot' ? coupleShoot.labelHe : state.evening.phase === 'arrival' ? receptionLabelHe(arrival.stats, arrival.comingCount, arrival.yardCount) : state.evening.phase === 'ceremony' ? arrival.ceremonyLabelHe : null);
       }
 
       // Update HUD at regular cadence
