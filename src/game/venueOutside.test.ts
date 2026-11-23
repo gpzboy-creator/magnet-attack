@@ -46,10 +46,11 @@ function reachable(start: { x: number; y: number }, goal: { x: number; y: number
   return false;
 }
 
-test('back of house: the service door leads to the vendors\' parking, fenced off from the gardens', () => {
+test('back of house: service door leads to bypass access road (to parking) and open gate into the courtyard', () => {
   const start = { x: SERVICE_APPROACH.minX + 140, y: SERVICE_APPROACH.maxY - 20 }; // hall floor by the station
   assert.ok(reachable(start, { x: VENDOR_STALLS[1].x - 6, y: VENDOR_STALLS[1].y + 92 }), 'station corner -> service door -> vendor stalls');
-  assert.ok(!reachable(start, PHOTO_SPOT, 20), 'no way from the yard into the guests\' gardens');
+  assert.ok(reachable(start, PHOTO_SPOT, 20), 'open fence gate connects access road / yard to the courtyard');
+  assert.ok(reachable(start, PLAYER_CAR_TRUNK_SPOT, 20), 'perimeter bypass road reaches the parking lot');
 });
 
 test('photographer\'s car is in the guests\' lot: hall door -> lobby -> gardens -> gate -> plaza -> trunk', () => {

@@ -55,8 +55,11 @@ export const SERVICE_EXIT: Rect = { minX: 150, maxX: 480, minY: -385, maxY: -325
 /** The hall floor corner around the magnet station, so the service door is reachable from the floor. */
 export const SERVICE_APPROACH: Rect = { minX: 150, maxX: 436, minY: -400, maxY: 0 };
 export const SERVICE_YARD: Rect = { minX: 470, maxX: 680, minY: -640, maxY: -170 };
-/** At the back of the yard, behind the vendors' cars (so it never hides the service door). */
-export const KITCHEN: Rect = { minX: 480, maxX: 676, minY: -636, maxY: -566 };
+/** Perimeter bypass access road running north of the courtyard straight to the parking lot (replaces old outdoor kitchen). */
+export const ACCESS_ROAD_NORTH: Rect = { minX: 470, maxX: 2260, minY: -640, maxY: -510 };
+export const ACCESS_ROAD_EAST: Rect = { minX: 2140, maxX: 2260, minY: -520, maxY: 30 };
+/** Open gate in the fence connecting the access road / service yard directly to the courtyard. */
+export const SERVICE_COURTYARD_GATE: Rect = { minX: 670, maxX: 710, minY: -320, maxY: -230 };
 export const VENDOR_STALLS: Array<{ x: number; y: number }> = [
   { x: 545, y: -440 },
   { x: 630, y: -440 },
@@ -94,7 +97,8 @@ export const COURTYARD_LAMPS: Array<[number, number]> = [
 ];
 
 export const WALKABLE_OUTSIDE: Rect[] = [
-  HALL_EXIT, LOBBY, GARDEN_GATE, COURTYARD, PLAZA_GATE, PLAZA, BUFFER_WALK, PARKING_SIDEWALK, SERVICE_APPROACH, SERVICE_EXIT, SERVICE_YARD,
+  HALL_EXIT, LOBBY, GARDEN_GATE, COURTYARD, PLAZA_GATE, PLAZA, BUFFER_WALK, PARKING_SIDEWALK,
+  SERVICE_APPROACH, SERVICE_EXIT, SERVICE_YARD, ACCESS_ROAD_NORTH, ACCESS_ROAD_EAST, SERVICE_COURTYARD_GATE,
   ...ROOMS_WALKABLE, // bridal suite + restrooms off the lobby (venueRooms.ts)
 ];
 
@@ -106,7 +110,7 @@ export function isWalkableOutside(x: number, y: number): boolean {
 }
 
 /** Doorways along the route: when the player pushes against a wall next to one, steer him into it. */
-export const DOORWAYS: Rect[] = [HALL_EXIT, GARDEN_GATE, PLAZA_GATE, BUFFER_WALK, SERVICE_EXIT];
+export const DOORWAYS: Rect[] = [HALL_EXIT, GARDEN_GATE, PLAZA_GATE, BUFFER_WALK, SERVICE_EXIT, SERVICE_COURTYARD_GATE];
 
 /**
  * Door assist: if (x, y) is blocked but a doorway opening is within `reach` along x, returns the y
@@ -238,8 +242,6 @@ export const OUTSIDE_OBSTACLES: Array<
   ...COCKTAIL_TABLES.map(([x, y]) => ({ kind: 'circle' as const, x, y, r: 9 })),
   // Plaza: guard booth; buffer hedges (both sides of the walkway)
   { kind: 'box', minX: 1940, minY: 70, maxX: 1990, maxY: 120 },
-  // Back of house: the kitchen building
-  { kind: 'box', ...KITCHEN },
   // Bridal suite + restrooms furniture (venueRooms.ts)
   ...ROOM_OBSTACLES,
   // Courtyard: fountain, olive trees, benches, lamps
@@ -394,10 +396,31 @@ export function drawOutsideGround(ctx: CanvasRenderingContext2D, ox: number, oy:
     const x = VENDOR_STALLS[0].x - 45 + i * 85;
     seg(ctx, ox, oy, x, VENDOR_STALLS[0].y - 80, x, VENDOR_STALLS[0].y + 70);
   }
-  // loading-zone hatching in front of the kitchen
-  ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
-  ctx.lineWidth = 1.5;
-  for (let x = KITCHEN.minX; x < KITCHEN.maxX; x += 16) seg(ctx, ox, oy, x, KITCHEN.maxY + 8, x + 12, KITCHEN.maxY + 26);
+  // Perimeter bypass access road around the north edge straight to the parking lot
+  ctx.fillStyle = '#525760';
+  quad(ctx, ox, oy, { minX: ACCESS_ROAD_NORTH.minX - 6, maxX: ACCESS_ROAD_NORTH.maxX + 6, minY: ACCESS_ROAD_NORTH.minY - 6, maxY: ACCESS_ROAD_NORTH.maxY + 6 });
+  ctx.fill();
+  quad(ctx, ox, oy, { minX: ACCESS_ROAD_EAST.minX - 6, maxX: ACCESS_ROAD_EAST.maxX + 6, minY: ACCESS_ROAD_EAST.minY, maxY: ACCESS_ROAD_EAST.maxY });
+  ctx.fill();
+  ctx.fillStyle = '#26282d';
+  quad(ctx, ox, oy, ACCESS_ROAD_NORTH);
+  ctx.fill();
+  quad(ctx, ox, oy, ACCESS_ROAD_EAST);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+  ctx.lineWidth = 2;
+  const roadMidY = (ACCESS_ROAD_NORTH.minY + ACCESS_ROAD_NORTH.maxY) / 2;
+  for (let x = ACCESS_ROAD_NORTH.minX + 40; x < ACCESS_ROAD_NORTH.maxX - 60; x += 64) {
+    seg(ctx, ox, oy, x, roadMidY, x + 32, roadMidY);
+  }
+  const roadMidX = (ACCESS_ROAD_EAST.minX + ACCESS_ROAD_EAST.maxX) / 2;
+  for (let y = ACCESS_ROAD_EAST.minY + 20; y < ACCESS_ROAD_EAST.maxY - 20; y += 64) {
+    seg(ctx, ox, oy, roadMidX, y, roadMidX, y + 32);
+  }
+  // Paved threshold through the open fence gate between the access road / yard and the courtyard
+  ctx.fillStyle = '#8b8577';
+  quad(ctx, ox, oy, SERVICE_COURTYARD_GATE);
+  ctx.fill();
   // planted strip between the yard and the lobby
   ctx.fillStyle = '#1f3a25';
   quad(ctx, ox, oy, { minX: SERVICE_YARD.minX, maxX: SERVICE_YARD.maxX + 8, minY: SERVICE_YARD.maxY, maxY: LOBBY.minY - 6 });
@@ -1129,20 +1152,6 @@ function guardBooth(ctx: CanvasRenderingContext2D, ox: number, oy: number) {
   label(ctx, c.x, c.y, 'אבטחה', '#e0f2fe', 10);
 }
 
-function kitchen(ctx: CanvasRenderingContext2D, ox: number, oy: number, t: number) {
-  const r = KITCHEN;
-  isoBox(ctx, ox, oy, r, 90, '#57534e', '#78716c', '#a8a29e');
-  // lit windows on the +y face
-  for (let x = r.minX + 18; x < r.maxX - 20; x += 40) {
-    const flicker = 0.75 + 0.25 * Math.sin(t * 2 + x);
-    isoBox(ctx, ox, oy, { minX: x, maxX: x + 22, minY: r.maxY, maxY: r.maxY + 0.5 }, 70, 'rgba(0,0,0,0)', `rgba(254, 240, 138, ${0.55 * flicker})`, 'rgba(0,0,0,0)', 44);
-  }
-  // service door on the -y side faces the yard lane; on the +x face: a steel door
-  isoBox(ctx, ox, oy, { minX: r.maxX, maxX: r.maxX + 0.5, minY: r.minY + 30, maxY: r.minY + 62 }, 72, 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', '#94a3b8');
-  const c = p(ox, oy, (r.minX + r.maxX) / 2, r.maxY, 106);
-  label(ctx, c.x, c.y, 'מטבח · שירות', '#fde68a', 11);
-}
-
 function foodStation(ctx: CanvasRenderingContext2D, ox: number, oy: number, r: Rect, name: string) {
   isoBox(ctx, ox, oy, r, 30, '#fafaf9', '#e7e5e4', '#d6d3d1');
   for (let i = 0; i < 3; i++) {
@@ -1271,19 +1280,24 @@ export function getOutsideDrawables(ctx: CanvasRenderingContext2D, ox: number, o
   list.push({ sortY: at(HALL_EDGE_X + 15, HALL_EXIT.maxY), draw: () => doorFrame(ctx, ox, oy, HALL_EDGE_X + 15, HALL_EXIT.minY - 4, HALL_EXIT.maxY + 4, 100, 'לובי ←', true) });
   list.push({ sortY: at(GARDEN_GATE.minX + 25, GARDEN_GATE.maxY), draw: () => doorFrame(ctx, ox, oy, GARDEN_GATE.minX + 25, GARDEN_GATE.minY - 4, GARDEN_GATE.maxY + 4, 96, 'חצר · קבלת פנים', true) });
   // Lobby props
-  // Back of house
+  // Back of house + bypass access road + open gate into the courtyard
   list.push({ sortY: at(SERVICE_DOOR_X + 15, SERVICE_EXIT.maxY), draw: () => doorFrame(ctx, ox, oy, SERVICE_DOOR_X + 15, SERVICE_EXIT.minY - 4, SERVICE_EXIT.maxY + 4, 100, 'שירות · ספקים', false) });
-  list.push({ sortY: at(KITCHEN.maxX, KITCHEN.maxY), draw: () => kitchen(ctx, ox, oy, t) });
   list.push(...getRoomDrawables(ctx, ox, oy, t));
   {
     const r: Rect = { minX: SERVICE_YARD.minX + 30, maxX: SERVICE_YARD.maxX, minY: SERVICE_YARD.maxY + 4, maxY: SERVICE_YARD.maxY + 22 };
     list.push({ sortY: at(r.maxX, r.maxY), draw: () => isoBox(ctx, ox, oy, r, 22, '#2f6b3a', '#1f4d29', '#285c33') });
   }
-  for (let y = SERVICE_YARD.minY; y < SERVICE_YARD.maxY; y += 70) {
-    const y1 = Math.min(SERVICE_YARD.maxY, y + 70);
-    list.push({ sortY: at(SERVICE_YARD.maxX + 6, y1), draw: () => fenceAlongY(ctx, ox, oy, SERVICE_YARD.maxX + 6, y, y1) });
+  for (const [y0, y1] of [
+    [SERVICE_YARD.minY, SERVICE_COURTYARD_GATE.minY],
+    [SERVICE_COURTYARD_GATE.maxY, SERVICE_YARD.maxY],
+  ]) {
+    for (let y = y0; y < y1; y += 70) {
+      const ye = Math.min(y1, y + 70);
+      list.push({ sortY: at(SERVICE_YARD.maxX + 6, ye), draw: () => fenceAlongY(ctx, ox, oy, SERVICE_YARD.maxX + 6, y, ye) });
+    }
   }
-  list.push({ sortY: at(SERVICE_YARD.minX + 30, VENDOR_STALLS[0].y + 70), draw: () => parkingSign(ctx, ox, oy, SERVICE_YARD.minX + 14, VENDOR_STALLS[0].y + 76, 'ספקים בלבד') });
+  list.push({ sortY: at(SERVICE_YARD.maxX + 8, SERVICE_COURTYARD_GATE.maxY), draw: () => doorFrame(ctx, ox, oy, SERVICE_YARD.maxX + 8, SERVICE_COURTYARD_GATE.minY, SERVICE_COURTYARD_GATE.maxY, 84, 'שער חצר ←', false) });
+  list.push({ sortY: at(SERVICE_YARD.minX + 30, VENDOR_STALLS[0].y + 70), draw: () => parkingSign(ctx, ox, oy, SERVICE_YARD.minX + 14, VENDOR_STALLS[0].y + 76, 'כביש גישה · ספקים') });
   // Courtyard fence along the plaza with the venue's main gate
   for (const [y0, y1] of [
     [COURTYARD.minY, PLAZA_GATE.minY],
