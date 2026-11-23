@@ -594,8 +594,9 @@ export function reconnectStationPower(
   if (!wagon.stationPlaced || !wagon.powerDisconnected) return { ok: false };
   const outlet = POWER_OUTLETS.find((o) => o.id === wagon.outletId);
   const dDesk = Math.hypot(player.x - wagon.stationPos.x, player.y - wagon.stationPos.y);
+  const dWagon = Math.hypot(player.x - wagon.x, player.y - wagon.y);
   const dOutlet = outlet ? Math.hypot(player.x - outlet.x, player.y - outlet.y) : Infinity;
-  if (Math.min(dDesk, dOutlet) > 120) {
+  if (Math.min(dDesk, dWagon, dOutlet) > 170) {
     return { ok: false, feedbackHe: '🔌❌ החשמל מנותק! התקרב לשקע או לעמדה ולחץ [E] לחיבור מחדש' };
   }
   wagon.powerDisconnected = false;

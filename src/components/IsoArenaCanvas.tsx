@@ -2234,12 +2234,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           // Controls: KeyE for Workstation/Board Action; KeyT to move/place Board; Space/Shift ALWAYS for Dash
           const vInput = virtualInputInternalRef.current?.current;
           const wantsAction = Boolean(vInput?.triggerStation) || ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
+          const wantsReconnect = state.station.wagon.powerDisconnected && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerStation) || Boolean(vInput?.triggerWagon));
           if (vInput?.triggerStation) vInput.triggerStation = false;
-          if (state.station.wagon.powerDisconnected && input.keysJustPressed.has('KeyE')) {
-            const rc = reconnectStationPower(state.station.wagon, player);
-            if (rc.feedbackHe) { player.stationFeedbackText = rc.feedbackHe; player.stationFeedbackTimer = 3.2; }
-            if (rc.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
-          } else if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
+          if (wantsReconnect) { if (vInput?.triggerWagon) vInput.triggerWagon = false; const rc = reconnectStationPower(state.station.wagon, player); if (rc.feedbackHe) { player.stationFeedbackText = rc.feedbackHe; player.stationFeedbackTimer = 3.2; } if (rc.ok) { sound.playBoardStick(); hudEmitTimer = 1; } }
+          else if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
           if (!state.station.wagon.stationPlaced && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerWagon))) {
             if (vInput?.triggerWagon) vInput.triggerWagon = false;
             const wr = interactWithWagon(state.station.wagon, player);
@@ -4586,7 +4584,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           isNearBoard: player.isNearBoard,
           isCarryingBoard: state.station.board.carried,
           naggingAtStation: Boolean(state.station.wagon.activeNag),
-          wagonStage: state.station.wagon.stage,
+          wagonStage: state.station.wagon.stage, powerDisconnected: state.station.wagon.powerDisconnected,
           vipEvent: state.evening.vipEvent ? { ...state.evening.vipEvent } : null,
           selectedFrame: selectedFrameRef.current,
           upgradeLevels: { ...upgradeLevels },

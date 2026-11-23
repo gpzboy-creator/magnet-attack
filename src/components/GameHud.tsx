@@ -72,6 +72,7 @@ export interface HudSnapshot {
   isCarryingBoard?: boolean;
   naggingAtStation?: boolean;
   wagonStage?: string;
+  powerDisconnected?: boolean;
   vipEvent?: VipEventState | null;
   selectedFrame?: MagnetFrameId;
   upgradeLevels?: PhotographerUpgradeLevels;
@@ -801,8 +802,8 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* ── CAMPING WAGON SETUP / RELOCATE BUTTON (clickable or [E]/[M]) ── */}
-      {!isTouch && (hud.wagonStage === 'at_car' || hud.wagonStage === 'pulling' || (hud.wagonStage === 'parked' && hud.isAtMagnetStation)) && (
+      {/* ── CAMPING WAGON SETUP / RELOCATE / RECONNECT POWER BUTTON (clickable or [E]/[M]) ── */}
+      {!isTouch && (hud.powerDisconnected || hud.wagonStage === 'at_car' || hud.wagonStage === 'pulling' || (hud.wagonStage === 'parked' && hud.isAtMagnetStation)) && (
         <div
           dir="rtl"
           className="fixed left-1/2 -translate-x-1/2 bottom-16 z-30 pointer-events-auto"
@@ -810,11 +811,17 @@ export const GameHud: React.FC<GameHudProps> = ({
           <button
             type="button"
             onClick={() => onWagonAction?.()}
-            className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 text-stone-950 font-black text-sm border-2 border-stone-950 shadow-2xl hover:brightness-105 active:scale-95 cursor-pointer"
+            className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-black text-sm border-2 shadow-2xl hover:brightness-105 active:scale-95 cursor-pointer ${
+              hud.powerDisconnected
+                ? 'bg-gradient-to-r from-rose-600 to-red-500 text-white border-rose-200 animate-pulse'
+                : 'bg-gradient-to-r from-amber-400 to-yellow-300 text-stone-950 border-stone-950'
+            }`}
           >
-            <span>{hud.wagonStage === 'at_car' ? '🛒' : hud.wagonStage === 'pulling' ? '⚡' : '📦'}</span>
+            <span>{hud.powerDisconnected ? '🔌' : hud.wagonStage === 'at_car' ? '🛒' : hud.wagonStage === 'pulling' ? '⚡' : '📦'}</span>
             <span>
-              {hud.wagonStage === 'at_car'
+              {hud.powerDisconnected
+                ? '[E] חבר את החשמל מחדש!'
+                : hud.wagonStage === 'at_car'
                 ? '[E] העמס ציוד מהרכב לעגלת הקמפינג'
                 : hud.wagonStage === 'pulling'
                 ? '[E] חבר לנקודת חשמל והקם עמדה'
