@@ -68,6 +68,7 @@ export interface HudSnapshot {
   totalMagnetsPrinted?: number;
   magnetsTakenByGuests?: number;
   isNearBoard?: boolean;
+  isCarryingBoard?: boolean;
   vipEvent?: VipEventState | null;
   selectedFrame?: MagnetFrameId;
   upgradeLevels?: PhotographerUpgradeLevels;

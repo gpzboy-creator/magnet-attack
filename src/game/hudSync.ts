@@ -39,6 +39,7 @@ export interface ComparableHudSnapshot {
   totalMagnetsPrinted?: number;
   magnetsTakenByGuests?: number;
   isNearBoard?: boolean;
+  isCarryingBoard?: boolean;
   vipEvent?: Pick<
     VipEventState,
     'id' | 'kind' | 'remainingSec' | 'photosCaptured' | 'requiredPhotos'
@@ -96,6 +97,7 @@ export function hudSnapshotEquals(
     a.totalMagnetsPrinted !== b.totalMagnetsPrinted ||
     a.magnetsTakenByGuests !== b.magnetsTakenByGuests ||
     a.isNearBoard !== b.isNearBoard ||
+    a.isCarryingBoard !== b.isCarryingBoard ||
     a.selectedFrame !== b.selectedFrame ||
     a.weaponMode !== b.weaponMode
   ) {

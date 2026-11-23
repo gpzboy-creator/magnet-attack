@@ -445,6 +445,7 @@ export default function App() {
           virtualInputRef={virtualInputRef}
           isNearStation={Boolean(hud.isAtMagnetStation)}
           isNearBoard={Boolean(hud.isNearBoard)}
+          isCarryingBoard={Boolean(hud.isCarryingBoard)}
           photosInCamera={hud.photosInCamera ?? 0}
           photosOnComputer={hud.photosOnComputer ?? 0}
           transferRemainingSec={hud.transferRemainingSec ?? 0}

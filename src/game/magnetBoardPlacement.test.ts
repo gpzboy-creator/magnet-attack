@@ -8,6 +8,8 @@ import {
   createMagnetBoardState,
   evaluateBoardPlacement,
   scaleBoardScore,
+  stepBoardDanceInterference,
+  tryToggleCarryBoard,
 } from './magnetBoardPlacement.ts';
 import type { FloorObstacle } from './rules.ts';
 
@@ -64,4 +66,54 @@ test('scaleBoardScore rewards ideal placement and penalizes too_close and too_fa
   assert.equal(scaleBoardScore(200, 'too_close'), 140);
   assert.equal(scaleBoardScore(200, 'too_far'), 150);
   assert.ok(BOARD_ZONE_EFFECTS.too_far.guestNoticeIntervalSec > BOARD_ZONE_EFFECTS.ideal.guestNoticeIntervalSec * 2);
+});
+
+test('tryToggleCarryBoard picks up when near and places when spot is clear, rejects blocked spots', () => {
+  const board = createMagnetBoardState();
+  const obstacles: FloorObstacle[] = [{ kind: 'box', minX: -152, maxX: -40, minY: -300, maxY: -200 }];
+
+  // Too far to pick up
+  assert.equal(
+    tryToggleCarryBoard(board, { x: 0, y: 0, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 0, 1, obstacles).ok,
+    false
+  );
+  // Pick up when near
+  const pick = tryToggleCarryBoard(board, { x: 12, y: -190, isNearBoard: true, isSeatedAtStation: false, atCutter: false }, 0, 1, obstacles);
+  assert.equal(pick.ok, true);
+  assert.equal(pick.action, 'picked_up');
+  assert.equal(board.carried, true);
+
+  // Blocked drop onto DJ stage fails and keeps carrying
+  const blocked = tryToggleCarryBoard(board, { x: -80, y: -220, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 0, 1, obstacles);
+  assert.equal(blocked.ok, false);
+  assert.equal(board.carried, true);
+
+  // Clear drop in ideal zone succeeds
+  const placed = tryToggleCarryBoard(board, { x: 180, y: 0, isNearBoard: false, isSeatedAtStation: false, atCutter: false }, 1, 0, obstacles);
+  assert.equal(placed.ok, true);
+  assert.equal(placed.action, 'placed');
+  assert.equal(placed.zone, 'ideal');
+  assert.equal(board.carried, false);
+  assert.equal(board.x, 204);
+  assert.equal(board.y, 0);
+});
+
+test('stepBoardDanceInterference penalizes only when board is too_close during dancing with a nearby dancer', () => {
+  const board = createMagnetBoardState();
+  board.x = 20;
+  board.y = 10; // too_close (dist ≈ 22)
+  const dancer = { x: 35, y: 15, guestActivity: 'dancing', speechBubbleText: null as string | null };
+
+  // Not dancing -> no penalty
+  assert.equal(stepBoardDanceInterference(board, [dancer], false, 0.5), null);
+
+  // Dancing -> triggers penalty and starts cooldown
+  const hit = stepBoardDanceInterference(board, [dancer], true, 0.5);
+  assert.ok(hit !== null);
+  assert.equal(hit.guest, dancer);
+  assert.ok(hit.scorePenalty > 0);
+  assert.ok(board.interferenceCooldown > 0);
+
+  // Immediately next frame -> still on cooldown
+  assert.equal(stepBoardDanceInterference(board, [dancer], true, 0.1), null);
 });

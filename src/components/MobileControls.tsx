@@ -10,12 +10,14 @@ export interface VirtualInputState {
   isDashing: boolean;
   triggerStation: boolean;
   triggerPromise?: boolean;
+  triggerMoveBoard?: boolean;
 }
 
 interface MobileControlsProps {
   virtualInputRef: React.MutableRefObject<VirtualInputState>;
   isNearStation: boolean;
   isNearBoard?: boolean;
+  isCarryingBoard?: boolean;
   photosInCamera: number;
   /** Photos copied to the laptop, ready to print */
   photosOnComputer?: number;
@@ -39,6 +41,7 @@ export const MobileControls = React.memo<MobileControlsProps>(({
   virtualInputRef,
   isNearStation,
   isNearBoard = false,
+  isCarryingBoard = false,
   photosInCamera,
   photosOnComputer = 0,
   transferRemainingSec = 0,
@@ -484,6 +487,25 @@ export const MobileControls = React.memo<MobileControlsProps>(({
                 ? `שלב 1: העבר ${photosInCamera} תמונות למחשב`
                 : `לעמדה בפינה (${photosInCamera} תמונות)`}
             </span>
+          </button>
+        )}
+
+        {/* Pick up / Place Magnet Board */}
+        {(isNearBoard || isCarryingBoard) && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              virtualInputRef.current.triggerMoveBoard = true;
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black text-xs border-2 border-stone-950 shadow-xl active:scale-95 ${
+              isCarryingBoard
+                ? 'bg-gradient-to-r from-emerald-400 to-green-500 text-stone-950'
+                : 'bg-gradient-to-r from-amber-300 to-yellow-400 text-stone-950'
+            }`}
+          >
+            <span>{isCarryingBoard ? '📍' : '🚚'}</span>
+            <span>{isCarryingBoard ? 'הנח לוח מגנטים' : 'הזז לוח מגנטים'}</span>
           </button>
         )}
 

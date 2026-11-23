@@ -113,7 +113,8 @@ import { pushReceptionBar } from '../render/receptionBar';
 import { loadParkedCarImages, pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
 import { loadDjSprites, pushDjSet } from '../render/djSet';
-import { pushMagnetBoard } from '../render/magnetBoard';
+import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
+import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, canPlaceBoardAt, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
@@ -285,8 +286,7 @@ const DANCE_CLUSTER_CENTERS = [
   { x: 38, y: 36 },
 ];
 
-// Standing Tripod Magnetic Whiteboard (כן ציור חצובה עם לוח מגנטים לבן — ליד במת הדיג'יי, פונה לרחבת הריקודים)
-const TRIPOD_BOARD_POS = { x: 12, y: -208 };
+// Standing Tripod Magnetic Whiteboard interaction radius (movable position lives in state.station.board)
 const BOARD_INTERACTION_RADIUS = 85;
 
 // Far-Corner Magnet Production Workstation (עמדת מגנטים בפינת האולם רחוק מהאורחים ומהלוח: שולחן מלבני + מחשב נייד + מדפסת תרמית + ניירות הדבקה + חותך + כסא צלם)
@@ -321,8 +321,6 @@ const FLOOR_OBSTACLES: FloorObstacle[] = [
   { kind: 'box', ...DJ_SET.stage },
   // Magnet workstation desk (the chair in front of it stays reachable)
   WORKSTATION_DESK_BOX,
-  // Tripod magnet board easel
-  { kind: 'circle', x: TRIPOD_BOARD_POS.x, y: TRIPOD_BOARD_POS.y, r: 10 },
   // Outside: lobby furniture, courtyard fountain / trees / bench, the photographer's car
   ...OUTSIDE_OBSTACLES,
 ];
@@ -719,13 +717,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
     );
     let magnetCursor = 0;
 
-    const spawnFlyingMagnet = (
-      x: number,
-      y: number,
-      targetX = TRIPOD_BOARD_POS.x,
-      targetY = TRIPOD_BOARD_POS.y,
-      isGold = false
-    ) => {
+    const spawnFlyingMagnet = (x: number, y: number, targetX = state.station.board.x, targetY = state.station.board.y, isGold = false) => {
       const m = flyingMagnets[magnetCursor];
       magnetCursor = (magnetCursor + 1) % MAX_FLYING_MAGNETS;
       m.active = true;
@@ -1042,13 +1034,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         const launchMagnet = () => {
           pendingBoardSticks = Math.max(0, pendingBoardSticks - 1);
           sound.playBoardStick();
-          spawnFlyingMagnet(
-            startX,
-            startY,
-            TRIPOD_BOARD_POS.x + ((i % 2) === 0 ? -6.5 : 6.5),
-            TRIPOD_BOARD_POS.y + 2,
-            i === 0
-          );
+          spawnFlyingMagnet(startX, startY, state.station.board.x + ((i % 2) === 0 ? -6.5 : 6.5), state.station.board.y + 2, i === 0);
         };
         if (i === 0) {
           launchMagnet();
@@ -1075,13 +1061,15 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         if (res.events.length) applyBehaviorEvents(owner, res.events);
       }
 
-      score += tips;
+      const boardZone = evaluateBoardPlacement(state.station.board.x, state.station.board.y);
+      const scaledTips = scaleBoardScore(tips, boardZone);
+      score += scaledTips;
       bestScore = Math.max(bestScore, score);
       const frameCfg = MAGNET_FRAMES[selectedFrameRef.current];
-      player.stationFeedbackText = mood.deliveryFeedbackHe(batch, tips, kinds);
+      player.stationFeedbackText = `${mood.deliveryFeedbackHe(batch, scaledTips, kinds)} (${BOARD_ZONE_EFFECTS[boardZone].shortLabelHe})`;
       player.stationFeedbackTimer = 3.5;
 
-      spawnParticles(TRIPOD_BOARD_POS.x, TRIPOD_BOARD_POS.y, 38, frameCfg.borderColor, 170, 55);
+      spawnParticles(state.station.board.x, state.station.board.y, 38, frameCfg.borderColor, 170, 55);
     };
 
     // Context-sensitive [E] / Action Trigger handler
@@ -1198,7 +1186,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       sound.playFanfare(false);
       player.stationFeedbackText = `קראת לאורחים! ${countToDispatch} אורחים רצים לקחת מגנטים 🧲`;
       player.stationFeedbackTimer = 3.0;
-      spawnParticles(TRIPOD_BOARD_POS.x, TRIPOD_BOARD_POS.y, 25, '#fbbf24', 120, 60);
+      spawnParticles(state.station.board.x, state.station.board.y, 25, '#fbbf24', 120, 60);
     };
 
     triggerCallGuestsExternalRef.current = () => {
@@ -1526,6 +1514,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
+      state.station.board = createMagnetBoardState();
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2248,24 +2237,19 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             hudEmitTimer = 1;
           }
 
-          const distToBoard = Math.hypot(
-            player.x - TRIPOD_BOARD_POS.x,
-            player.y - TRIPOD_BOARD_POS.y
-          );
-          player.isNearBoard = distToBoard < BOARD_INTERACTION_RADIUS;
+          const distToBoard = Math.hypot(player.x - state.station.board.x, player.y - state.station.board.y);
+          player.isNearBoard = !state.station.board.carried && distToBoard < BOARD_INTERACTION_RADIUS;
 
-          // Controls: KeyE for Workstation/Board Action; Space/Shift ALWAYS for Dash
+          // Controls: KeyE for Workstation/Board Action; KeyT to move/place Board; Space/Shift ALWAYS for Dash
           const vInput = virtualInputInternalRef.current?.current;
-          const wantsAction =
-            Boolean(vInput?.triggerStation) ||
-            ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
-
-          if (vInput?.triggerStation) {
-            vInput.triggerStation = false;
-          }
-
-          if (wantsAction && (player.isNearStation || player.isNearBoard)) {
-            executeStationProduction();
+          const wantsAction = Boolean(vInput?.triggerStation) || ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
+          if (vInput?.triggerStation) vInput.triggerStation = false;
+          if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
+          if (input.keysJustPressed.has('KeyT') || Boolean(vInput?.triggerMoveBoard)) {
+            if (vInput?.triggerMoveBoard) vInput.triggerMoveBoard = false;
+            const res = tryToggleCarryBoard(state.station.board, player, lastAimWX, lastAimWY, FLOOR_OBSTACLES);
+            if (res.feedbackHe) { player.stationFeedbackText = res.feedbackHe; player.stationFeedbackTimer = 3.0; }
+            if (res.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
           }
           if (input.keysJustPressed.has('KeyQ') || Boolean(vInput?.triggerPromise)) {
             if (vInput?.triggerPromise) vInput.triggerPromise = false;
@@ -2370,7 +2354,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             player.isNearStation = true;
           } else {
             const isDashing = player.dashActiveTimer > 0;
-            const moveSpeed = (isDashing ? PLAYER_DASH_SPEED : PLAYER_BASE_SPEED) * sneakerBoost;
+            const moveSpeed = (isDashing ? PLAYER_DASH_SPEED : PLAYER_BASE_SPEED) * sneakerBoost * (state.station.board.carried ? BOARD_PLACEMENT_RULES.carrySpeedMultiplier : 1);
             const targetVx = normMoveX * moveSpeed;
             const targetVy = normMoveY * moveSpeed;
             // Smooth acceleration / deceleration instead of instant start & stop
@@ -2387,7 +2371,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             // Stay on walkable ground: slide along walls, step toward doorways, never teleport (playerMovement.ts)
             const walkable = (x: number, y: number) => insideHallFloor(x, y) || isWalkableOutside(x, y);
             const walked = constrainToWalkable({ x: prevX, y: prevY }, { x: player.x, y: player.y }, walkable, doorwaySlideTarget, moveSpeed * simDt);
-            const pushed = walked ? resolveFloorObstacles(walked, PLAYER_BODY_RADIUS, FLOOR_OBSTACLES) : null;
+            const activeObstacles = state.station.board.carried ? FLOOR_OBSTACLES : [...FLOOR_OBSTACLES, { kind: 'circle' as const, x: state.station.board.x, y: state.station.board.y, r: BOARD_PLACEMENT_RULES.obstacleRadius }];
+            const pushed = walked ? resolveFloorObstacles(walked, PLAYER_BODY_RADIUS, activeObstacles) : null;
             const settled = settlePosition(walked, pushed, playerLastSafe, walkable);
             player.x = settled.x;
             player.y = settled.y;
@@ -2494,7 +2479,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           player.shootAnimTimer = Math.max(0, player.shootAnimTimer - simDt);
 
           // Raise the camera to the eye while shooting; lower it a moment after the last shot
-          const cameraFree = !player.cameraOnDesk && !player.isSeatedAtStation && !player.atCutter;
+          const cameraFree = !player.cameraOnDesk && !player.isSeatedAtStation && !player.atCutter && !state.station.board.carried;
           const dirHasShootAnim = Boolean(shootSheet?.frames[player.direction]);
           shutterFlashLeft = Math.max(0, shutterFlashLeft - simDt);
           sinceLastShot += simDt;
@@ -2710,17 +2695,21 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           // AUTONOMOUS GUEST MAGNET PICKUP FROM TRIPOD EASEL BOARD
           // ====================================================================
           guestMagnetTimer -= simDt;
-          if (guestMagnetTimer <= 0 && availableMagnetsOnBoard > 0) {
-            guestMagnetTimer = 3.4;
+          if (guestMagnetTimer <= 0 && availableMagnetsOnBoard > 0 && !state.station.board.carried) {
+            guestMagnetTimer = BOARD_ZONE_EFFECTS[evaluateBoardPlacement(state.station.board.x, state.station.board.y)].guestNoticeIntervalSec;
             const eligible = guests.filter((g) => !g.hasMagnet && !g.seekingMagnet);
             if (eligible.length > 0) {
               const luckyGuest = eligible[Math.floor(Math.random() * eligible.length)];
               luckyGuest.seekingMagnet = true;
               luckyGuest.wantsPhotoTimer = 3.0;
-              luckyGuest.speechBubbleText = luckyGuest.role === 'table_guest'
-                ? 'אני קופץ ללוח החצובה לקחת מגנט! 🧲'
-                : 'הולך ללוח לקחת את המגנט שלי! 💃✨';
+              luckyGuest.speechBubbleText = luckyGuest.role === 'table_guest' ? 'אני קופץ ללוח החצובה לקחת מגנט! 🧲' : 'הולך ללוח לקחת את המגנט שלי! 💃✨';
             }
+          }
+          const boardHit = stepBoardDanceInterference(state.station.board, guests, isDancePhase(state.evening.phase), simDt);
+          if (boardHit) {
+            boardHit.guest.speechBubbleText = boardHit.bubbleHe;
+            score = Math.max(0, score - boardHit.scorePenalty);
+            player.partyJoy = Math.max(0, player.partyJoy - boardHit.joyPenalty);
           }
 
           stepCrowd(state.guests, guests, player.partyJoy, simDt, Math.random, !isDancePhase(state.evening.phase)); // sit / dance / recruit (crowdControl.ts)
@@ -2798,9 +2787,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
               guest.direction = angleToIsoDirection(Math.atan2(isoPl.y - isoG.y, isoPl.x - isoG.x));
               if (approachMode === 'seek') guest.danceMove = 'wave';
             } else if (guest.seekingMagnet) {
-              // 1. Guest walking purposefully towards the tripod whiteboard easel next to the dance floor!
-              const targetX = TRIPOD_BOARD_POS.x + ((guest.id % 3) - 1) * 10;
-              const targetY = TRIPOD_BOARD_POS.y + 14 + ((guest.id % 2) * 6);
+              // 1. Guest walking purposefully towards the tripod whiteboard easel!
+              const targetX = state.station.board.x + ((guest.id % 3) - 1) * 10;
+              const targetY = state.station.board.y + 14 + ((guest.id % 2) * 6);
               const tdx = targetX - guest.x;
               const tdy = targetY - guest.y;
               const tDist = Math.hypot(tdx, tdy);
@@ -2826,9 +2815,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
                 sound.playFanfare(false);
                 spawnParticles(guest.x, guest.y, 22, '#fbbf24', 125, 50);
 
-                // Wedding Joy & Score boost
+                // Wedding Joy & Score boost (scaled by board placement quality)
                 player.partyJoy = Math.min(100, player.partyJoy + 15);
-                score += 250;
+                score += scaleBoardScore(250, evaluateBoardPlacement(state.station.board.x, state.station.board.y));
                 bestScore = Math.max(bestScore, score);
               }
             } else if (guest.guestActivity === 'bar') {
@@ -3707,23 +3696,18 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       // ========================================================================
       pushWorkstationChair(drawables, ctx, originX, originY, WORKSTATION_CHAIR_POS, player.isSeatedAtStation);
 
-      // ========================================================================
-      // 3B. STANDING TRIPOD MAGNETIC WHITEBOARD WITH FAIRY LIGHTS GARLAND (render/magnetBoard.ts)
-      // ========================================================================
-      pushMagnetBoard(drawables, ctx, originX, originY, TRIPOD_BOARD_POS, {
-        isNearBoard: player.isNearBoard,
-        hasCutMagnetsToStick: player.cutMagnetsInHand > 0,
-        availableMagnetsOnBoard,
-        selectedFrame: selectedFrameRef.current,
-        discoBeatPhase,
-      });
+      // 3B. STANDING TRIPOD MAGNETIC WHITEBOARD OR CARRIED PLACEMENT PREVIEW (render/magnetBoard.ts)
+      if (state.station.board.carried) {
+        const drop = computeBoardDropPos(player.x, player.y, lastAimWX, lastAimWY);
+        pushCarriedBoardPreview(drawables, ctx, originX, originY, drop, canPlaceBoardAt(drop.x, drop.y, FLOOR_OBSTACLES), evaluateBoardPlacement(drop.x, drop.y), discoBeatPhase);
+      } else {
+        pushMagnetBoard(drawables, ctx, originX, originY, state.station.board, { isNearBoard: player.isNearBoard, hasCutMagnetsToStick: player.cutMagnetsInHand > 0, availableMagnetsOnBoard, selectedFrame: selectedFrameRef.current, discoBeatPhase, zone: evaluateBoardPlacement(state.station.board.x, state.station.board.y) });
+      }
 
-      // ========================================================================
       // PLAYFUL WORKFLOW GUIDE BEACONS ON FLOOR
-      // ========================================================================
-      if (player.cutMagnetsInHand > 0 && !player.isNearBoard) {
+      if (player.cutMagnetsInHand > 0 && !player.isNearBoard && !state.station.board.carried) {
         const plIso = worldToIso(player.x, player.y, 12);
-        const bdIso = worldToIso(TRIPOD_BOARD_POS.x, TRIPOD_BOARD_POS.y, 24);
+        const bdIso = worldToIso(state.station.board.x, state.station.board.y, 24);
         const sx = originX + plIso.x;
         const sy = originY + plIso.y;
         const ex = originX + bdIso.x;
@@ -4604,6 +4588,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           totalMagnetsPrinted: totalMagnetsAllWaves,
           magnetsTakenByGuests,
           isNearBoard: player.isNearBoard,
+          isCarryingBoard: state.station.board.carried,
           vipEvent: state.evening.vipEvent ? { ...state.evening.vipEvent } : null,
           selectedFrame: selectedFrameRef.current,
           upgradeLevels: { ...upgradeLevels },

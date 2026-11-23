@@ -130,3 +130,72 @@ export function computeBoardDropPos(
 export function scaleBoardScore(basePoints: number, zone: BoardPlacementZone): number {
   return Math.round(basePoints * BOARD_ZONE_EFFECTS[zone].scoreMultiplier);
 }
+
+export interface BoardToggleResult {
+  ok: boolean;
+  action?: 'picked_up' | 'placed';
+  zone?: BoardPlacementZone;
+  feedbackHe?: string;
+}
+
+/** Pick up the board when near it, or drop it in front of the photographer if the spot is clear. */
+export function tryToggleCarryBoard(
+  board: MagnetBoardState,
+  player: { x: number; y: number; isNearBoard: boolean; isSeatedAtStation: boolean; atCutter: boolean },
+  aimWX: number,
+  aimWY: number,
+  staticObstacles: readonly FloorObstacle[]
+): BoardToggleResult {
+  if (board.carried) {
+    const drop = computeBoardDropPos(player.x, player.y, aimWX, aimWY);
+    if (!canPlaceBoardAt(drop.x, drop.y, staticObstacles)) {
+      return { ok: false, feedbackHe: '⛔ אי אפשר להניח את הלוח כאן — זוז למקום פנוי באולם!' };
+    }
+    board.x = drop.x;
+    board.y = drop.y;
+    board.carried = false;
+    board.interferenceCooldown = 0;
+    const zone = evaluateBoardPlacement(board.x, board.y);
+    return { ok: true, action: 'placed', zone, feedbackHe: `📍 הלוח הונח! ${BOARD_ZONE_EFFECTS[zone].labelHe}` };
+  }
+  if (!player.isNearBoard || player.isSeatedAtStation || player.atCutter) return { ok: false };
+  board.carried = true;
+  return { ok: true, action: 'picked_up', feedbackHe: '🚚 נושא את לוח המגנטים! בחר מיקום ולחץ [T] להניח' };
+}
+
+export interface DanceInterferenceGuest {
+  x: number;
+  y: number;
+  guestActivity?: string;
+  speechBubbleText: string | null;
+}
+
+/**
+ * When the board is placed inside/too close to the dance floor during dancing, nearby dancers
+ * periodically complain and penalize score & joy.
+ */
+export function stepBoardDanceInterference<G extends DanceInterferenceGuest>(
+  board: MagnetBoardState,
+  guests: readonly G[],
+  isDancing: boolean,
+  dt: number
+): { guest: G; scorePenalty: number; joyPenalty: number; bubbleHe: string } | null {
+  if (board.carried || !isDancing || evaluateBoardPlacement(board.x, board.y) !== 'too_close') {
+    board.interferenceCooldown = Math.max(0, board.interferenceCooldown - dt);
+    return null;
+  }
+  board.interferenceCooldown = Math.max(0, board.interferenceCooldown - dt);
+  if (board.interferenceCooldown > 0) return null;
+  const r = BOARD_PLACEMENT_RULES.danceInterferenceRadius;
+  const annoyed = guests.find(
+    (g) => g.guestActivity === 'dancing' && Math.hypot(g.x - board.x, g.y - board.y) <= r
+  );
+  if (!annoyed) return null;
+  board.interferenceCooldown = BOARD_PLACEMENT_RULES.danceInterferenceIntervalSec;
+  return {
+    guest: annoyed,
+    scorePenalty: BOARD_PLACEMENT_RULES.danceInterferenceScorePenalty,
+    joyPenalty: BOARD_PLACEMENT_RULES.danceInterferenceJoyPenalty,
+    bubbleHe: '😤 הלוח באמצע הרחבה!',
+  };
+}
