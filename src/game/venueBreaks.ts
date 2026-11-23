@@ -284,3 +284,174 @@ export function stepHallGuestBreaks(
     timers.airBreakTimer = randBetween(profile.airDelaySec, rng);
   }
 }
+
+// ---------------------------------------------------------------------------
+// DJ & BARTENDERS RESTROOM BREAKS
+// ---------------------------------------------------------------------------
+
+import type { EventPhaseId } from './eventPhases.ts';
+import { DJ_SET } from './venueProps.ts';
+import { HALL_BAR_BOX, HALL_BARTENDER_STATIONS } from './hallBar.ts';
+
+export interface StaffRestroomWalker {
+  active: boolean;
+  stage: BreakStage;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  direction: IsoDirection;
+  waypoints: Array<{ x: number; y: number }>;
+  wpIdx: number;
+  stayTimer: number;
+  cooldown: number;
+}
+
+export interface StaffBreaksState {
+  dj: StaffRestroomWalker;
+  bartenders: [StaffRestroomWalker, StaffRestroomWalker];
+}
+
+/** DJ may ONLY take a restroom break during reception or dinner — NEVER during dancing or ceremony. */
+export function canDjTakeRestroomBreak(phase: EventPhaseId): boolean {
+  return phase === 'arrival' || phase === 'dinner';
+}
+
+const makeWalker = (homeX: number, homeY: number, cooldown: number): StaffRestroomWalker => ({
+  active: false,
+  stage: 'going',
+  x: homeX,
+  y: homeY,
+  homeX,
+  homeY,
+  direction: 'S',
+  waypoints: [],
+  wpIdx: 0,
+  stayTimer: 0,
+  cooldown,
+});
+
+export function createStaffBreaks(rng: () => number = Math.random): StaffBreaksState {
+  const b0 = HALL_BARTENDER_STATIONS[1];
+  const b1 = HALL_BARTENDER_STATIONS[4];
+  return {
+    dj: makeWalker(DJ_SET.feet.x, DJ_SET.feet.y, randBetween([28, 48], rng)),
+    bartenders: [
+      makeWalker(b0.x, b0.y, randBetween([42, 68], rng)),
+      makeWalker(b1.x, b1.y, randBetween([68, 98], rng)),
+    ],
+  };
+}
+
+function stepWalker(w: StaffRestroomWalker, dt: number, hurryBack: boolean, rng: () => number): void {
+  if (!w.active) return;
+  if (hurryBack && w.stage !== 'returning') {
+    w.stage = 'returning';
+    w.wpIdx = Math.min(w.wpIdx, Math.max(0, w.waypoints.length - 1));
+  }
+  const speed = VENUE_BREAKS.walkSpeed * (hurryBack ? 1.65 : 1.05);
+
+  if (w.stage === 'going') {
+    const target = w.waypoints[w.wpIdx];
+    const mv = moveTowardPoint(w, target, speed, dt, 8);
+    if (Math.hypot(mv.x - w.x, mv.y - w.y) > 0) {
+      const isoW = worldToIso(w.x, w.y);
+      const isoT = worldToIso(target.x, target.y);
+      w.direction = angleToIsoDirection(Math.atan2(isoT.y - isoW.y, isoT.x - isoW.x));
+    }
+    w.x = mv.x;
+    w.y = mv.y;
+    if (mv.arrived) {
+      if (w.wpIdx < w.waypoints.length - 1) {
+        w.wpIdx++;
+      } else {
+        w.stage = 'staying';
+        w.stayTimer = randBetween(VENUE_BREAKS.staffRestroomStaySec, rng);
+      }
+    }
+    return;
+  }
+
+  if (w.stage === 'staying') {
+    w.stayTimer -= dt;
+    if (w.stayTimer <= 0) {
+      w.stage = 'returning';
+      w.wpIdx = Math.max(0, w.waypoints.length - 2);
+    }
+    return;
+  }
+
+  // Returning along waypoints in reverse back to home spot
+  const target = w.waypoints[w.wpIdx];
+  const mv = moveTowardPoint(w, target, speed, dt, 8);
+  if (Math.hypot(mv.x - w.x, mv.y - w.y) > 0) {
+    const isoW = worldToIso(w.x, w.y);
+    const isoT = worldToIso(target.x, target.y);
+    w.direction = angleToIsoDirection(Math.atan2(isoT.y - isoW.y, isoT.x - isoW.x));
+  }
+  w.x = mv.x;
+  w.y = mv.y;
+  if (mv.arrived) {
+    if (w.wpIdx > 0) {
+      w.wpIdx--;
+    } else {
+      w.active = false;
+      w.x = w.homeX;
+      w.y = w.homeY;
+      w.cooldown = randBetween(VENUE_BREAKS.staffRestroomDelaySec, rng);
+    }
+  }
+}
+
+/** Step rare restroom breaks for the DJ (only outside dancing & ceremony) and the two bartenders (max 1 away). */
+export function stepStaffRestroomBreaks(
+  staff: StaffBreaksState,
+  phase: EventPhaseId,
+  dt: number,
+  rng: () => number = Math.random
+): void {
+  // 1. DJ — strictly forbidden during dancing and chuppah ceremony
+  const djAllowed = canDjTakeRestroomBreak(phase);
+  if (staff.dj.active) {
+    stepWalker(staff.dj, dt, !djAllowed, rng);
+  } else if (djAllowed) {
+    staff.dj.cooldown -= dt;
+    if (staff.dj.cooldown <= 0) {
+      staff.dj.active = true;
+      staff.dj.stage = 'going';
+      staff.dj.x = staff.dj.homeX;
+      staff.dj.y = staff.dj.homeY;
+      staff.dj.waypoints = [
+        { x: staff.dj.homeX, y: staff.dj.homeY },
+        { x: DJ_SET.stage.maxX + 22, y: DJ_SET.stage.maxY + 18 },
+        ...HALL_TO_RESTROOM.map((p) => ({ ...p })),
+      ];
+      staff.dj.wpIdx = 1;
+    }
+  }
+
+  // 2. Bartenders — rare breaks across hall/reception phases, at most 1 away at a time
+  const anyBartenderAway = staff.bartenders.some((b) => b.active);
+  const barPhaseOk = phase !== 'couple_shoot';
+  for (const b of staff.bartenders) {
+    if (b.active) {
+      stepWalker(b, dt, false, rng);
+    } else if (barPhaseOk && !anyBartenderAway) {
+      b.cooldown -= dt;
+      if (b.cooldown <= 0) {
+        b.active = true;
+        b.stage = 'going';
+        b.x = b.homeX;
+        b.y = b.homeY;
+        b.waypoints = [
+          { x: b.homeX, y: b.homeY },
+          { x: HALL_BAR_BOX.minX - 6, y: HALL_BAR_BOX.maxY + 18 },
+          { x: HALL_BAR_BOX.maxX + 24, y: HALL_BAR_BOX.maxY + 24 },
+          ...HALL_TO_RESTROOM.map((p) => ({ ...p })),
+        ];
+        b.wpIdx = 1;
+        break; // only 1 bartender leaves at a time
+      }
+    }
+  }
+}

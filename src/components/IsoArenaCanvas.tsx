@@ -124,7 +124,7 @@ import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
 import { HALL_BAR_BOX } from '../game/hallBar';
 import { updateGuestAtBar } from '../game/hallBarVisits';
-import { isGuestSmokingOutside, stepHallGuestBreaks, updateGuestOnBreak } from '../game/venueBreaks';
+import { createStaffBreaks, isGuestSmokingOutside, stepHallGuestBreaks, stepStaffRestroomBreaks, updateGuestOnBreak } from '../game/venueBreaks';
 import { attachCanvasInput, clearCanvasInput } from './canvasInputListeners';
 import { createGameState } from '../game/gameState';
 import { createEveningFlow } from '../game/eveningFlow';
@@ -1505,7 +1505,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); djState.napkins.length = 0;
+      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2100,6 +2100,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       discoBeatPhase += dt * 2.8;
       updateDj(djState, dt, isDancePhase(state.evening.phase), () => DJ_DANCE_TARGETS[Math.floor(Math.random() * DJ_DANCE_TARGETS.length)]);
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
+      stepStaffRestroomBreaks(state.guests.staffBreaks, state.evening.phase, dt);
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
       if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לנקודת חשמל באולם או בחצר ולחץ [E]'; player.stationFeedbackTimer = 3.8; sound.playBoardStick(); }
       if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); player.stationFeedbackText = '✅ העמדה חוברה לחשמל והוקמה! עכשיו אפשר לצלם ולהדפיס!'; player.stationFeedbackTimer = 3.5; sound.playFanfare(false); hudEmitTimer = 1; }
@@ -3444,10 +3445,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       pushHallLounge(drawables, ctx, originX, originY, hallT);
 
       // 2A-2. The hall bar (PixelLab) + two bartenders behind it (render/hallBar.ts)
-      pushHallBar(drawables, ctx, originX, originY, hallT);
+      pushHallBar(drawables, ctx, originX, originY, hallT, state.guests.staffBreaks.bartenders);
 
       // 2A-3. Raised DJ Stage, Giant Animated LED Video Wall, DJ character & Cyan LED Booth (render/djSet.ts)
-      pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25);
+      pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25, state.guests.staffBreaks.dj);
 
       pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor until swept (render/djNapkins.ts)
       pushNapkinCleaner(drawables, ctx, originX, originY, state.guests.cleaner); // venue cleaner with broom (render/napkinCleaner.ts)

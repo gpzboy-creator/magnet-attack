@@ -5,8 +5,11 @@ import {
   HALL_TO_COURTYARD,
   HALL_TO_RESTROOM,
   breakProfileForJoy,
+  canDjTakeRestroomBreak,
+  createStaffBreaks,
   isGuestSmokingOutside,
   sendGuestOnBreak,
+  stepStaffRestroomBreaks,
   updateGuestOnBreak,
   type BreakActor,
 } from './venueBreaks.ts';
@@ -91,4 +94,35 @@ test('updateGuestOnBreak walks out, stays (smoking outside when smoker), and ret
   }
   assert.equal(g.guestActivity, 'dancing');
   assert.equal(g.breakState, undefined);
+});
+
+test('DJ only takes restroom breaks outside dancing & ceremony (hurries back if dancing starts); bartenders go 1 at a time', () => {
+  assert.equal(canDjTakeRestroomBreak('dancing'), false);
+  assert.equal(canDjTakeRestroomBreak('dancing2'), false);
+  assert.equal(canDjTakeRestroomBreak('slow_dance'), false);
+  assert.equal(canDjTakeRestroomBreak('ceremony'), false);
+  assert.equal(canDjTakeRestroomBreak('dinner'), true);
+  assert.equal(canDjTakeRestroomBreak('arrival'), true);
+
+  const staff = createStaffBreaks(() => 0.1);
+  staff.dj.cooldown = 0.05;
+  // During dancing: DJ does NOT leave
+  stepStaffRestroomBreaks(staff, 'dancing', 0.2, () => 0.1);
+  assert.equal(staff.dj.active, false);
+  // During ceremony: DJ does NOT leave
+  stepStaffRestroomBreaks(staff, 'ceremony', 0.2, () => 0.1);
+  assert.equal(staff.dj.active, false);
+  // During dinner: DJ starts walking to restroom
+  stepStaffRestroomBreaks(staff, 'dinner', 0.2, () => 0.1);
+  assert.equal(staff.dj.active, true);
+  assert.equal(staff.dj.stage, 'going');
+  // If dancing starts while DJ is away, DJ immediately switches to returning
+  stepStaffRestroomBreaks(staff, 'dancing', 0.1, () => 0.1);
+  assert.equal(staff.dj.stage, 'returning');
+
+  // Bartenders: at most 1 away at a time
+  staff.bartenders[0].cooldown = 0.05;
+  staff.bartenders[1].cooldown = 0.05;
+  stepStaffRestroomBreaks(staff, 'dancing', 0.2, () => 0.1);
+  assert.equal(staff.bartenders.filter((b) => b.active).length, 1);
 });

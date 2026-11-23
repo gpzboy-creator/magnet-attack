@@ -14,6 +14,7 @@ import { createMagnetBoardState, type MagnetBoardState } from './magnetBoardPlac
 import { createNapkinCleaner, type NapkinCleanerState } from './napkinCleaner.ts';
 import { createTrayStands, type TrayStand } from './kitchenService.ts';
 import { createCampingWagon, type CampingWagonState } from './campingWagon.ts';
+import { createStaffBreaks, type StaffBreaksState } from './venueBreaks.ts';
 
 /** The evening: event phase, dance set clock, VIP moments. (score, waves: still in IsoArenaCanvas.tsx) */
 export interface EveningState {
@@ -59,6 +60,8 @@ export interface GuestsState {
   cleaner: NapkinCleanerState;
   /** Four folding tray stands ("חמורים") next to the banquet tables (kitchenService.ts). */
   trayStands: TrayStand[];
+  /** Rare restroom breaks for the DJ (never during dancing/ceremony) and bartenders (venueBreaks.ts). */
+  staffBreaks: StaffBreaksState;
 }
 
 /** The magnet workstation and board: movable board + opening camping wagon & station placement. */
@@ -83,7 +86,7 @@ export function createGameState(): GameState {
   return {
     evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5 },
     photographer: {},
-    guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [], cleaner: createNapkinCleaner(), trayStands: createTrayStands() },
+    guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [], cleaner: createNapkinCleaner(), trayStands: createTrayStands(), staffBreaks: createStaffBreaks() },
     station: { board: createMagnetBoardState(), wagon: createCampingWagon(false) },
     supplies: {},
   };

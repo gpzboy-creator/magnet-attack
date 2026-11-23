@@ -55,7 +55,8 @@ export function pushHallBar(
   ctx: CanvasRenderingContext2D,
   originX: number,
   originY: number,
-  t: number
+  t: number,
+  bartenderBreaks?: readonly [{ active: boolean; x: number; y: number }, { active: boolean; x: number; y: number }]
 ) {
   const { minX, maxX, maxY } = HALL_BAR_BOX;
   const top = HALL_BAR_SPRITE.h * HALL_BAR_SPRITE.s;
@@ -88,8 +89,17 @@ export function pushHallBar(
       },
     });
   }
-  // Two bartenders behind the counter, backs to the wall (the counter slices in front hide their legs)
+  // Two bartenders behind the counter (or walking to/from the restroom when on a rare break)
   [BARTENDER_LOOKS[0], BARTENDER_LOOKS[1]].forEach((look, i) => {
+    const brk = bartenderBreaks?.[i];
+    if (brk?.active) {
+      const p = worldToIso(brk.x, brk.y);
+      drawables.push({
+        sortY: p.y,
+        draw: () => drawBartender(ctx, originX + p.x, originY + p.y, look, 'walk', t, i + 21),
+      });
+      return;
+    }
     const pose = hallBartenderPose(i, t);
     const p = worldToIso(pose.x, pose.y);
     drawables.push({

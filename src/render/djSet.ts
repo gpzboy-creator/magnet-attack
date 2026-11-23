@@ -42,17 +42,28 @@ export function pushDjSet(
   sprites: DjSprites,
   djState: DjState,
   discoBeatPhase: number,
-  photographerScale: number
+  photographerScale: number,
+  djBreak?: { active: boolean; x: number; y: number; direction: string }
 ) {
   const djFront = worldToIso((DJ_SET.stage.minX + DJ_SET.stage.maxX) / 2, DJ_SET.stage.maxY);
 
-  const drawDjFigure = (fx: number, fy: number) => {
+  const drawDjFigure = (fx: number, fy: number, walkingDir?: string) => {
     const djSheet = sprites.sheet;
     if (!djSheet) return false;
     // Same on-screen size as the photographer (166px PixelLab figure ≈ 236px photographer cell content)
     const k = (236 * (128 / 352) * (photographerScale || 1.25)) / 166;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
+    if (walkingDir) {
+      const dirs = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+      const dirIdx = Math.max(0, dirs.indexOf(walkingDir));
+      const cell = djSheet.height;
+      const bob = Math.abs(Math.sin(discoBeatPhase * 4.5)) * 3.5;
+      const w = cell * k;
+      ctx.drawImage(djSheet, dirIdx * cell, 0, cell, cell, Math.round(fx - w / 2), Math.round(fy - w - bob), Math.round(w), Math.round(w));
+      ctx.restore();
+      return true;
+    }
     // Between mixes he glances around the floor (static SW / SE rotations)
     const look = Math.floor(discoBeatPhase / 3.2) % 7;
     const djAnimSheet = sprites.animSheet;
@@ -102,9 +113,19 @@ export function pushDjSet(
       drawPropSprite(ctx, st, PROP_SPRITES.djStage, originX, originY, DJ_SET.stage.minX, DJ_SET.stage.maxY);
       const w = DJ_SET.ledWall;
       drawDjLedWall(ctx, originX, originY, discoBeatPhase, w.x0, w.x1, w.y, w.z0, w.height);
-      const feet = worldToIso(DJ_SET.feet.x, DJ_SET.feet.y, DJ_SET.stageZ);
-      drawDjFigure(originX + feet.x, originY + feet.y);
+      if (!djBreak?.active) {
+        const feet = worldToIso(DJ_SET.feet.x, DJ_SET.feet.y, DJ_SET.stageZ);
+        drawDjFigure(originX + feet.x, originY + feet.y);
+      }
       drawPropSprite(ctx, cn, PROP_SPRITES.djConsole, originX, originY, DJ_SET.console.minX, DJ_SET.console.maxY, DJ_SET.stageZ);
     },
   });
+
+  if (djBreak?.active) {
+    const p = worldToIso(djBreak.x, djBreak.y);
+    drawables.push({
+      sortY: p.y,
+      draw: () => { drawDjFigure(originX + p.x, originY + p.y, djBreak.direction); },
+    });
+  }
 }
