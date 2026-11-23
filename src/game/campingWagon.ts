@@ -28,13 +28,14 @@ export interface PowerOutlet {
   labelHe: string;
 }
 
-/** Strategic power outlets in the hall and courtyard — extension cords can stretch from the nearest outlet to any spot. */
+/** Power outlets mounted on the hall and courtyard perimeter walls — extension cords stretch from the nearest wall outlet. */
 export const POWER_OUTLETS: readonly PowerOutlet[] = [
-  { id: 'hall_dj_front', x: 168, y: -162, stationPos: { x: 158, y: -150 }, zone: 'indoor', exposure: 'exposed', labelHe: '⚡ שקע צמוד לרחבה' },
-  { id: 'hall_side_bar', x: -248, y: -172, stationPos: { x: -210, y: -165 }, zone: 'indoor', exposure: 'semi_hidden', labelHe: '⚡ שקע צד הבר' },
-  { id: 'hall_back_corner', x: 312, y: -278, stationPos: { x: 265, y: -262 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע פינה מוסתרת' },
-  { id: 'courtyard_patio', x: 765, y: 118, stationPos: { x: 765, y: 145 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע חצר הכניסה' },
-  { id: 'courtyard_garden', x: 865, y: 362, stationPos: { x: 865, y: 390 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע גן האירועים' },
+  { id: 'hall_north_dj', x: 185, y: -425, stationPos: { x: 185, y: -365 }, zone: 'indoor', exposure: 'semi_hidden', labelHe: '⚡ שקע קיר במה' },
+  { id: 'hall_west_bar', x: -426, y: -150, stationPos: { x: -355, y: -150 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע קיר הבר' },
+  { id: 'hall_east_corner', x: 428, y: -235, stationPos: { x: 355, y: -235 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע קיר צד ימין' },
+  { id: 'hall_south_tables', x: -90, y: 424, stationPos: { x: -90, y: 370 }, zone: 'indoor', exposure: 'hidden', labelHe: '⚡ שקע קיר שולחנות' },
+  { id: 'courtyard_north_wall', x: 696, y: 85, stationPos: { x: 750, y: 85 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע דופן חצר (צפון)' },
+  { id: 'courtyard_south_wall', x: 696, y: 395, stationPos: { x: 750, y: 395 }, zone: 'outdoor', exposure: 'hidden', labelHe: '⚡ שקע דופן גן (דרום)' },
 ] as const;
 
 export interface NaggingGuestState {
@@ -118,7 +119,7 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
       actionTimer: 0,
       stationPlaced: true,
       stationPos: { ...DEFAULT_STATION_POS },
-      outletId: 'hall_back_corner',
+      outletId: 'hall_east_corner',
       usesExtensionCord: false,
       isOutdoor: false,
       isRaining: false,
