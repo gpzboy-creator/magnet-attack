@@ -120,7 +120,7 @@ import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
 import { HALL_BAR_BOX } from '../game/hallBar';
 import { updateGuestAtBar } from '../game/hallBarVisits';
-import { attachCanvasInput, clearCanvasInput } from '../game/canvasInput';
+import { attachCanvasInput, clearCanvasInput } from './canvasInputListeners';
 import { createGameState } from '../game/gameState';
 import { createEveningFlow } from '../game/eveningFlow';
 import { createCoupleShoot } from '../game/coupleShoot';
