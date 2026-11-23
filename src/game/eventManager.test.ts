@@ -91,3 +91,69 @@ test('event manager warns on bad placement, stands down if moved in time, and ho
   assert.equal(reconnectStationPower(w, { x: outlet.x, y: outlet.y }).ok, true);
   assert.equal(w.powerDisconnected, false);
 });
+
+test('anger ladder (23.11): a waiter bump warns first, then each reconnect / bump raises anger and unlocks pranks', async () => {
+  const { raiseManagerAnger, pranksForAnger } = await import('./eventManager.ts');
+  const m = createEventManager();
+  raiseManagerAnger(m, 'waiter');
+  assert.equal(m.grudgeActive, false, 'the first waiter bump is only a warning');
+  assert.equal(m.anger, 1);
+  raiseManagerAnger(m, 'waiter');
+  assert.equal(m.grudgeActive, true);
+  assert.equal(m.anger, 2);
+  assert.deepEqual(pranksForAnger(2), []);
+  raiseManagerAnger(m, 'reconnect');
+  assert.deepEqual(pranksForAnger(m.anger), ['move_board']);
+  raiseManagerAnger(m, 'reconnect');
+  assert.deepEqual(pranksForAnger(m.anger), ['move_board', 'take_magnets', 'block_station']);
+  raiseManagerAnger(m, 'reconnect');
+  raiseManagerAnger(m, 'reconnect');
+  raiseManagerAnger(m, 'reconnect');
+  assert.equal(m.anger, EVENT_MANAGER_RULES.maxAnger, 'capped');
+  assert.deepEqual(pranksForAnger(m.anger).length, 5);
+});
+
+test('anger ladder: the angrier he is, the sooner he pulls the plug again; at anger 3 he walks to the board and moves it', () => {
+  const w = createCampingWagon(true);
+  w.stationPos = { x: 380, y: -380 }; // a hidden corner: no violation
+  const m = createEventManager();
+  m.grudgeActive = true;
+  m.anger = 3;
+  m.unplugCooldown = 999;
+  m.prankCooldown = 0;
+  m.x = 0;
+  m.y = 0;
+  const board = { x: 60, y: 40 };
+  let prank: string | undefined;
+  for (let t = 0; t < 10 && !prank; t += 0.1) prank = stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.1, () => 0.5, { board, couple: null }).prank;
+  assert.equal(prank, 'move_board');
+  assert.equal(m.prankCooldown, EVENT_MANAGER_RULES.prankIntervalSec);
+});
+
+test('pranks: the board goes to the corner farthest from the station, magnets come off with hearts, the station is blocked', async () => {
+  const { applyManagerPrank, PRANK_RULES } = await import('./managerPranks.ts');
+  const { printerReady } = await import('./campingWagon.ts');
+  const wagon = createCampingWagon(true);
+  wagon.stationPos = { x: 380, y: -380 };
+  const board = { x: 100, y: 0, carried: false, interferenceCooldown: 0 };
+  let onBoard = 3, hearts = 0, paper = 10, joy = 50;
+  const host = {
+    board, wagon,
+    takeBoardMagnets: (n: number) => { const k = Math.min(n, onBoard); onBoard -= k; return k; },
+    guestsLoseHeart: (k: number) => { hearts += k; },
+    clearPaper: () => { paper = 0; },
+    coupleUpset: (j: number) => { joy -= j; },
+  };
+  applyManagerPrank('move_board', host);
+  assert.deepEqual({ x: board.x, y: board.y }, { x: -360, y: 360 });
+  applyManagerPrank('take_magnets', host);
+  assert.equal(onBoard, 1);
+  assert.equal(hearts, 2);
+  applyManagerPrank('block_station', host);
+  assert.equal(printerReady(wagon), false);
+  assert.equal(wagon.stationBlockedLeft, PRANK_RULES.blockSec);
+  applyManagerPrank('hide_paper', host);
+  assert.equal(paper, 0);
+  applyManagerPrank('complain_couple', host);
+  assert.equal(joy, 50 - PRANK_RULES.complainJoy);
+});

@@ -156,6 +156,11 @@ export function promiseLastShot(book: MoodBook, now: number): number {
   return n;
 }
 
+/** A guest loses a heart for a reason outside the photo rules (e.g. the event manager took their magnet). */
+export function loseHeart(book: MoodBook, id: number): void {
+  onArrivalMissed(book, id);
+}
+
 export function onArrivalMissed(book: MoodBook, id: number): void {
   const m = moodOf(book, id);
   m.hearts = clampHearts(m.hearts + MOOD.hearts.arrivalMissed);

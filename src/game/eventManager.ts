@@ -8,6 +8,10 @@
  *  - If ignored (or if cord trips keep happening): holds a PERMANENT GRUDGE for the rest of the evening!
  *    A hostile event manager periodically shadows & harasses the photographer (score & joy penalties)
  *    and slows down workstation printing/processing for the entire rest of the game.
+ *  - ANGER LADDER (Shahar, 23.11): reconnecting the power he pulled, or bumping into a waiter, raises his
+ *    anger one level. Level 2+: he pulls the plug again sooner. Level 3: he drags the magnet board to a far
+ *    corner. Level 4: also takes magnets off the board and stands in front of the station. Level 5+: also
+ *    hides the paper and complains to the couple (lower tips for the rest of the evening).
  *
  * Pure logic, unit-tested in eventManager.test.ts.
  */
@@ -45,6 +49,16 @@ export interface EventManagerState {
   goingToUnplug: boolean;
   /** How many times the manager has unplugged the workstation this evening. */
   unplugCount: number;
+  /** Anger ladder 0..6 (see the header). Raised by reconnecting his unplug and by bumping into waiters. */
+  anger: number;
+  /** Seconds until his next prank (anger 3+). */
+  prankCooldown: number;
+  /** The prank he is walking over to do, or null. */
+  prank: { kind: ManagerPrank; x: number; y: number } | null;
+  /** How many pranks he has played (rotates through the unlocked ones). */
+  prankCount: number;
+  /** He complained to the couple: tips are lower for the rest of the evening. */
+  complainedToCouple: boolean;
   /** Current patrol waypoint index. */
   patrolIndex: number;
   /** Pause timer at patrol checkpoints. */
@@ -54,9 +68,22 @@ export interface EventManagerState {
   bubbleTimer: number;
 }
 
+export type ManagerPrank = 'move_board' | 'take_magnets' | 'block_station' | 'hide_paper' | 'complain_couple';
+
+/** Which pranks each anger level unlocks. */
+export function pranksForAnger(anger: number): ManagerPrank[] {
+  const list: ManagerPrank[] = [];
+  if (anger >= 3) list.push('move_board');
+  if (anger >= 4) list.push('take_magnets', 'block_station');
+  if (anger >= 5) list.push('hide_paper', 'complain_couple');
+  return list;
+}
+
 export interface ManagerStepResult {
   scorePenalty: number;
   joyPenalty: number;
+  /** A prank he just played (the game applies its effect: managerPranks.ts). */
+  prank?: ManagerPrank;
   powerUnplugged?: boolean;
   damagedPrinter?: boolean;
   feedbackHe?: string;
@@ -78,6 +105,28 @@ export const EVENT_MANAGER_RULES = {
   harassJoyPenalty: 2,
   /** Workstation print speed multiplier while the event manager is hostile (affects the rest of the game). */
   hostilePrintSpeedMult: 0.78,
+  /** Anger ladder: the unplug repeat delay shrinks by this much per level above 1 (never below the floor). */
+  unplugRepeatStepSec: 12,
+  unplugRepeatFloorSec: 18,
+  maxAnger: 6,
+  /** Seconds between pranks at anger 3+. */
+  prankIntervalSec: 30,
+  /** Tips multiplier for the rest of the evening once he complained to the couple. */
+  complainTipMult: 0.75,
+} as const;
+
+const PRANK_LINES_HE: Record<ManagerPrank, string> = {
+  move_board: '😤 הלוח הזה מפריע! אני מזיז אותו לפינה!',
+  take_magnets: '😤 המגנטים האלה לא מאושרים! אני לוקח אותם!',
+  block_station: '😤 עמדה סגורה! אני עומד פה ולא זז!',
+  hide_paper: '😤 הנייר הזה מבלגן! אני מעלים אותו!',
+  complain_couple: '😤 אני הולך להתלונן עליך לחתן ולכלה!',
+};
+
+const ANGER_LINES_HE = {
+  reconnect: '😡 חיברת שוב?! עכשיו זה אישי!',
+  waiter: '😡 נתקלת במלצר שלי?! תיזהר!',
+  waiterWarning: '😠 תיזהר מהמלצרים! עוד פעם ואני מתעסק איתך!',
 } as const;
 
 const OUTDOOR_PATROL: ReadonlyArray<{ x: number; y: number; line: string }> = [
@@ -131,6 +180,11 @@ export function createEventManager(): EventManagerState {
     unplugCooldown: EVENT_MANAGER_RULES.unplugDelaySec,
     goingToUnplug: false,
     unplugCount: 0,
+    anger: 0,
+    prankCooldown: EVENT_MANAGER_RULES.prankIntervalSec,
+    prank: null,
+    prankCount: 0,
+    complainedToCouple: false,
     patrolIndex: 0,
     pauseTimer: 2,
     bubbleText: BRIEFING_LINES_HE[0],
@@ -150,6 +204,41 @@ export function evaluateStationSuitability(wagon: CampingWagonState): StationVio
   if (Math.hypot(x - 318, y - 445) < 65) return 'doorway'; // restroom entrance
   if (wagon.usesExtensionCord && wagon.cordHazard === 'traffic') return 'cord_hazard';
   return 'ok';
+}
+
+/** Tips multiplier: lower for the rest of the evening once he complained to the couple. */
+export function getManagerTipMultiplier(mgr: EventManagerState): number {
+  return mgr.complainedToCouple ? EVENT_MANAGER_RULES.complainTipMult : 1;
+}
+
+/**
+ * One step up the anger ladder. 'reconnect': the photographer plugged the power back in after he pulled
+ * it. 'waiter': the photographer bumped into a waiter — the first bump is a warning, the next one makes
+ * him hold a grudge.
+ */
+export function raiseManagerAnger(mgr: EventManagerState, reason: 'reconnect' | 'waiter'): { feedbackHe: string } {
+  if (reason === 'waiter' && !mgr.grudgeActive && mgr.anger < 1) {
+    mgr.anger = 1;
+    mgr.bubbleText = ANGER_LINES_HE.waiterWarning;
+    mgr.bubbleTimer = 4;
+    return { feedbackHe: '📋⚠️ מנהל האירוע ראה שנתקלת במלצר — עוד פעם והוא יתנכל לך' };
+  }
+  mgr.anger = Math.min(EVENT_MANAGER_RULES.maxAnger, Math.max(1, mgr.anger) + 1);
+  if (!mgr.grudgeActive) {
+    mgr.grudgeActive = true;
+    mgr.grudgeLevel = Math.max(1, mgr.grudgeLevel);
+    mgr.mood = 'hostile';
+  }
+  mgr.unplugCooldown = Math.min(mgr.unplugCooldown, unplugRepeatDelay(mgr));
+  mgr.bubbleText = ANGER_LINES_HE[reason];
+  mgr.bubbleTimer = 4;
+  return { feedbackHe: `📋😡 מנהל האירוע כועס יותר (רמה ${mgr.anger})${mgr.anger >= 3 ? ' — הוא יתחיל להציק לך גם בעמדה ובלוח' : ''}` };
+}
+
+/** Seconds until he pulls the plug again: shorter the angrier he is. */
+function unplugRepeatDelay(mgr: EventManagerState): number {
+  const R = EVENT_MANAGER_RULES;
+  return Math.max(R.unplugRepeatFloorSec, R.unplugRepeatDelaySec - R.unplugRepeatStepSec * Math.max(0, mgr.anger - 1));
 }
 
 /** Workstation print speed multiplier: slower for the rest of the evening once the manager holds a grudge. */
@@ -183,7 +272,9 @@ export function stepEventManager(
   player: { x: number; y: number },
   phase: EventPhaseId,
   dt: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  /** Where his pranks go: the magnet board and the bride (for the complaint). */
+  targets?: { board: { x: number; y: number }; couple: { x: number; y: number } | null }
 ): ManagerStepResult {
   const result: ManagerStepResult = { scorePenalty: 0, joyPenalty: 0 };
   if (mgr.bubbleTimer > 0) {
@@ -268,7 +359,7 @@ export function stepEventManager(
           wagon.powerDisconnected = true;
           mgr.goingToUnplug = false;
           mgr.unplugCount++;
-          mgr.unplugCooldown = EVENT_MANAGER_RULES.unplugRepeatDelaySec;
+          mgr.unplugCooldown = unplugRepeatDelay(mgr);
           const damaged = mgr.unplugCount >= 2 || rng() < EVENT_MANAGER_RULES.unplugDamageChance;
           mgr.bubbleText = damaged ? '🔌💥 ניתקתי לך את החשמל! מקווה שהמדפסת שרדה...' : '🔌😠 ניתקתי לך את החשמל! תחבר לבד!';
           mgr.bubbleTimer = 5;
@@ -283,6 +374,33 @@ export function stepEventManager(
       }
     } else {
       mgr.goingToUnplug = false;
+    }
+
+    // Anger ladder: pranks at anger 3+ (walks over, then does it)
+    mgr.anger = Math.max(1, mgr.anger);
+    const unlocked = pranksForAnger(mgr.anger);
+    if (targets && unlocked.length && wagon.stationPlaced) {
+      if (!mgr.prank) {
+        mgr.prankCooldown = Math.max(0, mgr.prankCooldown - dt);
+        if (mgr.prankCooldown <= 0) {
+          let kind = unlocked[mgr.prankCount % unlocked.length];
+          if (kind === 'complain_couple' && (mgr.complainedToCouple || !targets.couple)) kind = unlocked[0];
+          const at = kind === 'move_board' || kind === 'take_magnets' ? targets.board : kind === 'complain_couple' ? targets.couple! : wagon.stationPos;
+          mgr.prank = { kind, x: at.x + 18, y: at.y + 14 };
+          mgr.bubbleText = PRANK_LINES_HE[kind];
+          mgr.bubbleTimer = 4;
+        }
+      }
+      if (mgr.prank) {
+        if (walkManagerToward(mgr, mgr.prank, EVENT_MANAGER_RULES.chaseSpeed, dt, 14, 9.5)) {
+          result.prank = mgr.prank.kind;
+          if (mgr.prank.kind === 'complain_couple') mgr.complainedToCouple = true;
+          mgr.prank = null;
+          mgr.prankCount++;
+          mgr.prankCooldown = EVENT_MANAGER_RULES.prankIntervalSec;
+        }
+        return result;
+      }
     }
 
     // Shadow the photographer when harassCooldown is low, otherwise patrol the hall menacingly

@@ -62,6 +62,8 @@ export interface WorkstationDeps {
   cutterPos: { x: number; y: number };
   upgrades(): PhotographerUpgradeLevels;
   getSupplies(): SupplyState;
+  /** The station is blocked (the angry event manager stands in front of it): no print, no cut. */
+  stationBlocked?(): boolean;
   setSupplies(s: SupplyState): void;
   spawnParticles(x: number, y: number, count: number, color: string, speed: number, life: number): void;
   spawnPaperScraps(x: number, y: number, count?: number): void;
@@ -222,6 +224,11 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
 
   // Step 2 at Corner Workstation: Print the transferred photos via the Thermal Printer onto magnetic sheets
   const developAtWorkstation = () => {
+    if (deps.stationBlocked?.()) {
+      player.stationFeedbackText = '😤 מנהל האירוע עומד מול העמדה ולא נותן לעבוד! חכה שיזוז';
+      player.stationFeedbackTimer = 2.2;
+      return;
+    }
     // photos already on the laptop can print while the next card is still copying
     if (player.transferAnimTimer > 0 && player.photosOnComputer <= 0) {
       transferCardToComputer(); // shows the "still copying" message
@@ -273,6 +280,11 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
 
   // Step 3 at Corner Workstation: Cut already-printed magnetic sheets using the Guillotine Cutter
   const cutAtWorkstation = () => {
+    if (deps.stationBlocked?.()) {
+      player.stationFeedbackText = '😤 מנהל האירוע עומד מול העמדה ולא נותן לעבוד! חכה שיזוז';
+      player.stationFeedbackTimer = 2.2;
+      return;
+    }
     if (player.uncutSheetsAtStation <= 0) {
       if (isPrinting(printer)) {
         player.stationFeedbackText = printerBusyHe();

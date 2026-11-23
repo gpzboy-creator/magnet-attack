@@ -79,6 +79,8 @@ export interface CampingWagonState {
   powerDisconnected: boolean;
   /** Seconds left while the printer boots (after the station is set up, and after power comes back). */
   printerBootLeft: number;
+  /** Seconds left while the angry event manager stands in front of the station (no printing, no cutting). */
+  stationBlockedLeft: number;
   /** Wall-free routed polyline from the outlet through any doorways to the workstation. */
   cordPath: Array<{ x: number; y: number }>;
   /** Whether the active extension cord crosses a high-traffic walkway/doorway/dance floor. */
@@ -169,6 +171,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
       usesExtensionCord: false,
       powerDisconnected: false,
       printerBootLeft: 0,
+      stationBlockedLeft: 0,
       cordPath: [{ x: 428, y: -235 }, { ...DEFAULT_STATION_POS }],
       cordHazard: 'safe',
       cordTripCooldown: 0,
@@ -199,6 +202,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
     usesExtensionCord: false,
     powerDisconnected: false,
     printerBootLeft: 0,
+    stationBlockedLeft: 0,
     cordPath: [],
     cordHazard: 'safe',
     cordTripCooldown: 0,
@@ -593,8 +597,8 @@ export function canSetupStationAt(x: number, y: number): boolean {
 }
 
 /** The printer can run: power is on and it has finished booting (the manual cutter needs neither). */
-export function printerReady(wagon: Pick<CampingWagonState, 'powerDisconnected' | 'printerBootLeft'>): boolean {
-  return !wagon.powerDisconnected && wagon.printerBootLeft <= 0;
+export function printerReady(wagon: Pick<CampingWagonState, 'powerDisconnected' | 'printerBootLeft' | 'stationBlockedLeft'>): boolean {
+  return !wagon.powerDisconnected && wagon.printerBootLeft <= 0 && wagon.stationBlockedLeft <= 0;
 }
 
 /** Reconnect workstation power after the hostile event manager pulled the plug. */
@@ -707,6 +711,7 @@ export function stepCampingWagon(
   if (wagon.nagPrintDelay > 0) {
     wagon.nagPrintDelay = Math.max(0, wagon.nagPrintDelay - dt);
   }
+  if (wagon.stationBlockedLeft > 0) wagon.stationBlockedLeft = Math.max(0, wagon.stationBlockedLeft - dt);
   if (wagon.stationPlaced && !wagon.powerDisconnected && wagon.printerBootLeft > 0) {
     wagon.printerBootLeft = Math.max(0, wagon.printerBootLeft - dt);
   }
