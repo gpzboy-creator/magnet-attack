@@ -17,8 +17,7 @@ const PERMIT_AT = { front: { u: 0.36, v: 0.4 }, rear: { u: 0.71, v: 0.17 } };
 export function loadParkedCarImages(base: string, alive: () => boolean): Map<string, HTMLImageElement> {
   const imgs = new Map<string, HTMLImageElement>();
   for (const name of PARKED_CAR_SPRITES) {
-    const views: Array<'front' | 'rear'> = name === 'wedding' ? ['front'] : ['front', 'rear'];
-    for (const view of views) {
+    for (const view of ['front', 'rear'] as const) {
       const key = `${view}:${name}`;
       const file = view === 'rear' ? `parked-${name}` : `parked-front-${name}`;
       const img = new Image();
@@ -72,7 +71,7 @@ export function pushParkedCars(
       sortY: pIso.y + 30,
       draw: () => {
         const view = pc.rear ? 'rear' : 'front';
-        const img = imgs.get(`${view}:${pc.sprite}`) ?? (pc.sprite === 'wedding' && pc.rear ? imgs.get('rear:white') : undefined);
+        const img = imgs.get(`${view}:${pc.sprite}`);
         const cx = originX + pIso.x;
         const cy = originY + pIso.y;
         ctx.save();
@@ -86,19 +85,6 @@ export function pushParkedCars(
           const src = getCarDrawable(img, `${view}:${pc.sprite}:${pc.filter ?? ''}`, pc.filter);
           ctx.imageSmoothingEnabled = true;
           ctx.drawImage(src, Math.round(cx - w * 0.5), Math.round(cy - h * 0.6), Math.round(w), Math.round(h));
-          if (pc.sprite === 'wedding' && pc.rear) {
-            // Festive pink/white wedding ribbons on the rear trunk when backed in
-            ctx.strokeStyle = '#f472b6';
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.moveTo(cx - 28, cy - 16);
-            ctx.quadraticCurveTo(cx - 4, cy - 6, cx + 18, cy - 22);
-            ctx.stroke();
-            ctx.fillStyle = '#fdf2f8';
-            ctx.beginPath();
-            ctx.arc(cx - 4, cy - 10, 5, 0, Math.PI * 2);
-            ctx.fill();
-          }
           if (pc.badge) drawPermit(ctx, cx - w * 0.5 + PERMIT_AT[view].u * w, cy - h * 0.6 + PERMIT_AT[view].v * h);
         }
         ctx.restore();
