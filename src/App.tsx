@@ -281,6 +281,9 @@ export default function App() {
   const handleNagChoice = useCallback((choice: 'print_now' | 'wait') => {
     virtualInputRef.current.nagChoice = choice;
   }, []);
+  const handleWagonAction = useCallback(() => {
+    virtualInputRef.current.triggerWagon = true;
+  }, []);
 
   const handleGameOver = useCallback(
     (victory: boolean, finalScore: number, wave: number, kills: number, evening?: EveningSummary | null) => {
@@ -440,6 +443,7 @@ export default function App() {
           onOpenWorkstationModal={handleOpenWorkstationModal}
           onPromiseMagnet={handlePromiseMagnet}
           onNagChoice={handleNagChoice}
+          onWagonAction={handleWagonAction}
         />
       )}
 

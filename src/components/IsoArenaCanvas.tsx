@@ -2232,7 +2232,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const wantsAction = Boolean(vInput?.triggerStation) || ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
           if (vInput?.triggerStation) vInput.triggerStation = false;
           if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
-          if (!state.station.wagon.stationPlaced && (input.keysJustPressed.has('KeyE') || Boolean(vInput?.triggerWagon))) {
+          if (!state.station.wagon.stationPlaced && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerWagon))) {
             if (vInput?.triggerWagon) vInput.triggerWagon = false;
             const wr = interactWithWagon(state.station.wagon, player);
             if (wr.feedbackHe) { player.stationFeedbackText = wr.feedbackHe; player.stationFeedbackTimer = 3.0; }

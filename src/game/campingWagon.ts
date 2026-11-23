@@ -10,7 +10,7 @@
  * Pure logic, unit-tested in campingWagon.test.ts.
  */
 
-import { PLAYER_CAR_TRUNK_SPOT } from './venueOutside.ts';
+import { PLAYER_CAR, PLAYER_CAR_TRUNK_SPOT } from './venueOutside.ts';
 
 export type WagonStage = 'at_car' | 'loading' | 'pulling' | 'unloading' | 'parked';
 export type StationExposure = 'exposed' | 'semi_hidden' | 'hidden';
@@ -79,9 +79,9 @@ export const WAGON_RULES = {
   /** Distance the wagon trails behind the photographer while pulling. */
   followDist: 30,
   pullSpeedMultiplier: 0.88,
-  trunkInteractRadius: 56,
+  trunkInteractRadius: 125,
   /** How close the photographer must be to a power outlet to plug in & set up the station. */
-  outletInteractRadius: 95,
+  outletInteractRadius: 105,
   /** Outdoor humidity/dust makes the printer jam & wear down faster. */
   outdoorJamMultiplier: 2.2,
   /** Rain weather cadence & damage timing for outdoor stations. */
@@ -185,8 +185,12 @@ export function interactWithWagon(
   player: { x: number; y: number }
 ): { ok: boolean; feedbackHe?: string } {
   if (wagon.stage === 'at_car') {
-    const d = Math.hypot(player.x - PLAYER_CAR_TRUNK_SPOT.x, player.y - PLAYER_CAR_TRUNK_SPOT.y);
-    if (d > WAGON_RULES.trunkInteractRadius) return { ok: false };
+    const dTrunk = Math.hypot(player.x - PLAYER_CAR_TRUNK_SPOT.x, player.y - PLAYER_CAR_TRUNK_SPOT.y);
+    const dWagon = Math.hypot(player.x - wagon.x, player.y - wagon.y);
+    const dCar = Math.hypot(player.x - PLAYER_CAR.x, player.y - PLAYER_CAR.y);
+    if (Math.min(dTrunk, dWagon, dCar) > WAGON_RULES.trunkInteractRadius) {
+      return { ok: false, feedbackHe: '🚗 התקרב לרכב או לעגלת הקמפינג ולחץ [E] כדי להעמיס ציוד' };
+    }
     wagon.stage = 'loading';
     wagon.actionTimer = WAGON_RULES.loadSec;
     return { ok: true, feedbackHe: '🛒 מעמיס מדפסת, לפטופ וחותך לעגלת הקמפינג...' };
