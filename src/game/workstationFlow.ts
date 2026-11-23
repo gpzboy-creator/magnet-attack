@@ -5,8 +5,8 @@
  * The canvas owns the player, upgrades and supplies; this module only acts on them.
  */
 
-import { sound } from './sound';
-import { cardCopySec, cardLimits } from './cameraCard';
+import { sound } from './sound.ts';
+import { cardCopySec, cardLimits } from './cameraCard.ts';
 import {
   createPrintQueue,
   enqueuePrint,
@@ -15,15 +15,15 @@ import {
   printRemainingSec,
   printSecPerSheet,
   stepPrint,
-} from './printQueue';
-import { SUPPLY, consumePrint, planPrint, printBlockMessageHe, type SupplyState } from './supplies';
+} from './printQueue.ts';
+import { SUPPLY, consumePrint, planPrint, printBlockMessageHe, type SupplyState } from './supplies.ts';
 import {
   calculateCardTransferTiming,
   PHOTOS_PER_SHEET,
   calculateWorkstationJobTiming,
   getWorkstationSpeedMultiplier,
   type PhotographerUpgradeLevels,
-} from './rules';
+} from './rules.ts';
 
 /** The player fields this flow reads and writes (the canvas player object fits). */
 export interface WorkstationPlayer {
@@ -88,11 +88,11 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
     player.printerAnimTimer = printRemainingSec(printer, per);
   };
 
-  /** Every frame: the printer keeps printing whether or not the photographer is at the station. */
-  const tickPrinter = (dt: number) => {
+  /** Every frame: the manual guillotine cutter runs without electricity; thermal printing requires power. */
+  const tickPrinter = (dt: number, powered = true, printSpeedMult = 1) => {
     tickCutter(dt);
-    if (!isPrinting(printer)) return;
-    const out = stepPrint(printer, dt, secPerSheet());
+    if (!powered || !isPrinting(printer)) return;
+    const out = stepPrint(printer, dt * printSpeedMult, secPerSheet());
     for (const photos of out) {
       // standing at the cutter: a sheet that comes out goes straight under the blade (Shahar, 19.11)
       if (player.atCutter) {

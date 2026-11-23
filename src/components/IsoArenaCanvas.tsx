@@ -2122,7 +2122,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       if (player.ghostJoy > player.partyJoy) player.ghostJoy = Math.max(player.partyJoy, player.ghostJoy - dt * 20);
       if (player.stationFeedbackTimer > 0) { player.stationFeedbackTimer = Math.max(0, player.stationFeedbackTimer - dt); if (player.stationFeedbackTimer === 0) player.stationFeedbackText = null; }
       if (player.stationActionTimer > 0) player.stationActionTimer = Math.max(0, player.stationActionTimer - dt);
-      if (!state.station.wagon.powerDisconnected) tickPrinter(dt * getManagerPrintSpeedMultiplier(state.guests.manager)); // stops if unplugged; slower if manager holds grudge!
+      tickPrinter(dt, !state.station.wagon.powerDisconnected, getManagerPrintSpeedMultiplier(state.guests.manager)); // manual cutter works without power; printer stops if unplugged
       if (player.transferAnimTimer > 0) {
         player.transferAnimTimer = Math.max(0, player.transferAnimTimer - dt);
         if (player.transferAnimTimer === 0) finishCardTransfer();
@@ -2234,7 +2234,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           // Controls: KeyE for Workstation/Board Action; KeyT to move/place Board; Space/Shift ALWAYS for Dash
           const vInput = virtualInputInternalRef.current?.current;
           const wantsAction = Boolean(vInput?.triggerStation) || ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
-          const wantsReconnect = state.station.wagon.powerDisconnected && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerStation) || Boolean(vInput?.triggerWagon));
+          const manualAction = player.isNearBoard || (player.isNearStation && !player.isSeatedAtStation && player.uncutSheetsAtStation > 0 && resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS) === 'cut');
+          const wantsReconnect = state.station.wagon.powerDisconnected && (Boolean(vInput?.triggerWagon) || (!manualAction && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerStation))));
           if (vInput?.triggerStation) vInput.triggerStation = false;
           if (wantsReconnect) { if (vInput?.triggerWagon) vInput.triggerWagon = false; const rc = reconnectStationPower(state.station.wagon, player); if (rc.feedbackHe) { player.stationFeedbackText = rc.feedbackHe; player.stationFeedbackTimer = 3.2; } if (rc.ok) { sound.playBoardStick(); hudEmitTimer = 1; } }
           else if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
