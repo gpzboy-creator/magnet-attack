@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { CHUPPAH_SPOTS, CHUPPAH_SPRITE, groundZ } from '../game/chuppahIsland';
-import { DJ_SET, PROP_SPRITES, drawPropSprite, type PropName } from '../game/venueProps';
-import { createDjState, updateDj, djFrame } from '../game/djNapkins';
+import { DJ_SET, PROP_SPRITES, type PropName } from '../game/venueProps';
+import { createDjState, updateDj } from '../game/djNapkins';
 import {
   EnemyArchetype,
   GameState,
@@ -61,9 +61,6 @@ import {
   drawPixelThermalPrinter,
 } from '../game/workstationPixelArt';
 import {
-  drawDjLedWall,
-} from '../game/venuePixelArt';
-import {
   drawCigaretteSmoke,
   drawGoboProjections,
   drawHallCeiling,
@@ -115,6 +112,7 @@ import { pushHallTables } from '../render/hallTables';
 import { pushReceptionBar } from '../render/receptionBar';
 import { loadParkedCarImages, pushParkedCars } from '../render/parkedCars';
 import { pushDjNapkins } from '../render/djNapkins';
+import { loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
@@ -602,24 +600,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       closed.src = `${base}assets/aistudio/car-closed.png`;
       open.src = `${base}assets/aistudio/car-open.png`;
     }
-    // DJ (PixelLab hi-bit, 8 rotations S,SE,E,NE,N,NW,W,SW in 168px cells)
-    let djSheet: HTMLImageElement | null = null;
-    {
-      const img = new Image();
-      img.onload = () => {
-        if (!seatedSheetDisposed) djSheet = img;
-      };
-      img.src = `${import.meta.env?.BASE_URL ?? '/'}assets/characters/dj-rotations.png`;
-    }
-    // DJ animations: row 0 = hands on the mixer (loop), row 1 = overhead napkin throw, row 2 = headphone cue; 236px cells, feet at y=201
-    let djAnimSheet: HTMLImageElement | null = null;
-    {
-      const img = new Image();
-      img.onload = () => {
-        if (!seatedSheetDisposed) djAnimSheet = img;
-      };
-      img.src = `${import.meta.env?.BASE_URL ?? '/'}assets/characters/dj-anim2.png`;
-    }
+    const djSprites = loadDjSprites(import.meta.env?.BASE_URL ?? '/', () => !seatedSheetDisposed);
     const djState = createDjState();
     const DJ_DANCE_TARGETS = [
       { x: -42, y: -32 },
@@ -3465,47 +3446,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       // 2A-2. The hall bar (PixelLab) + two bartenders behind it (render/hallBar.ts)
       pushHallBar(drawables, ctx, originX, originY, hallT);
 
-      // 2A-3. Raised DJ Stage, Giant Animated LED Video Wall & Cyan LED Booth (photos 6 & 13)
-      // DJ set (PixelLab): stage, LED wall, the DJ behind his console, the console in front of him
-      const djFront = worldToIso((DJ_SET.stage.minX + DJ_SET.stage.maxX) / 2, DJ_SET.stage.maxY);
-      const drawDjFigure = (fx: number, fy: number) => {
-            if (!djSheet) return false;
-            // Same on-screen size as the photographer (166px PixelLab figure ≈ 236px photographer cell content)
-            const k = (236 * (128 / 352) * (characterConfigRef.current.photographerScale || 1.25)) / 166;
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            // Between mixes he glances around the floor (static SW / SE rotations)
-            const look = Math.floor(discoBeatPhase / 3.2) % 7;
-            if (djAnimSheet && !(djState.mode === 'mixer' && (look === 3 || look === 6))) {
-              const cell = 236;
-              const row = djState.mode === 'throw' ? 1 : djState.mode === 'cue' ? 2 : 0;
-              const f = djFrame(djState);
-              const w = cell * k;
-              ctx.drawImage(djAnimSheet, f * cell, row * cell, cell, cell, Math.round(fx - 118 * k), Math.round(fy - 201 * k), Math.round(w), Math.round(w));
-            } else {
-              const cell = djSheet.height;
-              const dirIdx = look === 3 ? 7 : look === 6 ? 1 : 0;
-              const bob = Math.abs(Math.sin(discoBeatPhase * 3)) * 2.5;
-              const w = cell * k;
-              ctx.drawImage(djSheet, dirIdx * cell, 0, cell, cell, Math.round(fx - w / 2), Math.round(fy - w + bob), Math.round(w), Math.round(w));
-            }
-            ctx.restore();
-            return true;
-      };
-      drawables.push({
-        sortY: djFront.y,
-        draw: () => {
-          const st = propImgs.get('djStage');
-          const cn = propImgs.get('djConsole');
-          if (!st || !cn) return; // sprites still loading
-          drawPropSprite(ctx, st, PROP_SPRITES.djStage, originX, originY, DJ_SET.stage.minX, DJ_SET.stage.maxY);
-          const w = DJ_SET.ledWall;
-          drawDjLedWall(ctx, originX, originY, discoBeatPhase, w.x0, w.x1, w.y, w.z0, w.height);
-          const feet = worldToIso(DJ_SET.feet.x, DJ_SET.feet.y, DJ_SET.stageZ);
-          drawDjFigure(originX + feet.x, originY + feet.y);
-          drawPropSprite(ctx, cn, PROP_SPRITES.djConsole, originX, originY, DJ_SET.console.minX, DJ_SET.console.maxY, DJ_SET.stageZ);
-        },
-      });
+      // 2A-3. Raised DJ Stage, Giant Animated LED Video Wall, DJ character & Cyan LED Booth (render/djSet.ts)
+      pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25);
 
       pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor (render/djNapkins.ts)
 
