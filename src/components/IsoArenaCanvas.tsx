@@ -137,7 +137,7 @@ import { createDrinkWaiters, dropWaiterTrayOnBump, trayBump, trayBumpMessage } f
 import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
-import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
+import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, hasLineOfSight, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
 import { drawGuestHearts } from '../render/guestHearts';
 import { drawBallroomVignette } from '../render/vignette';
@@ -2593,6 +2593,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
               // Light cone from the lens toward the aim direction (wide mode = wider, shorter cone)
               const isWide = weaponRef.current !== 'pulse';
+              const isOpenWall = (x: number, y: number) => insideHallFloor(x, y) || isWalkableOutside(x, y);
+              const canSee = (t: { x: number; y: number }) => hasLineOfSight(player, t, isOpenWall);
               flashEngine.fire({
                 origin: { x: player.x, y: player.y },
                 angle: Math.atan2(dirWY, dirWX),
@@ -2607,13 +2609,12 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
                   ...guests,
                   ...vipCouple,
                   ...arrival.guests.filter((g) => g.arrival && g.arrival.state !== 'waiting'),
-                ],
+                ].filter(canSee),
                 tag: isWide ? 'wide' : 'pulse',
                 anchorKey: 'player',
               });
 
-              // WHOLE-FRAME SCORE at the shutter click: everyone inside the light cone counts
-              // (bride/groom multiplier, DJ combo, potential-couple pairs, staff penalty)
+              // WHOLE-FRAME SCORE at the shutter click: everyone inside the light cone AND line of sight counts
               {
                 const cone = {
                   originX: player.x,
@@ -2624,28 +2625,28 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
                 };
                 const subjects: FrameSubject[] = [];
                 for (const g of guests) {
-                  if (isTargetInCone(cone, g, 10)) {
+                  if (isTargetInCone(cone, g, 10) && canSee(g)) {
                     subjects.push({ kind: g.guestType ?? 'regular', coupleId: g.coupleId });
                   }
                 }
                 if (state.evening.phase !== 'arrival') {
                   for (const g of vipCouple) {
-                    if (isTargetInCone(cone, g, 12)) subjects.push({ kind: g.guestType ?? 'regular' });
+                    if (isTargetInCone(cone, g, 12) && canSee(g)) subjects.push({ kind: g.guestType ?? 'regular' });
                   }
                 }
                 for (const g of arrival.guests) {
-                  if (g.arrival && g.arrival.state !== 'waiting' && isTargetInCone(cone, g, 10)) {
+                  if (g.arrival && g.arrival.state !== 'waiting' && isTargetInCone(cone, g, 10) && canSee(g)) {
                     subjects.push({ kind: g.guestType ?? 'regular', coupleId: g.coupleId });
                   }
                 }
                 const hallNow = discoBeatPhase / 2.8;
                 for (const pose of hallBartenderSpots(hallNow)) {
-                  if (isTargetInCone(cone, pose, 8)) subjects.push({ kind: 'staff' });
+                  if (isTargetInCone(cone, pose, 8) && canSee(pose)) subjects.push({ kind: 'staff' });
                 }
                 for (const w of state.guests.waiters) {
-                  if (isTargetInCone(cone, w, 8)) subjects.push({ kind: 'staff' });
+                  if (isTargetInCone(cone, w, 8) && canSee(w)) subjects.push({ kind: 'staff' });
                 }
-                if (isTargetInCone(cone, { x: -95, y: -255 }, 14)) subjects.push({ kind: 'dj' });
+                if (isTargetInCone(cone, { x: -95, y: -255 }, 14) && canSee({ x: -95, y: -255 })) subjects.push({ kind: 'dj' });
 
                 const frame = scoreFrame(subjects);
                 if (frame.score !== 0 || frame.reputation > 0) {
@@ -3143,19 +3144,22 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             ...vipCouple,
             ...arrivingVisible,
           ];
+          const isOpenWall = (x: number, y: number) => insideHallFloor(x, y) || isWalkableOutside(x, y);
           for (const pr of projectiles) {
             if (!pr.active) continue;
+            const prevPrX = pr.x;
+            const prevPrY = pr.y;
             pr.x += pr.vx * simDt;
             pr.y += pr.vy * simDt;
             pr.life -= simDt;
-            if (pr.life <= 0) {
+            if (pr.life <= 0 || !hasLineOfSight({ x: prevPrX, y: prevPrY }, pr, isOpenWall)) {
               pr.active = false;
               continue;
             }
 
             for (const guest of photographable) {
               const d = Math.hypot(pr.x - guest.x, pr.y - guest.y);
-              if (d < 32) {
+              if (d < 32 && hasLineOfSight(player, guest, isOpenWall)) {
                 pr.active = false;
                 guest.hitFlashTimer = 0.16;
                 guest.celebrateTimer = 1.1;

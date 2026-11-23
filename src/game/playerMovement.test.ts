@@ -101,3 +101,12 @@ test('findSoftAutoAimAngle snaps to a nearby forward target and ignores distant 
   ]);
   assert.ok(chosen !== null && Math.abs(chosen) < 0.05, 'prefers the VIP target');
 });
+
+test('hasLineOfSight blocks shots across solid walls and allows shots through open doorways', async () => {
+  const { hasLineOfSight } = await import('./playerMovement.ts');
+  // Two rooms separated by a solid wall at x in (100, 120), with an open doorway at y in (40, 80)
+  const isOpen = (x: number, y: number) => !(x > 100 && x < 120 && (y < 40 || y > 80));
+  assert.equal(hasLineOfSight({ x: 50, y: 10 }, { x: 160, y: 10 }, isOpen), false, 'blocked by wall');
+  assert.equal(hasLineOfSight({ x: 50, y: 60 }, { x: 160, y: 60 }, isOpen), true, 'clear through doorway');
+  assert.equal(hasLineOfSight({ x: 20, y: 20 }, { x: 80, y: 90 }, isOpen), true, 'clear inside same room');
+});

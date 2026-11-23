@@ -260,3 +260,25 @@ export function applyMobileSoftAutoAim(params: {
   }
   return { aimScreenAngle: angle, direction: angleToIsoDirection(angle) };
 }
+
+/**
+ * True when the straight line from `from` to `to` stays on open/walkable ground (never crosses a wall).
+ * Used to stop camera flashes and photo scoring from passing through solid venue walls.
+ */
+export function hasLineOfSight(
+  from: Pt,
+  to: Pt,
+  isOpen: (x: number, y: number) => boolean,
+  step = 10
+): boolean {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-3) return true;
+  const n = Math.max(1, Math.ceil(dist / step));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (!isOpen(from.x + dx * t, from.y + dy * t)) return false;
+  }
+  return isOpen(to.x, to.y);
+}
