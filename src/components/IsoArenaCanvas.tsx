@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { CHUPPAH_SPOTS, CHUPPAH_SPRITE, groundZ } from '../game/chuppahIsland';
+import { CHUPPAH_SPRITE, groundZ } from '../game/chuppahIsland';
 import { DJ_SET, PROP_SPRITES, djStageZ, type PropName } from '../game/venueProps';
 import { createDjState, updateDj } from '../game/djNapkins';
 import {
@@ -3474,70 +3474,6 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             const y0 = Math.round(originY + chuppahIso.y - CHUPPAH_SPRITE.anchorY);
             ctx.drawImage(chuppahImg, fp.sx, fp.sy, fp.sw, fp.sh, x0 + fp.sx, y0 + fp.sy, fp.sw, fp.sh);
             ctx.restore();
-          },
-        });
-      }
-
-      // VIP Lineup under Chuppah (Bride, Groom, Rabbi & Parents - without sign clutter!)
-      const chuppahGuests = [
-        // the rabbi under the canopy, the parents at the sides of the stage
-        { wx: CHUPPAH_SPOTS.rabbi.x, wy: CHUPPAH_SPOTS.rabbi.y, outfit: '#1e293b', hair: '#3b2314', isDress: false, hat: 'none' as const, sign: null },
-        { wx: CHUPPAH_SPOTS.parents[0].x, wy: CHUPPAH_SPOTS.parents[0].y, outfit: '#334155', hair: '#78350f', isDress: false, hat: 'none' as const, sign: null },
-        { wx: CHUPPAH_SPOTS.parents[1].x, wy: CHUPPAH_SPOTS.parents[1].y, outfit: '#574636', hair: '#1c1410', isDress: true, hat: 'none' as const, sign: null },
-        // (the bride & groom are real actors now — see vipCouple)
-      ];
-
-      for (let idx = 0; idx < chuppahGuests.length; idx++) {
-        const cg = chuppahGuests[idx];
-        const cgIso = worldToIso(cg.wx, cg.wy, groundZ(cg.wx, cg.wy));
-        const cgSort = worldToIso(cg.wx, cg.wy).y;
-        drawables.push({
-          sortY: cgSort,
-          draw: () => {
-            const dummyGuest: WeddingGuestActor = {
-              id: 990 + idx,
-              role: 'dancer',
-              outfitIndex: idx,
-              archetype: 'swarmer',
-              x: cg.wx,
-              y: cg.wy,
-              homeX: cg.wx,
-              homeY: cg.wy,
-              vx: 0,
-              vy: 0,
-              speed: 0,
-              dancePhase: 0,
-              danceTempo: 1,
-              danceMove: 'bounce',
-              direction: 'S',
-              strideDist: titlePanTime * 2 + discoBeatPhase * 2,
-              outfitColor: cg.outfit,
-              hairColor: cg.hair,
-              isDress: cg.isDress,
-              hatType: cg.hat,
-              hasMagnet: true,
-              photoCount: 1,
-              celebrateTimer:
-                idx >= 3 && (chuppahCelebrateTimer > 0 || state.evening.vipEvent?.kind === 'chuppah_kiss')
-                  ? Math.max(0.5, chuppahCelebrateTimer)
-                  : 0,
-              hitFlashTimer: chuppahCelebrateTimer > 1.6 && idx >= 3 ? 0.15 : 0,
-              wantsPhotoTimer: state.evening.vipEvent?.kind === 'chuppah_kiss' ? 5 : 0,
-              speechBubbleText:
-                chuppahCelebrateTimer > 0 && idx === 4
-                  ? 'תמונה מושלמת בחופה! 💍✨'
-                  : state.evening.vipEvent?.kind === 'chuppah_kiss' && idx === 4
-                  ? '💍 צלם אותנו בחופה!'
-                  : null,
-              poseTimer: 0,
-              isSeated: false,
-            };
-            drawWeddingGuestSprite(
-              originX + cgIso.x,
-              originY + cgIso.y,
-              dummyGuest,
-              titlePanTime * 2 + discoBeatPhase * 2
-            );
           },
         });
       }
