@@ -25,6 +25,8 @@ import {
 } from './venueOutside';
 import { createCeremony, type CeremonyStage } from './ceremonyPhase';
 import { idleCoupleInSuite } from './coupleSuite';
+import { YARD_TO_RESTROOM } from './venueRooms';
+import { VENUE_BREAKS, randBetween } from './venueBreaks';
 import {
   MINGLE,
   assignSides,
@@ -70,7 +72,7 @@ function isYardFree(p: Point): boolean {
   return true;
 }
 
-type YardActivity = 'to_spot' | 'chatting' | 'to_buffet' | 'eating';
+type YardActivity = 'to_spot' | 'chatting' | 'to_buffet' | 'eating' | 'to_restroom' | 'in_restroom' | 'from_restroom';
 
 interface YardState {
   side: Side;
@@ -81,6 +83,8 @@ interface YardState {
   ask: AskState;
   /** Index of the buffet queue this guest stands in. */
   queue: number | null;
+  /** Waypoint index along YARD_TO_RESTROOM when visiting the restrooms. */
+  restroomWp?: number;
   /** A yard photo of a guest missed at the wall was counted in the stats. */
   counted: boolean;
 }
@@ -270,14 +274,61 @@ export function createArrival(host: ArrivalHost): ArrivalController {
       g.strideDist += dt * 6; // small idle sway
       y.timer -= dt;
       if (y.timer > 0) return;
-      if (Math.random() < MINGLE.buffetChance && BUFFET_FRONTS.length > 0) {
+      const roll = Math.random();
+      const inRestroomCount = [...yard.values()].filter(
+        (st) => st.activity === 'to_restroom' || st.activity === 'in_restroom' || st.activity === 'from_restroom'
+      ).length;
+      if (roll < MINGLE.buffetChance && BUFFET_FRONTS.length > 0) {
         y.queue = shortestQueue(queues);
         queues[y.queue].push(g.id);
         y.activity = 'to_buffet';
+      } else if (
+        roll < MINGLE.buffetChance + VENUE_BREAKS.receptionRestroomChance &&
+        inRestroomCount < VENUE_BREAKS.receptionMaxRestroom
+      ) {
+        y.activity = 'to_restroom';
+        y.restroomWp = 0;
+        g.speechBubbleText = '🚻 רגע לשירותים';
+        g.wantsPhotoTimer = 1.4;
       } else {
         const members = groupMembers[y.group];
         y.spot = memberSpot(groupSpots[y.group], members.indexOf(g.id), members.length, Math.random, isYardFree);
         y.activity = 'to_spot';
+      }
+      return;
+    }
+    if (y.activity === 'to_restroom') {
+      const wp = y.restroomWp ?? 0;
+      const pt = YARD_TO_RESTROOM[wp];
+      if (walkTo(pt.x, pt.y, speed)) {
+        if (wp < YARD_TO_RESTROOM.length - 1) {
+          y.restroomWp = wp + 1;
+        } else {
+          y.activity = 'in_restroom';
+          y.timer = randBetween(VENUE_BREAKS.restroomStaySec);
+        }
+      }
+      return;
+    }
+    if (y.activity === 'in_restroom') {
+      y.timer -= dt;
+      if (y.timer <= 0) {
+        y.activity = 'from_restroom';
+        y.restroomWp = Math.max(0, YARD_TO_RESTROOM.length - 2);
+      }
+      return;
+    }
+    if (y.activity === 'from_restroom') {
+      const wp = y.restroomWp ?? 0;
+      const pt = YARD_TO_RESTROOM[wp];
+      if (walkTo(pt.x, pt.y, speed)) {
+        if (wp > 0) {
+          y.restroomWp = wp - 1;
+        } else {
+          const members = groupMembers[y.group];
+          y.spot = memberSpot(groupSpots[y.group], members.indexOf(g.id), members.length, Math.random, isYardFree);
+          y.activity = 'to_spot';
+        }
       }
       return;
     }

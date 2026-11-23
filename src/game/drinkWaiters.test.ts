@@ -85,3 +85,20 @@ test('trayBump: close photographer is pushed away once, then a 1.6 s cooldown', 
   assert.equal(trayBump(waiter({ x: 0, y: 0 }), { ...player, isSeatedAtStation: true }), null);
   assert.match(trayBumpMessage('steak'), /המנות/);
 });
+
+test('staff restroom break: one waiter at a time goes to the restrooms when cooldown expires and returns to bar', () => {
+  const w1 = waiter({ id: 1, mode: 'loading', restroomCooldown: 0 });
+  const w2 = waiter({ id: 2, mode: 'loading', restroomCooldown: 0 });
+  updateDrinkWaiter(w1, [w1, w2], [], 0.1);
+  assert.equal(w1.mode, 'to_restroom');
+  // Second waiter stays loading while w1 is on restroom break
+  updateDrinkWaiter(w2, [w1, w2], [], 0.1);
+  assert.equal(w2.mode, 'loading');
+
+  // Step w1 until it finishes the restroom visit and heads back to the bar
+  for (let i = 0; i < 400 && (w1.mode as string) !== 'to_bar'; i++) {
+    updateDrinkWaiter(w1, [w1, w2], [], 0.1);
+  }
+  assert.equal(w1.mode, 'to_bar');
+  assert.ok(w1.restroomCooldown >= 45);
+});

@@ -10,14 +10,18 @@
 import { moveTowardPoint, type WaiterActorState } from './rules.ts';
 import { BAR_PICKUP_SPOTS } from './hallBar.ts';
 import { HALL_TABLES } from './hallLayout.ts';
+import { HALL_TO_RESTROOM, VENUE_BREAKS, randBetween } from './venueBreaks.ts';
 import type { GameState } from './gameState.ts';
 import type { GameSystem } from './systems.ts';
 
 export type DrinkWaiter = WaiterActorState & {
-  mode: 'to_bar' | 'loading' | 'to_guest' | 'serving';
+  mode: 'to_bar' | 'loading' | 'to_guest' | 'serving' | 'to_restroom' | 'in_restroom' | 'from_restroom';
   targetGuestId: number | null;
   timer: number;
   carrying: boolean;
+  /** Seconds until this staff member may take a rare restroom break. */
+  restroomCooldown: number;
+  restroomWp: number;
 };
 
 /** The guest fields a waiter reads and writes (a slice of WeddingGuestActor). */
@@ -27,7 +31,7 @@ export interface DrinkGuest {
   y: number;
   tableId?: number;
   seekingMagnet?: boolean;
-  guestActivity?: 'dancing' | 'recruiting' | 'seated' | 'bar';
+  guestActivity?: 'dancing' | 'recruiting' | 'seated' | 'bar' | 'break';
   isEnteringFloor?: boolean;
   drinkTimer?: number;
   drinkKind?: number;
@@ -52,14 +56,60 @@ export function createDrinkWaiters(waveNum: number): DrinkWaiter[] {
       targetGuestId: null,
       timer: 0.6 + i * 1.1,
       carrying: false,
+      restroomCooldown: randBetween(VENUE_BREAKS.staffRestroomDelaySec) + i * 20,
+      restroomWp: 0,
     };
   });
 }
 
-/** One frame of one waiter: bar → loading → guest → serving → bar. */
+const isWaiterOnRestroomBreak = (w: DrinkWaiter) =>
+  w.mode === 'to_restroom' || w.mode === 'in_restroom' || w.mode === 'from_restroom';
+
+/** One frame of one waiter: bar → loading → guest → serving → bar (plus rare restroom break). */
 /** `mainCourse` (dinner): every tray that goes out is a main course plate. */
 export function updateDrinkWaiter(wActor: DrinkWaiter, waiters: DrinkWaiter[], guests: DrinkGuest[], simDt: number, mainCourse = false) {
   wActor.bumpCooldown = Math.max(0, wActor.bumpCooldown - simDt);
+  wActor.restroomCooldown = Math.max(0, wActor.restroomCooldown - simDt);
+
+  if (wActor.mode === 'to_restroom') {
+    const target = HALL_TO_RESTROOM[wActor.restroomWp];
+    const mv = moveTowardPoint(wActor, target, wActor.speed, simDt, 6);
+    wActor.x = mv.x;
+    wActor.y = mv.y;
+    if (mv.arrived) {
+      if (wActor.restroomWp < HALL_TO_RESTROOM.length - 1) {
+        wActor.restroomWp++;
+      } else {
+        wActor.mode = 'in_restroom';
+        wActor.timer = randBetween(VENUE_BREAKS.staffRestroomStaySec);
+      }
+    }
+    return;
+  }
+  if (wActor.mode === 'in_restroom') {
+    wActor.timer -= simDt;
+    if (wActor.timer <= 0) {
+      wActor.mode = 'from_restroom';
+      wActor.restroomWp = Math.max(0, HALL_TO_RESTROOM.length - 2);
+    }
+    return;
+  }
+  if (wActor.mode === 'from_restroom') {
+    const target = HALL_TO_RESTROOM[wActor.restroomWp];
+    const mv = moveTowardPoint(wActor, target, wActor.speed, simDt, 8);
+    wActor.x = mv.x;
+    wActor.y = mv.y;
+    if (mv.arrived) {
+      if (wActor.restroomWp > 0) {
+        wActor.restroomWp--;
+      } else {
+        wActor.mode = 'to_bar';
+        wActor.restroomCooldown = randBetween(VENUE_BREAKS.staffRestroomDelaySec);
+      }
+    }
+    return;
+  }
+
   if (wActor.mode === 'to_bar') {
     const pick = BAR_PICKUP_SPOTS[wActor.id % BAR_PICKUP_SPOTS.length];
     const mv = moveTowardPoint(wActor, pick, wActor.speed, simDt, 6);
@@ -70,6 +120,13 @@ export function updateDrinkWaiter(wActor: DrinkWaiter, waiters: DrinkWaiter[], g
       wActor.timer = 0.9 + Math.random() * 0.8;
     }
   } else if (wActor.mode === 'loading') {
+    if (wActor.restroomCooldown <= 0 && !waiters.some(isWaiterOnRestroomBreak)) {
+      wActor.mode = 'to_restroom';
+      wActor.carrying = false;
+      wActor.targetGuestId = null;
+      wActor.restroomWp = 0;
+      return;
+    }
     wActor.timer -= simDt;
     if (wActor.timer <= 0) {
       // Next guest without a drink that no other waiter is already serving
@@ -92,7 +149,7 @@ export function updateDrinkWaiter(wActor: DrinkWaiter, waiters: DrinkWaiter[], g
     }
   } else if (wActor.mode === 'to_guest') {
     const tgt = guests.find((g) => g.id === wActor.targetGuestId);
-    if (!tgt || tgt.seekingMagnet || tgt.guestActivity === 'bar' || (tgt.drinkTimer ?? 0) > 0) {
+    if (!tgt || tgt.seekingMagnet || tgt.guestActivity === 'bar' || tgt.guestActivity === 'break' || (tgt.drinkTimer ?? 0) > 0) {
       wActor.mode = 'to_bar';
       wActor.targetGuestId = null;
     } else {
