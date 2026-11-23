@@ -10,6 +10,7 @@ import type { BarGoer } from './hallBarVisits.ts';
 import type { DrinkGuest, DrinkWaiter } from './drinkWaiters.ts';
 import type { VipEventState } from './rules.ts';
 import type { EventPhaseId } from './eventPhases.ts';
+import { createMagnetBoardState, type MagnetBoardState } from './magnetBoardPlacement.ts';
 
 /** The evening: event phase, dance set clock, VIP moments. (score, waves: still in IsoArenaCanvas.tsx) */
 export interface EveningState {
@@ -49,8 +50,10 @@ export interface GuestsState {
   waiters: DrinkWaiter[];
 }
 
-/** The magnet workstation and board: print queue, sheets, magnets on the board. (still in IsoArenaCanvas.tsx) */
-export type StationState = Record<string, never>;
+/** The magnet workstation and board: movable board position/carry state. (print queue & sheets: still in IsoArenaCanvas.tsx) */
+export interface StationState {
+  board: MagnetBoardState;
+}
 
 /** Supplies: paper, ink, magnets, the car trunk. (still in IsoArenaCanvas.tsx) */
 export type SuppliesState = Record<string, never>;
@@ -69,7 +72,7 @@ export function createGameState(): GameState {
     evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5 },
     photographer: {},
     guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, waiters: [] },
-    station: {},
+    station: { board: createMagnetBoardState() },
     supplies: {},
   };
 }
