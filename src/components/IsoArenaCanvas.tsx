@@ -285,8 +285,8 @@ const DANCE_CLUSTER_CENTERS = [
   { x: 38, y: 36 },
 ];
 
-// Standing Tripod Magnetic Whiteboard (כן ציור חצובה עם לוח מגנטים לבן - צמוד לרחבת הריקודים)
-const TRIPOD_BOARD_POS = { x: 96, y: -22 };
+// Standing Tripod Magnetic Whiteboard (כן ציור חצובה עם לוח מגנטים לבן — ליד במת הדיג'יי, פונה לרחבת הריקודים)
+const TRIPOD_BOARD_POS = { x: 12, y: -208 };
 const BOARD_INTERACTION_RADIUS = 85;
 
 // Far-Corner Magnet Production Workstation (עמדת מגנטים בפינת האולם רחוק מהאורחים ומהלוח: שולחן מלבני + מחשב נייד + מדפסת תרמית + ניירות הדבקה + חותך + כסא צלם)
