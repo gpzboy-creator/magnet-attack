@@ -216,3 +216,24 @@ test('guests and waiters bumping into a poorly placed workstation desk cause pen
   w.stationPos = { x: -530, y: 130 };
   assert.equal(stepStationDeskBump(w, [{ x: -530, y: 130, seatedAtTable: null }], [], true, 0.1, () => 0.1), null);
 });
+
+test('the printer boots after setup and after power comes back (Shahar 23.11); the manual cutter does not care', async () => {
+  const { printerReady, reconnectStationPower } = await import('./campingWagon.ts');
+  const w = createCampingWagon(false);
+  interactWithWagon(w, { x: PLAYER_CAR_TRUNK_SPOT.x, y: PLAYER_CAR_TRUNK_SPOT.y });
+  stepCampingWagon(w, { x: PLAYER_CAR_TRUNK_SPOT.x, y: PLAYER_CAR_TRUNK_SPOT.y }, WAGON_RULES.loadSec + 0.1);
+  w.stage = 'unloading';
+  w.actionTimer = 0.01;
+  assert.equal(stepCampingWagon(w, { x: w.x, y: w.y }, 0.05).justSetup, true);
+  assert.equal(printerReady(w), false, 'booting right after setup');
+  stepCampingWagon(w, { x: w.x, y: w.y }, WAGON_RULES.printerBootSec - 1);
+  assert.equal(printerReady(w), false);
+  stepCampingWagon(w, { x: w.x, y: w.y }, 1.1);
+  assert.equal(printerReady(w), true);
+  // the plug is pulled: no printing, and no boot progress while unplugged
+  w.powerDisconnected = true;
+  assert.equal(printerReady(w), false);
+  assert.equal(reconnectStationPower(w, w.stationPos).ok, true);
+  assert.equal(printerReady(w), false, 'boots again after power returns');
+  assert.equal(w.printerBootLeft, WAGON_RULES.printerBootSec);
+});

@@ -77,6 +77,8 @@ export interface CampingWagonState {
   usesExtensionCord: boolean;
   /** True when the hostile event manager pulled the plug — photographer must reconnect with [E]. */
   powerDisconnected: boolean;
+  /** Seconds left while the printer boots (after the station is set up, and after power comes back). */
+  printerBootLeft: number;
   /** Wall-free routed polyline from the outlet through any doorways to the workstation. */
   cordPath: Array<{ x: number; y: number }>;
   /** Whether the active extension cord crosses a high-traffic walkway/doorway/dance floor. */
@@ -115,6 +117,8 @@ export const DEFAULT_STATION_POS = { x: 265, y: -262 } as const;
 
 export const WAGON_RULES = {
   loadSec: 2.2,
+  /** The printer boots each time the station is set up and each time its power comes back (Shahar, 23.11). */
+  printerBootSec: 8,
   unloadSec: 1.8,
   packSec: 1.6,
   /** Distance the wagon trails behind the photographer while pulling. */
@@ -164,6 +168,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
       outletId: 'hall_east_corner',
       usesExtensionCord: false,
       powerDisconnected: false,
+      printerBootLeft: 0,
       cordPath: [{ x: 428, y: -235 }, { ...DEFAULT_STATION_POS }],
       cordHazard: 'safe',
       cordTripCooldown: 0,
@@ -193,6 +198,7 @@ export function createCampingWagon(alreadySetup = false, rng: () => number = Mat
     outletId: null,
     usesExtensionCord: false,
     powerDisconnected: false,
+    printerBootLeft: 0,
     cordPath: [],
     cordHazard: 'safe',
     cordTripCooldown: 0,
@@ -586,6 +592,11 @@ export function canSetupStationAt(x: number, y: number): boolean {
   return !closest.blockedByWall && closest.dist <= WAGON_RULES.maxExtensionCordLength;
 }
 
+/** The printer can run: power is on and it has finished booting (the manual cutter needs neither). */
+export function printerReady(wagon: Pick<CampingWagonState, 'powerDisconnected' | 'printerBootLeft'>): boolean {
+  return !wagon.powerDisconnected && wagon.printerBootLeft <= 0;
+}
+
 /** Reconnect workstation power after the hostile event manager pulled the plug. */
 export function reconnectStationPower(
   wagon: CampingWagonState,
@@ -600,7 +611,8 @@ export function reconnectStationPower(
     return { ok: false, feedbackHe: '🔌❌ החשמל מנותק! התקרב לשקע או לעמדה ולחץ [E] לחיבור מחדש' };
   }
   wagon.powerDisconnected = false;
-  return { ok: true, feedbackHe: '🔌✅ חיברת את החשמל מחדש! העמדה חזרה לעבוד' };
+  wagon.printerBootLeft = WAGON_RULES.printerBootSec;
+  return { ok: true, feedbackHe: '🔌✅ חיברת את החשמל מחדש! המדפסת מאתחלת…' };
 }
 
 /** Pack up a placed workstation back into the camping wagon so the photographer can relocate it. */
@@ -695,6 +707,9 @@ export function stepCampingWagon(
   if (wagon.nagPrintDelay > 0) {
     wagon.nagPrintDelay = Math.max(0, wagon.nagPrintDelay - dt);
   }
+  if (wagon.stationPlaced && !wagon.powerDisconnected && wagon.printerBootLeft > 0) {
+    wagon.printerBootLeft = Math.max(0, wagon.printerBootLeft - dt);
+  }
 
   if (wagon.stage === 'loading') {
     wagon.actionTimer = Math.max(0, wagon.actionTimer - dt);
@@ -724,6 +739,7 @@ export function stepCampingWagon(
     if (wagon.actionTimer <= 0) {
       wagon.stage = 'parked';
       wagon.stationPlaced = true;
+      wagon.printerBootLeft = WAGON_RULES.printerBootSec;
       wagon.x = wagon.stationPos.x + 64;
       wagon.y = wagon.stationPos.y - 4;
       const exp = evaluateStationExposure(wagon.stationPos.x, wagon.stationPos.y);

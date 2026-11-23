@@ -42,6 +42,8 @@ export interface ComparableHudSnapshot {
   isCarryingBoard?: boolean;
   naggingAtStation?: boolean;
   wagonStage?: string;
+  powerDisconnected?: boolean;
+  printerBootSec?: number;
   vipEvent?: Pick<
     VipEventState,
     'id' | 'kind' | 'remainingSec' | 'photosCaptured' | 'requiredPhotos'
@@ -102,6 +104,8 @@ export function hudSnapshotEquals(
     a.isCarryingBoard !== b.isCarryingBoard ||
     a.naggingAtStation !== b.naggingAtStation ||
     a.wagonStage !== b.wagonStage ||
+    a.powerDisconnected !== b.powerDisconnected ||
+    Math.ceil(a.printerBootSec ?? 0) !== Math.ceil(b.printerBootSec ?? 0) ||
     a.selectedFrame !== b.selectedFrame ||
     a.weaponMode !== b.weaponMode
   ) {

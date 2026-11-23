@@ -72,3 +72,11 @@ test('hudSnapshotEquals detects changes in top-level and nested HUD fields', () 
     false
   );
 });
+
+test('hudSnapshotEquals sees the power plug and the printer boot countdown (whole seconds) change', async () => {
+  const { hudSnapshotEquals } = await import('./hudSync.ts');
+  const a = { ...baseHud(), powerDisconnected: false, printerBootSec: 7.6 };
+  assert.equal(hudSnapshotEquals(a, { ...a, printerBootSec: 7.2 }), true, 'same whole second');
+  assert.equal(hudSnapshotEquals(a, { ...a, printerBootSec: 6.9 }), false);
+  assert.equal(hudSnapshotEquals(a, { ...a, powerDisconnected: true }), false);
+});

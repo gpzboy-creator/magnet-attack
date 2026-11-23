@@ -117,7 +117,7 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { DJ_CHAT_LINES_HE, loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
-import { WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, reconnectStationPower, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationDeskBump, stepStationNagging } from '../game/campingWagon';
+import { printerReady, WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, reconnectStationPower, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationDeskBump, stepStationNagging } from '../game/campingWagon';
 import { drawRainOverlay, drawSupplyRunHints, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
@@ -2122,7 +2122,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       if (player.ghostJoy > player.partyJoy) player.ghostJoy = Math.max(player.partyJoy, player.ghostJoy - dt * 20);
       if (player.stationFeedbackTimer > 0) { player.stationFeedbackTimer = Math.max(0, player.stationFeedbackTimer - dt); if (player.stationFeedbackTimer === 0) player.stationFeedbackText = null; }
       if (player.stationActionTimer > 0) player.stationActionTimer = Math.max(0, player.stationActionTimer - dt);
-      tickPrinter(dt, !state.station.wagon.powerDisconnected, getManagerPrintSpeedMultiplier(state.guests.manager)); // manual cutter works without power; printer stops if unplugged
+      tickPrinter(dt, printerReady(state.station.wagon), getManagerPrintSpeedMultiplier(state.guests.manager)); // manual cutter works without power; printer stops if unplugged or still booting
       if (player.transferAnimTimer > 0) {
         player.transferAnimTimer = Math.max(0, player.transferAnimTimer - dt);
         if (player.transferAnimTimer === 0) finishCardTransfer();
@@ -4515,7 +4515,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           isNearBoard: player.isNearBoard,
           isCarryingBoard: state.station.board.carried,
           naggingAtStation: Boolean(state.station.wagon.activeNag),
-          wagonStage: state.station.wagon.stage, powerDisconnected: state.station.wagon.powerDisconnected,
+          wagonStage: state.station.wagon.stage, powerDisconnected: state.station.wagon.powerDisconnected, printerBootSec: state.station.wagon.printerBootLeft,
           vipEvent: state.evening.vipEvent ? { ...state.evening.vipEvent } : null,
           selectedFrame: selectedFrameRef.current,
           upgradeLevels: { ...upgradeLevels },

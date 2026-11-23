@@ -73,6 +73,8 @@ export interface HudSnapshot {
   naggingAtStation?: boolean;
   wagonStage?: string;
   powerDisconnected?: boolean;
+  /** Seconds left while the printer boots (0 = ready). */
+  printerBootSec?: number;
   vipEvent?: VipEventState | null;
   selectedFrame?: MagnetFrameId;
   upgradeLevels?: PhotographerUpgradeLevels;
@@ -828,6 +830,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                 : '[M] קפל והעבר עמדה למקום אחר'}
             </span>
           </button>
+        </div>
+      )}
+
+      {/* ── PRINTER BOOTING (after setup / after power returns) ── */}
+      {hud.wagonStage === 'parked' && !hud.powerDisconnected && (hud.printerBootSec ?? 0) > 0 && (
+        <div
+          dir="rtl"
+          className="fixed left-1/2 -translate-x-1/2 top-24 z-30 pointer-events-none px-3.5 py-1.5 rounded-xl font-black text-xs sm:text-sm border-2 shadow-xl text-center bg-sky-950/95 border-sky-400 text-sky-100"
+        >
+          🖨️⏳ המדפסת מאתחלת… {Math.ceil(hud.printerBootSec ?? 0)} שנ'
         </div>
       )}
 
