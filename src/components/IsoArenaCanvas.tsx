@@ -2104,7 +2104,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       stepStaffRestroomBreaks(state.guests.staffBreaks, state.evening.phase, dt);
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
       if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לנקודת חשמל באולם או בחצר ולחץ [E]'; player.stationFeedbackTimer = 3.8; sound.playBoardStick(); }
-      if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); player.stationFeedbackText = '✅ העמדה חוברה לחשמל והוקמה! עכשיו אפשר לצלם ולהדפיס!'; player.stationFeedbackTimer = 3.5; sound.playFanfare(false); hudEmitTimer = 1; }
+      if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); if (!state.station.wagon.boardDeployed) { state.station.wagon.boardDeployed = true; state.station.board.x = state.station.wagon.stationPos.x - 78; state.station.board.y = state.station.wagon.stationPos.y + 16; } player.stationFeedbackText = '✅ העמדה ולוח המגנטים הוקמו! (אפשר להזיז את הלוח עם [T])'; player.stationFeedbackTimer = 3.8; sound.playFanfare(false); hudEmitTimer = 1; }
       const weather = stepOutdoorWeather(state.station.wagon, dt);
       if (weather.rainStarted && state.station.wagon.isOutdoor) { player.stationFeedbackText = '🌧️ מתחיל גשם בחוץ! הציוד בעמדה החיצונית חשוף לרטיבות!'; player.stationFeedbackTimer = 4.0; sound.playDanceBump(); }
       if (weather.rainJammedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; player.stationFeedbackText = '⚡🌧️ הגשם גרם לקצר במדפסת בחוץ! צריך ערכת תיקון מהרכב 🚗'; player.stationFeedbackTimer = 4.5; sound.playDanceBump(); hudEmitTimer = 1; }
@@ -2227,7 +2227,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           }
 
           const distToBoard = Math.hypot(player.x - state.station.board.x, player.y - state.station.board.y);
-          player.isNearBoard = !state.station.board.carried && distToBoard < BOARD_INTERACTION_RADIUS;
+          player.isNearBoard = state.station.wagon.boardDeployed && !state.station.board.carried && distToBoard < BOARD_INTERACTION_RADIUS;
 
           // Controls: KeyE for Workstation/Board Action; KeyT to move/place Board; Space/Shift ALWAYS for Dash
           const vInput = virtualInputInternalRef.current?.current;
@@ -2258,7 +2258,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
               player.stationFeedbackText = nr.feedbackHe; player.stationFeedbackTimer = 3.2; hudEmitTimer = 1;
             }
           }
-          if (input.keysJustPressed.has('KeyT') || Boolean(vInput?.triggerMoveBoard)) {
+          if (state.station.wagon.boardDeployed && (input.keysJustPressed.has('KeyT') || Boolean(vInput?.triggerMoveBoard))) {
             if (vInput?.triggerMoveBoard) vInput.triggerMoveBoard = false;
             const res = tryToggleCarryBoard(state.station.board, player, lastAimWX, lastAimWY);
             if (res.feedbackHe) { player.stationFeedbackText = res.feedbackHe; player.stationFeedbackTimer = 3.0; }
@@ -2385,7 +2385,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             // Stay on walkable ground: slide along walls, step toward doorways, never teleport (playerMovement.ts)
             const walkable = (x: number, y: number) => insideHallFloor(x, y) || isWalkableOutside(x, y);
             const walked = constrainToWalkable({ x: prevX, y: prevY }, { x: player.x, y: player.y }, walkable, doorwaySlideTarget, moveSpeed * simDt);
-            const activeObstacles = [...FLOOR_OBSTACLES, ...OUTSIDE_OBSTACLES, ...(state.station.wagon.stationPlaced ? [WORKSTATION_DESK_BOX] : []), ...(state.station.board.carried ? [] : [{ kind: 'circle' as const, x: state.station.board.x, y: state.station.board.y, r: BOARD_PLACEMENT_RULES.obstacleRadius }])];
+            const activeObstacles = [...FLOOR_OBSTACLES, ...OUTSIDE_OBSTACLES, ...(state.station.wagon.stationPlaced ? [WORKSTATION_DESK_BOX] : []), ...(state.station.wagon.boardDeployed && !state.station.board.carried ? [{ kind: 'circle' as const, x: state.station.board.x, y: state.station.board.y, r: BOARD_PLACEMENT_RULES.obstacleRadius }] : [])];
             const pushed = walked ? resolveFloorObstacles(walked, PLAYER_BODY_RADIUS, activeObstacles) : null;
             const settled = settlePosition(walked, pushed, playerLastSafe, walkable);
             player.x = settled.x;
@@ -3719,10 +3719,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       pushCampingWagon(drawables, ctx, originX, originY, state.station.wagon, player, discoBeatPhase);
 
       // 3B. STANDING TRIPOD MAGNETIC WHITEBOARD OR CARRIED PLACEMENT PREVIEW (render/magnetBoard.ts)
-      if (state.station.board.carried) {
+      if (state.station.wagon.boardDeployed && state.station.board.carried) {
         const drop = computeBoardDropPos(player.x, player.y, lastAimWX, lastAimWY);
         pushCarriedBoardPreview(drawables, ctx, originX, originY, drop, discoBeatPhase);
-      } else {
+      } else if (state.station.wagon.boardDeployed) {
         pushMagnetBoard(drawables, ctx, originX, originY, state.station.board, { isNearBoard: player.isNearBoard, hasCutMagnetsToStick: player.cutMagnetsInHand > 0, availableMagnetsOnBoard, selectedFrame: selectedFrameRef.current, discoBeatPhase });
       }
       // PLAYFUL WORKFLOW GUIDE BEACONS ON FLOOR

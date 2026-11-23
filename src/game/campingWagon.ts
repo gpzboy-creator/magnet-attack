@@ -53,6 +53,8 @@ export interface CampingWagonState {
   actionTimer: number;
   /** True once the workstation equipment has been unloaded onto the desk. */
   stationPlaced: boolean;
+  /** True once the tripod magnet board has been unpacked from the wagon alongside the workstation. */
+  boardDeployed: boolean;
   /** Chosen workstation desk center in world coordinates. */
   stationPos: { x: number; y: number };
   /** ID of the power outlet powering the workstation, or null before setup. */
@@ -121,6 +123,7 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
       y: DEFAULT_STATION_POS.y - 6,
       actionTimer: 0,
       stationPlaced: true,
+      boardDeployed: true,
       stationPos: { ...DEFAULT_STATION_POS },
       outletId: 'hall_east_corner',
       usesExtensionCord: false,
@@ -139,6 +142,7 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
     y: PLAYER_CAR_TRUNK_SPOT.y + 18,
     actionTimer: 0,
     stationPlaced: false,
+    boardDeployed: false,
     stationPos: { ...DEFAULT_STATION_POS },
     outletId: null,
     usesExtensionCord: false,
