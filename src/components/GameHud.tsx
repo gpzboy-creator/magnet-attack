@@ -69,6 +69,8 @@ export interface HudSnapshot {
   magnetsTakenByGuests?: number;
   isNearBoard?: boolean;
   isCarryingBoard?: boolean;
+  naggingAtStation?: boolean;
+  wagonStage?: string;
   vipEvent?: VipEventState | null;
   selectedFrame?: MagnetFrameId;
   upgradeLevels?: PhotographerUpgradeLevels;
@@ -97,6 +99,7 @@ interface GameHudProps {
   onOpenBoardModal?: () => void;
   onOpenWorkstationModal?: () => void;
   onPromiseMagnet?: () => void;
+  onNagChoice?: (choice: 'print_now' | 'wait') => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -188,6 +191,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onOpenBoardModal,
   onOpenWorkstationModal,
   onPromiseMagnet,
+  onNagChoice,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [upgradesOpen, setUpgradesOpen] = useState(false);
@@ -720,6 +724,34 @@ export const GameHud: React.FC<GameHudProps> = ({
       {!isTouch && (
         <div className="mhud-br" style={{ opacity: loadoutOpacity }}>
           {loadoutIcons}
+        </div>
+      )}
+
+      {/* ── NAGGING GUEST AT EXPOSED STATION (2-choice dilemma: time vs points) ── */}
+      {hud.naggingAtStation && (
+        <div
+          dir="rtl"
+          className="fixed left-1/2 -translate-x-1/2 bottom-20 z-30 pointer-events-auto flex flex-col items-center gap-1.5 px-3 py-2 rounded-2xl bg-stone-950/95 border-2 border-amber-400 shadow-2xl"
+        >
+          <div className="text-xs font-black text-amber-200">
+            😤 אורח מציק ליד העמדה: &quot;תדפיס לי את התמונה שלי עכשיו!&quot;
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNagChoice?.('print_now')}
+              className="px-3 py-1.5 rounded-xl bg-emerald-400 text-stone-950 font-black text-xs border border-stone-950 active:scale-95"
+            >
+              [1] 🖨️ הדפס במקום (3 שנ&apos;, +40 נק&apos;)
+            </button>
+            <button
+              type="button"
+              onClick={() => onNagChoice?.('wait')}
+              className="px-3 py-1.5 rounded-xl bg-amber-300 text-stone-950 font-black text-xs border border-stone-950 active:scale-95"
+            >
+              [2] ⏳ שימתין (חוסך זמן, −100 נק&apos;)
+            </button>
+          </div>
         </div>
       )}
 

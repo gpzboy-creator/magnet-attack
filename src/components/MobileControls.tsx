@@ -11,6 +11,8 @@ export interface VirtualInputState {
   triggerStation: boolean;
   triggerPromise?: boolean;
   triggerMoveBoard?: boolean;
+  triggerWagon?: boolean;
+  nagChoice?: 'print_now' | 'wait';
 }
 
 interface MobileControlsProps {
@@ -18,6 +20,7 @@ interface MobileControlsProps {
   isNearStation: boolean;
   isNearBoard?: boolean;
   isCarryingBoard?: boolean;
+  wagonStage?: string;
   photosInCamera: number;
   /** Photos copied to the laptop, ready to print */
   photosOnComputer?: number;
@@ -42,6 +45,7 @@ export const MobileControls = React.memo<MobileControlsProps>(({
   isNearStation,
   isNearBoard = false,
   isCarryingBoard = false,
+  wagonStage,
   photosInCamera,
   photosOnComputer = 0,
   transferRemainingSec = 0,
@@ -487,6 +491,21 @@ export const MobileControls = React.memo<MobileControlsProps>(({
                 ? `שלב 1: העבר ${photosInCamera} תמונות למחשב`
                 : `לעמדה בפינה (${photosInCamera} תמונות)`}
             </span>
+          </button>
+        )}
+
+        {/* Camping Wagon Load / Setup Button */}
+        {(wagonStage === 'at_car' || wagonStage === 'pulling') && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              virtualInputRef.current.triggerWagon = true;
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-400 to-cyan-500 text-stone-950 font-black text-xs border-2 border-stone-950 shadow-xl active:scale-95"
+          >
+            <span>{wagonStage === 'at_car' ? '🛒' : '🖨️'}</span>
+            <span>{wagonStage === 'at_car' ? 'העמס ציוד לעגלה' : 'הקם עמדה כאן'}</span>
           </button>
         )}
 

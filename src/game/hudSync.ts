@@ -40,6 +40,8 @@ export interface ComparableHudSnapshot {
   magnetsTakenByGuests?: number;
   isNearBoard?: boolean;
   isCarryingBoard?: boolean;
+  naggingAtStation?: boolean;
+  wagonStage?: string;
   vipEvent?: Pick<
     VipEventState,
     'id' | 'kind' | 'remainingSec' | 'photosCaptured' | 'requiredPhotos'
@@ -98,6 +100,8 @@ export function hudSnapshotEquals(
     a.magnetsTakenByGuests !== b.magnetsTakenByGuests ||
     a.isNearBoard !== b.isNearBoard ||
     a.isCarryingBoard !== b.isCarryingBoard ||
+    a.naggingAtStation !== b.naggingAtStation ||
+    a.wagonStage !== b.wagonStage ||
     a.selectedFrame !== b.selectedFrame ||
     a.weaponMode !== b.weaponMode
   ) {

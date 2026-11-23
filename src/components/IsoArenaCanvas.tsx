@@ -117,6 +117,8 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
+import { WAGON_RULES, createCampingWagon, interactWithWagon, resolveNaggingGuest, stepCampingWagon, stepStationNagging } from '../game/campingWagon';
+import { pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
 import { hallBartenderSpots, pushHallBar } from '../render/hallBar';
@@ -294,39 +296,24 @@ const DANCE_CLUSTER_CENTERS = [
 // Standing Tripod Magnetic Whiteboard interaction radius (movable position lives in state.station.board)
 const BOARD_INTERACTION_RADIUS = 85;
 
-// Far-Corner Magnet Production Workstation (עמדת מגנטים בפינת האולם רחוק מהאורחים ומהלוח: שולחן מלבני + מחשב נייד + מדפסת תרמית + ניירות הדבקה + חותך + כסא צלם)
-const WORKSTATION_POS = { x: 265, y: -262 }; // top-right corner of the hall (between the chuppah and the right-back wall)
-/** The folding table's footprint (render/workstationDesk.ts): solid, and the chair is only reachable from its front. */
+const WORKSTATION_POS = { x: 265, y: -262 };
 const WORKSTATION_DESK_BOX = { kind: 'box' as const, ...deskFootprint(WORKSTATION_POS) };
 const WORKSTATION_CHAIR_POS = { x: WORKSTATION_POS.x - 18, y: WORKSTATION_POS.y + 34 };
 const STATION_INTERACTION_RADIUS = 95;
-
-// ---------------------------------------------------------------------------
-// OUTSIDE: parking lot with the photographer's car (supplies: magnet sheets, toner, repair kit)
-// Reached through the hall's side exit next to the front-right corner.
-// ---------------------------------------------------------------------------
-// The photographer's car lives in the parking lot outside (venueOutside.ts: lobby → courtyard → parking)
 const CAR_POS = PLAYER_CAR;
 const CAR_TRUNK_SPOT = PLAYER_CAR_TRUNK_SPOT;
 const CAR_TRUNK_RADIUS = 36;
 const movingHeads = getMovingHeads();
-// Where the photographer stands to operate the guillotine cutter (right end of the desk, standing only)
 const CUTTER_STAND_POS = { x: WORKSTATION_POS.x + 36, y: WORKSTATION_POS.y + 36 };
+const syncStationPos = (p: { x: number; y: number }) => { WORKSTATION_POS.x = p.x; WORKSTATION_POS.y = p.y; WORKSTATION_CHAIR_POS.x = p.x - 18; WORKSTATION_CHAIR_POS.y = p.y + 34; CUTTER_STAND_POS.x = p.x + 36; CUTTER_STAND_POS.y = p.y + 36; Object.assign(WORKSTATION_DESK_BOX, deskFootprint(WORKSTATION_POS)); };
 
 // Solid floor objects the photographer can't walk through (world coords, matching the drawn footprints)
 const PLAYER_BODY_RADIUS = 9;
 const FLOOR_OBSTACLES: FloorObstacle[] = [
-  // Round banquet tables (the chairs around them stay walkable)
   ...BANQUET_TABLES.map((t) => ({ kind: 'circle' as const, x: t.wx, y: t.wy, r: HALL_LAYOUT.tableRadius })),
-  // Uplit tree deck, velvet lounge, rattan high tables (render/hallLounge.ts)
   ...LOUNGE_OBSTACLES,
-  // The bar across the hall, between the dance floor and the tables (game/hallBar.ts)
   { kind: 'box', ...HALL_BAR_BOX },
-  // DJ stage (PixelLab set)
   { kind: 'box', ...DJ_SET.stage },
-  // Magnet workstation desk (the chair in front of it stays reachable)
-  WORKSTATION_DESK_BOX,
-  // Outside: lobby furniture, courtyard fountain / trees / bench, the photographer's car
   ...OUTSIDE_OBSTACLES,
 ];
 
@@ -1519,7 +1506,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState(); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); djState.napkins.length = 0;
+      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2114,6 +2101,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       discoBeatPhase += dt * 2.8;
       updateDj(djState, dt, isDancePhase(state.evening.phase), () => DJ_DANCE_TARGETS[Math.floor(Math.random() * DJ_DANCE_TARGETS.length)]);
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
+      const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
+      if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לתוך האולם ולחץ [E] להקים את העמדה'; player.stationFeedbackTimer = 3.5; sound.playBoardStick(); }
+      if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); player.stationFeedbackText = '✅ העמדה הוקמה! עכשיו אפשר לצלם ולהדפיס!'; player.stationFeedbackTimer = 3.5; sound.playFanfare(false); hudEmitTimer = 1; }
       // Squash & stretch settles back to 1 on a damped spring (slight wobble = more life)
       const springX = stepScaleSpring(player.scaleX, player.scaleVelX, dt);
       const springY = stepScaleSpring(player.scaleY, player.scaleVelY, dt);
@@ -2187,18 +2177,14 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           }
           flow.update(simDt);
 
-          // Check proximity to Far-Corner Magnet Workstation AND Tripod Magnet Board
-          const distToStation = Math.hypot(
-            player.x - WORKSTATION_POS.x,
-            player.y - WORKSTATION_POS.y
-          );
-          player.isNearStation = distToStation < STATION_INTERACTION_RADIUS;
+          const distToStation = Math.hypot(player.x - WORKSTATION_POS.x, player.y - WORKSTATION_POS.y);
+          player.isNearStation = state.station.wagon.stationPlaced && distToStation < STATION_INTERACTION_RADIUS;
 
           // THE CAR: stand at the trunk to load what the station needs, carry it back to the desk
           const distToTrunk = Math.hypot(player.x - CAR_TRUNK_SPOT.x, player.y - CAR_TRUNK_SPOT.y);
           const atTrunk = distToTrunk < CAR_TRUNK_RADIUS;
           trunkOpen = Math.max(0, Math.min(1, trunkOpen + (distToTrunk < 70 ? simDt : -simDt) * 4));
-          if (atTrunk && isEmptyLoad(carried)) {
+          if (state.station.wagon.stationPlaced && atTrunk && isEmptyLoad(carried)) {
             const want = loadFromCar(supplies);
             if (isEmptyLoad(want)) {
               if (player.stationFeedbackTimer <= 0) {
@@ -2244,6 +2230,22 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const wantsAction = Boolean(vInput?.triggerStation) || ((player.isNearStation || player.isNearBoard) && input.keysJustPressed.has('KeyE'));
           if (vInput?.triggerStation) vInput.triggerStation = false;
           if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
+          if (!state.station.wagon.stationPlaced && (input.keysJustPressed.has('KeyE') || Boolean(vInput?.triggerWagon))) {
+            if (vInput?.triggerWagon) vInput.triggerWagon = false;
+            const wr = interactWithWagon(state.station.wagon, player);
+            if (wr.feedbackHe) { player.stationFeedbackText = wr.feedbackHe; player.stationFeedbackTimer = 3.0; }
+            if (wr.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
+          }
+          if (state.station.wagon.activeNag) {
+            const nagPick = vInput?.nagChoice ?? (input.keysJustPressed.has('Digit1') || input.keysJustPressed.has('Numpad1') ? 'print_now' : input.keysJustPressed.has('Digit2') || input.keysJustPressed.has('Numpad2') ? 'wait' : null);
+            if (vInput?.nagChoice) vInput.nagChoice = undefined;
+            if (nagPick) {
+              const nr = resolveNaggingGuest(state.station.wagon, nagPick);
+              score = Math.max(0, score + nr.scoreDelta);
+              player.partyJoy = Math.max(0, Math.min(100, player.partyJoy + nr.joyDelta));
+              player.stationFeedbackText = nr.feedbackHe; player.stationFeedbackTimer = 3.2; hudEmitTimer = 1;
+            }
+          }
           if (input.keysJustPressed.has('KeyT') || Boolean(vInput?.triggerMoveBoard)) {
             if (vInput?.triggerMoveBoard) vInput.triggerMoveBoard = false;
             const res = tryToggleCarryBoard(state.station.board, player, lastAimWX, lastAimWY);
@@ -2353,7 +2355,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             player.isNearStation = true;
           } else {
             const isDashing = player.dashActiveTimer > 0;
-            const moveSpeed = (isDashing ? PLAYER_DASH_SPEED : PLAYER_BASE_SPEED) * sneakerBoost * (state.station.board.carried ? BOARD_PLACEMENT_RULES.carrySpeedMultiplier : 1);
+            const wagonSpeedMult = state.station.wagon.nagPrintDelay > 0 ? 0 : state.station.wagon.stage === 'pulling' ? WAGON_RULES.pullSpeedMultiplier : 1;
+            const moveSpeed = (isDashing ? PLAYER_DASH_SPEED : PLAYER_BASE_SPEED) * sneakerBoost * (state.station.board.carried ? BOARD_PLACEMENT_RULES.carrySpeedMultiplier : 1) * wagonSpeedMult;
             const targetVx = normMoveX * moveSpeed;
             const targetVy = normMoveY * moveSpeed;
             // Smooth acceleration / deceleration instead of instant start & stop
@@ -2370,7 +2373,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             // Stay on walkable ground: slide along walls, step toward doorways, never teleport (playerMovement.ts)
             const walkable = (x: number, y: number) => insideHallFloor(x, y) || isWalkableOutside(x, y);
             const walked = constrainToWalkable({ x: prevX, y: prevY }, { x: player.x, y: player.y }, walkable, doorwaySlideTarget, moveSpeed * simDt);
-            const activeObstacles = state.station.board.carried ? FLOOR_OBSTACLES : [...FLOOR_OBSTACLES, { kind: 'circle' as const, x: state.station.board.x, y: state.station.board.y, r: BOARD_PLACEMENT_RULES.obstacleRadius }];
+            const activeObstacles = [...FLOOR_OBSTACLES, ...(state.station.wagon.stationPlaced ? [WORKSTATION_DESK_BOX] : []), ...(state.station.board.carried ? [] : [{ kind: 'circle' as const, x: state.station.board.x, y: state.station.board.y, r: BOARD_PLACEMENT_RULES.obstacleRadius }])];
             const pushed = walked ? resolveFloorObstacles(walked, PLAYER_BODY_RADIUS, activeObstacles) : null;
             const settled = settlePosition(walked, pushed, playerLastSafe, walkable);
             player.x = settled.x;
@@ -2715,6 +2718,12 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           stepCrowd(state.guests, guests, player.partyJoy, simDt, Math.random, !isDancePhase(state.evening.phase)); // sit / dance / recruit (crowdControl.ts)
           runSystems(state, simDt, 'beforeGuestUpdate'); // loop systems (systems.ts): bar visits
           stepHallGuestBreaks(state.guests, guests, player.partyJoy, simDt); // restroom & courtyard air/smoke breaks (venueBreaks.ts)
+          const newNag = stepStationNagging(state.station.wagon, guests, isDancePhase(state.evening.phase) || state.evening.phase === 'dinner', simDt);
+          if (newNag) {
+            hudEmitTimer = 1;
+            const ng = guests.find((g) => g.id === newNag.guestId);
+            if (ng) { ng.speechBubbleText = '😤 תוציא לי תמונה עכשיו!'; ng.wantsPhotoTimer = 5; }
+          }
 
           // UPDATE GUESTS (IN-PLACE SOCIAL DANCING, SPOT SWITCHING, RECRUITING, BREAKS & SEATED)
 
@@ -3526,9 +3535,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         });
       }
 
-      // ========================================================================
-      // 3A. FAR-CORNER MAGNET PRODUCTION WORKSTATION (Section 5 - שדרוג עמדת המגנטים ב-3D)
-      // ========================================================================
+      // 3A. MAGNET PRODUCTION WORKSTATION (shown once unloaded from camping wagon)
+      if (state.station.wagon.stationPlaced) {
       const stationIso = worldToIso(WORKSTATION_POS.x, WORKSTATION_POS.y);
       drawables.push({
         sortY: stationIso.y,
@@ -3690,10 +3698,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         },
       });
 
-      // ========================================================================
-      // 3A-CHAIR. PHOTOGRAPHER'S SWIVEL CHAIR AT MAGNET WORKSTATION
-      // ========================================================================
       pushWorkstationChair(drawables, ctx, originX, originY, WORKSTATION_CHAIR_POS, player.isSeatedAtStation);
+      }
+      pushCampingWagon(drawables, ctx, originX, originY, state.station.wagon, player, discoBeatPhase);
 
       // 3B. STANDING TRIPOD MAGNETIC WHITEBOARD OR CARRIED PLACEMENT PREVIEW (render/magnetBoard.ts)
       if (state.station.board.carried) {
@@ -3706,27 +3713,16 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       if (player.cutMagnetsInHand > 0 && !player.isNearBoard && !state.station.board.carried) {
         const plIso = worldToIso(player.x, player.y, 12);
         const bdIso = worldToIso(state.station.board.x, state.station.board.y, 24);
-        const sx = originX + plIso.x;
-        const sy = originY + plIso.y;
-        const ex = originX + bdIso.x;
-        const ey = originY + bdIso.y;
-
         ctx.strokeStyle = 'rgba(74, 222, 128, 0.78)';
         ctx.lineWidth = 3.2;
         ctx.setLineDash([10, 6]);
         ctx.lineDashOffset = -discoBeatPhase * 22;
         ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(ex, ey);
+        ctx.moveTo(originX + plIso.x, originY + plIso.y);
+        ctx.lineTo(originX + bdIso.x, originY + bdIso.y);
         ctx.stroke();
         ctx.setLineDash([]);
-      } else if (
-        (player.photosInCamera > 0 ||
-          player.photosOnComputer > 0 ||
-          player.uncutSheetsAtStation > 0 ||
-          player.cameraOnDesk) &&
-        !player.isNearStation
-      ) {
+      } else if (state.station.wagon.stationPlaced && (player.photosInCamera > 0 || player.photosOnComputer > 0 || player.uncutSheetsAtStation > 0 || player.cameraOnDesk) && !player.isNearStation) {
         const plIso = worldToIso(player.x, player.y, 12);
         const guideSpot = player.uncutSheetsAtStation > 0 ? CUTTER_STAND_POS : WORKSTATION_CHAIR_POS;
         const stIso = worldToIso(guideSpot.x, guideSpot.y, 18);
@@ -4587,6 +4583,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           magnetsTakenByGuests,
           isNearBoard: player.isNearBoard,
           isCarryingBoard: state.station.board.carried,
+          naggingAtStation: Boolean(state.station.wagon.activeNag),
+          wagonStage: state.station.wagon.stage,
           vipEvent: state.evening.vipEvent ? { ...state.evening.vipEvent } : null,
           selectedFrame: selectedFrameRef.current,
           upgradeLevels: { ...upgradeLevels },

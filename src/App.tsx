@@ -278,6 +278,9 @@ export default function App() {
   const handlePromiseMagnet = useCallback(() => {
     virtualInputRef.current.triggerPromise = true;
   }, []);
+  const handleNagChoice = useCallback((choice: 'print_now' | 'wait') => {
+    virtualInputRef.current.nagChoice = choice;
+  }, []);
 
   const handleGameOver = useCallback(
     (victory: boolean, finalScore: number, wave: number, kills: number, evening?: EveningSummary | null) => {
@@ -436,6 +439,7 @@ export default function App() {
           onOpenBoardModal={handleOpenBoardModal}
           onOpenWorkstationModal={handleOpenWorkstationModal}
           onPromiseMagnet={handlePromiseMagnet}
+          onNagChoice={handleNagChoice}
         />
       )}
 
@@ -446,6 +450,7 @@ export default function App() {
           isNearStation={Boolean(hud.isAtMagnetStation)}
           isNearBoard={Boolean(hud.isNearBoard)}
           isCarryingBoard={Boolean(hud.isCarryingBoard)}
+          wagonStage={hud.wagonStage}
           photosInCamera={hud.photosInCamera ?? 0}
           photosOnComputer={hud.photosOnComputer ?? 0}
           transferRemainingSec={hud.transferRemainingSec ?? 0}
