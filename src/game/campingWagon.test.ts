@@ -7,7 +7,6 @@ import {
   canSetupStationAt,
   createCampingWagon,
   evaluateStationExposure,
-  findNearestPowerOutlet,
   getStationJamMultiplier,
   interactWithWagon,
   resolveNaggingGuest,
@@ -33,24 +32,19 @@ test('wagon starts at car trunk, loads equipment, and sets up only near a strate
   assert.equal(loaded.justLoaded, true);
   assert.equal(w.stage, 'pulling');
 
-  // Cannot set up away from power outlets (center of dance floor or parking lot)
-  assert.equal(canSetupStationAt(PLAYER_CAR_TRUNK_SPOT.x, PLAYER_CAR_TRUNK_SPOT.y), false);
-  assert.equal(canSetupStationAt(0, 0), false);
-  assert.equal(interactWithWagon(w, { x: 0, y: 0 }).ok, false);
-
-  // Near an indoor power outlet -> starts unloading and plugs into that outlet
-  const indoorOutlet = POWER_OUTLETS.find((o) => o.zone === 'indoor')!;
-  assert.equal(findNearestPowerOutlet(indoorOutlet.x, indoorOutlet.y)?.id, indoorOutlet.id);
-  assert.equal(interactWithWagon(w, { x: indoorOutlet.x, y: indoorOutlet.y }).ok, true);
+  // Can set up anywhere — even away from an outlet, stretching an extension cord automatically
+  assert.equal(canSetupStationAt(0, 0), true);
+  assert.equal(interactWithWagon(w, { x: 40, y: 10 }).ok, true);
   assert.equal(w.stage, 'unloading');
-  const setup = stepCampingWagon(w, { x: indoorOutlet.x, y: indoorOutlet.y }, WAGON_RULES.unloadSec + 0.1);
+  const setup = stepCampingWagon(w, { x: 40, y: 10 }, WAGON_RULES.unloadSec + 0.1);
   assert.equal(setup.justSetup, true);
   assert.equal(w.stationPlaced, true);
   assert.equal(w.stage, 'parked');
-  assert.equal(w.outletId, indoorOutlet.id);
+  assert.ok(w.outletId !== null);
+  assert.equal(w.usesExtensionCord, true);
   assert.equal(w.isOutdoor, false);
   assert.equal(getStationJamMultiplier(w), 1);
-  assert.equal(w.stationPos.x, indoorOutlet.stationPos.x);
+  assert.equal(w.stationPos.x, 40);
 });
 
 test('outdoor courtyard power outlets work, raise wear multiplier, and risk rain-induced printer jams', () => {

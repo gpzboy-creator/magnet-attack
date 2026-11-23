@@ -10,6 +10,7 @@
  * Pure logic, unit-tested in campingWagon.test.ts.
  */
 
+import { HALL_LAYOUT } from './hallLayout.ts';
 import { PLAYER_CAR, PLAYER_CAR_TRUNK_SPOT } from './venueOutside.ts';
 
 export type WagonStage = 'at_car' | 'loading' | 'pulling' | 'unloading' | 'parked';
@@ -27,7 +28,7 @@ export interface PowerOutlet {
   labelHe: string;
 }
 
-/** Strategic power outlets in the hall and courtyard — the workstation requires power to run. */
+/** Strategic power outlets in the hall and courtyard — extension cords can stretch from the nearest outlet to any spot. */
 export const POWER_OUTLETS: readonly PowerOutlet[] = [
   { id: 'hall_dj_front', x: 168, y: -162, stationPos: { x: 158, y: -150 }, zone: 'indoor', exposure: 'exposed', labelHe: '⚡ שקע צמוד לרחבה' },
   { id: 'hall_side_bar', x: -248, y: -172, stationPos: { x: -210, y: -165 }, zone: 'indoor', exposure: 'semi_hidden', labelHe: '⚡ שקע צד הבר' },
@@ -55,7 +56,9 @@ export interface CampingWagonState {
   stationPos: { x: number; y: number };
   /** ID of the power outlet powering the workstation, or null before setup. */
   outletId: string | null;
-  /** True when the workstation is set up at an outdoor courtyard outlet (exposed to rain & wear). */
+  /** True when the chosen spot is far enough from the nearest outlet to require an extension cord. */
+  usesExtensionCord: boolean;
+  /** True when the workstation is set up outdoors (exposed to rain & faster equipment wear). */
   isOutdoor: boolean;
   /** True during an active rain shower outside. */
   isRaining: boolean;
@@ -80,7 +83,7 @@ export const WAGON_RULES = {
   followDist: 30,
   pullSpeedMultiplier: 0.88,
   trunkInteractRadius: 125,
-  /** How close the photographer must be to a power outlet to plug in & set up the station. */
+  /** Distance within which the station plugs directly into an outlet; farther stretches an extension cord. */
   outletInteractRadius: 105,
   /** Outdoor humidity/dust makes the printer jam & wear down faster. */
   outdoorJamMultiplier: 2.2,
@@ -116,6 +119,7 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
       stationPlaced: true,
       stationPos: { ...DEFAULT_STATION_POS },
       outletId: 'hall_back_corner',
+      usesExtensionCord: false,
       isOutdoor: false,
       isRaining: false,
       rainTimer: WAGON_RULES.rainCooldownSec,
@@ -133,6 +137,7 @@ export function createCampingWagon(alreadySetup = false): CampingWagonState {
     stationPlaced: false,
     stationPos: { ...DEFAULT_STATION_POS },
     outletId: null,
+    usesExtensionCord: false,
     isOutdoor: false,
     isRaining: false,
     rainTimer: WAGON_RULES.rainCooldownSec,
@@ -161,6 +166,21 @@ export function findNearestPowerOutlet(
   return best;
 }
 
+/** Always returns the closest power outlet (used to stretch an extension cord from anywhere). */
+export function findClosestPowerOutlet(x: number, y: number): { outlet: PowerOutlet; dist: number } {
+  let best = POWER_OUTLETS[0];
+  let bestDist = Math.hypot(x - best.x, y - best.y);
+  for (let i = 1; i < POWER_OUTLETS.length; i++) {
+    const o = POWER_OUTLETS[i];
+    const d = Math.hypot(x - o.x, y - o.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = o;
+    }
+  }
+  return { outlet: best, dist: bestDist };
+}
+
 /** Classify how exposed the chosen workstation location is to wedding guests. */
 export function evaluateStationExposure(x: number, y: number): StationExposure {
   const dist = Math.hypot(x, y);
@@ -174,12 +194,12 @@ export function getStationJamMultiplier(wagon: CampingWagonState): number {
   return wagon.isOutdoor ? WAGON_RULES.outdoorJamMultiplier : 1;
 }
 
-/** True when the photographer is near a strategic power outlet (hall or courtyard). */
-export function canSetupStationAt(x: number, y: number): boolean {
-  return findNearestPowerOutlet(x, y) !== null;
+/** Workstation can be placed anywhere — an extension cord stretches automatically from the nearest outlet. */
+export function canSetupStationAt(_x: number, _y: number): boolean {
+  return true;
 }
 
-/** Handle [E] interaction with the camping wagon (load at car trunk, or plug into a power outlet). */
+/** Handle [E] interaction with the camping wagon (load at car trunk, or set up station anywhere with power/extension cord). */
 export function interactWithWagon(
   wagon: CampingWagonState,
   player: { x: number; y: number }
@@ -196,21 +216,25 @@ export function interactWithWagon(
     return { ok: true, feedbackHe: '🛒 מעמיס מדפסת, לפטופ וחותך לעגלת הקמפינג...' };
   }
   if (wagon.stage === 'pulling') {
-    const outlet = findNearestPowerOutlet(player.x, player.y);
-    if (!outlet) {
-      return { ok: false, feedbackHe: '⚡ צריך נקודת חשמל! התקרב לאחד השקעים באולם או בחצר כדי להקים עמדה' };
-    }
+    const pos = { x: Math.round(player.x), y: Math.round(player.y - 34) };
+    const { outlet, dist } = findClosestPowerOutlet(pos.x, pos.y);
+    const usesCord = dist > WAGON_RULES.outletInteractRadius;
+    const isOutdoor = Math.hypot(pos.x, pos.y) > HALL_LAYOUT.hallRadius + 20;
     wagon.stage = 'unloading';
     wagon.actionTimer = WAGON_RULES.unloadSec;
-    wagon.stationPos = { ...outlet.stationPos };
+    wagon.stationPos = pos;
     wagon.outletId = outlet.id;
-    wagon.isOutdoor = outlet.zone === 'outdoor';
+    wagon.usesExtensionCord = usesCord;
+    wagon.isOutdoor = isOutdoor;
     return {
       ok: true,
-      feedbackHe:
-        outlet.zone === 'outdoor'
-          ? `🔌 מחבר חשמל בחוץ (${outlet.labelHe}) — שים לב לגשם ובלאי מוגבר!`
-          : `🔌 מחבר חשמל ומקים עמדה (${outlet.labelHe})...`,
+      feedbackHe: isOutdoor
+        ? usesCord
+          ? '🔌 מותח כבל מאריך ומקים עמדה בחוץ — שים לב לגשם ובלאי מוגבר! 🌧️'
+          : '🔌 מחבר חשמל ומקים עמדה בחוץ — שים לב לגשם ובלאי מוגבר! 🌧️'
+        : usesCord
+        ? '🔌 מותח כבל מאריך מנקודת החשמל הקרובה ומקים עמדה כאן...'
+        : `🔌 מחבר חשמל ומקים עמדה (${outlet.labelHe})...`,
     };
   }
   return { ok: false };
