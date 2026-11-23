@@ -18,6 +18,8 @@ export interface CanvasInputState {
   mouseJustPressed: boolean;
   pointerScreenX: number;
   pointerScreenY: number;
+  /** True when a desktop mouse cursor is actively aiming; false on touch so stopping doesn't snap facing. */
+  pointerAimActive: boolean;
   /** Touch identifier currently holding the right-side shoot gesture, or null. */
   activeTouchId: number | null;
 }
@@ -30,6 +32,7 @@ export function createCanvasInput(initialX: number, initialY: number): CanvasInp
     mouseJustPressed: false,
     pointerScreenX: initialX,
     pointerScreenY: initialY,
+    pointerAimActive: false,
     activeTouchId: null,
   };
 }
@@ -43,6 +46,40 @@ export function clearCanvasInput(input: CanvasInputState): void {
 }
 
 /**
+ * Maps raw joystick thumb offset (dx, dy) to visual knob position and smooth normalized movement.
+ * Applies a radial deadzone and gentle response curve so micro-jitter near center is ignored
+ * while slow walking and full-speed movement both feel fluid.
+ */
+export function mapJoystickVector(
+  dx: number,
+  dy: number,
+  radius: number,
+  deadzone = 0.14
+): { knobX: number; knobY: number; moveX: number; moveY: number } {
+  const dist = Math.hypot(dx, dy);
+  if (dist <= 1e-6 || radius <= 0) {
+    return { knobX: 0, knobY: 0, moveX: 0, moveY: 0 };
+  }
+  const clampedDist = Math.min(dist, radius);
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const knobX = ux * clampedDist;
+  const knobY = uy * clampedDist;
+  const norm = clampedDist / radius;
+  if (norm <= deadzone) {
+    return { knobX, knobY, moveX: 0, moveY: 0 };
+  }
+  const remapped = (norm - deadzone) / (1 - deadzone);
+  const curved = Math.pow(remapped, 1.3);
+  return {
+    knobX,
+    knobY,
+    moveX: ux * curved,
+    moveY: uy * curved,
+  };
+}
+
+/**
  * Multi-touch safe touchstart: tracks the right-side shooting finger by identifier so a left-thumb
  * virtual joystick touch never blocks or hijacks tap-to-shoot.
  */
@@ -51,6 +88,7 @@ export function handleCanvasTouchStart(
   changedTouches: ArrayLike<TouchPoint>,
   viewW: number
 ): void {
+  input.pointerAimActive = false;
   if (input.activeTouchId !== null) return;
   for (let i = 0; i < changedTouches.length; i++) {
     const t = changedTouches[i];
@@ -91,6 +129,7 @@ export function handleCanvasTouchEnd(
     if (changedTouches[i].identifier === input.activeTouchId) {
       input.activeTouchId = null;
       input.mouseDown = false;
+      input.pointerAimActive = false;
       return;
     }
   }
@@ -126,12 +165,14 @@ export function attachCanvasInput(
   const onMouseMove = (e: MouseEvent) => {
     input.pointerScreenX = e.clientX;
     input.pointerScreenY = e.clientY;
+    input.pointerAimActive = true;
   };
 
   const onMouseDown = (e: MouseEvent) => {
     if (e.button === 0) {
       input.mouseDown = true;
       input.mouseJustPressed = true;
+      input.pointerAimActive = true;
     }
   };
 

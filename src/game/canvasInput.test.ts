@@ -6,6 +6,7 @@ import {
   handleCanvasTouchEnd,
   handleCanvasTouchMove,
   handleCanvasTouchStart,
+  mapJoystickVector,
   shouldRestartOnKeyR,
 } from './canvasInput.ts';
 
@@ -46,6 +47,24 @@ test('multi-touch: right-side shoot touch works while left-side joystick touch i
   handleCanvasTouchEnd(input, [{ identifier: 2, clientX: 820, clientY: 290 }]);
   assert.equal(input.mouseDown, false);
   assert.equal(input.activeTouchId, null);
+  assert.equal(input.pointerAimActive, false);
+});
+
+test('mapJoystickVector applies radial deadzone, clamping, and smooth response curve', () => {
+  // Inside deadzone -> zero movement
+  const tiny = mapJoystickVector(4, 2, 48, 0.14);
+  assert.equal(tiny.moveX, 0);
+  assert.equal(tiny.moveY, 0);
+
+  // Full pull beyond radius -> clamped knob and full unit movement
+  const full = mapJoystickVector(120, 0, 48, 0.14);
+  assert.equal(full.knobX, 48);
+  assert.equal(full.knobY, 0);
+  assert.ok(Math.abs(full.moveX - 1) < 1e-6);
+
+  // Mid pull -> smooth partial speed (less than linear for fine control)
+  const mid = mapJoystickVector(24, 0, 48, 0.14);
+  assert.ok(mid.moveX > 0.2 && mid.moveX < 0.5);
 });
 
 test('clearCanvasInput resets tracked touch and button state', () => {

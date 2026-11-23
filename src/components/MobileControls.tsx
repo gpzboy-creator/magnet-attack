@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { mapJoystickVector } from '../game/canvasInput';
 
 export type WeaponMode = 'pulse' | 'scatter';
 
@@ -30,9 +31,9 @@ interface MobileControlsProps {
   visible?: boolean;
 }
 
-const JOYSTICK_RADIUS = 42;
+const JOYSTICK_RADIUS = 48;
 
-export const MobileControls: React.FC<MobileControlsProps> = ({
+export const MobileControls = React.memo<MobileControlsProps>(({
   virtualInputRef,
   isNearStation,
   isNearBoard = false,
@@ -49,11 +50,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   visible = true,
 }) => {
   const [controlMode, setControlMode] = useState<'analog' | 'dpad'>('analog');
-  const [knobPos, setKnobPos] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [activeDpadDirs, setActiveDpadDirs] = useState<{ [key: string]: boolean }>({});
 
   const baseRef = useRef<HTMLDivElement>(null);
+  const knobRef = useRef<HTMLDivElement>(null);
   const activePointerId = useRef<number | null>(null);
   const baseCenterRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -67,6 +68,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       virtualInputRef.current.triggerStation = false;
     };
   }, [virtualInputRef]);
+
+  const setKnobTransform = (x: number, y: number) => {
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate3d(${x}px, ${y}px, 0px)`;
+    }
+  };
 
   // Handle pointer down on joystick base
   const handleJoystickPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -86,22 +93,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const updateJoystickPos = (clientX: number, clientY: number) => {
     const dx = clientX - baseCenterRef.current.x;
     const dy = clientY - baseCenterRef.current.y;
-    const dist = Math.hypot(dx, dy);
+    const mapped = mapJoystickVector(dx, dy, JOYSTICK_RADIUS);
 
-    let clampedX = dx;
-    let clampedY = dy;
-    if (dist > JOYSTICK_RADIUS) {
-      clampedX = (dx / dist) * JOYSTICK_RADIUS;
-      clampedY = (dy / dist) * JOYSTICK_RADIUS;
-    }
-
-    setKnobPos({ x: clampedX, y: clampedY });
-
-    // Map to normalized -1..1 inputs
-    const normX = clampedX / JOYSTICK_RADIUS;
-    const normY = clampedY / JOYSTICK_RADIUS;
-    virtualInputRef.current.moveX = normX;
-    virtualInputRef.current.moveY = normY;
+    setKnobTransform(mapped.knobX, mapped.knobY);
+    virtualInputRef.current.moveX = mapped.moveX;
+    virtualInputRef.current.moveY = mapped.moveY;
   };
 
   const handleJoystickPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -118,7 +114,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     }
     activePointerId.current = null;
     setIsDragging(false);
-    setKnobPos({ x: 0, y: 0 });
+    setKnobTransform(0, 0);
     virtualInputRef.current.moveX = 0;
     virtualInputRef.current.moveY = 0;
   };
@@ -257,13 +253,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             {/* Inner guideline circles */}
             <div className="w-16 h-16 rounded-full border border-dashed border-amber-400/30 pointer-events-none" />
 
-            {/* Draggable Knob */}
+            {/* Draggable Knob (moved via DOM ref for 0 React re-renders while dragging) */}
             <div
+              ref={knobRef}
               data-testid="virtual-joystick-knob"
-              className="absolute w-14 h-14 rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 border-2 border-stone-950 shadow-lg flex items-center justify-center transition-transform pointer-events-none"
+              className="absolute w-14 h-14 rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 border-2 border-stone-950 shadow-lg flex items-center justify-center pointer-events-none will-change-transform"
               style={{
-                transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
-                transition: isDragging ? 'none' : 'transform 0.15s ease-out',
+                transform: 'translate3d(0px, 0px, 0px)',
+                transition: isDragging ? 'none' : 'transform 0.14s ease-out',
                 boxShadow: isDragging
                   ? '0 0 16px rgba(251, 191, 36, 0.9), inset 0 2px 4px rgba(255, 255, 255, 0.6)'
                   : '0 4px 8px rgba(0,0,0,0.5)',
@@ -290,6 +287,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 e.preventDefault();
                 handleDpadDir('up', false);
               }}
+              onPointerLeave={() => handleDpadDir('up', false)}
               onPointerCancel={(e) => {
                 e.preventDefault();
                 handleDpadDir('up', false);
@@ -314,6 +312,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 e.preventDefault();
                 handleDpadDir('left', false);
               }}
+              onPointerLeave={() => handleDpadDir('left', false)}
               onPointerCancel={(e) => {
                 e.preventDefault();
                 handleDpadDir('left', false);
@@ -339,6 +338,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 e.preventDefault();
                 handleDpadDir('right', false);
               }}
+              onPointerLeave={() => handleDpadDir('right', false)}
               onPointerCancel={(e) => {
                 e.preventDefault();
                 handleDpadDir('right', false);
@@ -363,6 +363,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 e.preventDefault();
                 handleDpadDir('down', false);
               }}
+              onPointerLeave={() => handleDpadDir('down', false)}
               onPointerCancel={(e) => {
                 e.preventDefault();
                 handleDpadDir('down', false);
@@ -492,4 +493,4 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       </div>
     </div>
   );
-};
+});

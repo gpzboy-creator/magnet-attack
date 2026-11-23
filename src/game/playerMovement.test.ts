@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { constrainToWalkable, insideHallFloor, settlePosition } from './playerMovement.ts';
+import {
+  angleToIsoDirectionWithHysteresis,
+  constrainToWalkable,
+  insideHallFloor,
+  resolvePhotographerFacing,
+  settlePosition,
+} from './playerMovement.ts';
 
 // two rooms joined by a doorway: x < 100 everywhere, and x 100..200 only for y in 40..60
 const walkable = (x: number, y: number) => x >= 0 && y >= 0 && y <= 100 && (x < 100 || (x <= 200 && y >= 40 && y <= 60));
@@ -33,4 +39,40 @@ test('a furniture push that lands off the ground is ignored; the last safe spot 
 test('the whole hall floor is walkable, corners included (no invisible circle)', () => {
   for (const [x, y] of [[420, 420], [-420, 420], [420, -420], [-420, -420], [0, 425], [380, 300]]) assert.ok(insideHallFloor(x, y), `${x},${y}`);
   assert.ok(!insideHallFloor(445, 0));
+});
+
+test('direction hysteresis prevents flickering at 45-degree joystick boundaries', () => {
+  // Center of E is 0 rad; boundary to SE is +PI/8 (~0.393 rad). Slightly past boundary stays E.
+  assert.equal(angleToIsoDirectionWithHysteresis(0.45, 'E'), 'E');
+  // Clearly turned toward SE (0.75 rad) switches cleanly to SE.
+  assert.equal(angleToIsoDirectionWithHysteresis(0.75, 'E'), 'SE');
+});
+
+test('stopping on mobile touch keeps the walking direction instead of snapping to last tap point', () => {
+  const res = resolvePhotographerFacing({
+    isSeated: false,
+    wantsShoot: false,
+    isMoving: false,
+    moveScreenAngle: 0,
+    mouseDown: false,
+    pointerAimActive: false,
+    virtualShooting: false,
+    pointerAimAngle: 0, // E (stale right-side screen point)
+    currentDir: 'SW',
+  });
+  assert.equal(res.direction, 'SW');
+
+  // With an active desktop mouse pointer, standing still still faces the cursor
+  const mouseRes = resolvePhotographerFacing({
+    isSeated: false,
+    wantsShoot: false,
+    isMoving: false,
+    moveScreenAngle: 0,
+    mouseDown: false,
+    pointerAimActive: true,
+    virtualShooting: false,
+    pointerAimAngle: 0,
+    currentDir: 'SW',
+  });
+  assert.equal(mouseRes.direction, 'E');
 });

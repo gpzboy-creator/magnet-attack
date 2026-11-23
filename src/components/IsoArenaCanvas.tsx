@@ -127,7 +127,7 @@ import { COUPLE_ROAM_SPOTS, createCoupleHall, isCoupleAtChuppah } from '../game/
 import { runSystems } from '../game/systems';
 import { createDrinkWaiters, trayBump, trayBumpMessage } from '../game/drinkWaiters';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
-import { constrainToWalkable, insideHallFloor, settlePosition } from '../game/playerMovement';
+import { constrainToWalkable, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
 import { drawGuestHearts } from '../render/guestHearts';
 import { drawBallroomVignette } from '../render/vignette';
@@ -2456,9 +2456,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           }
 
           const stepDist = Math.hypot(player.vx * simDt, player.vy * simDt);
-          if (stepDist > 0.1) {
+          if (stepDist > 0.05) {
             player.strideDist += stepDist;
-          } else {
+          } else if (Math.hypot(player.vx, player.vy) < 4) {
             player.strideDist = 0;
           }
 
@@ -2471,7 +2471,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const playerScreenY = viewH * 0.52 + (playerIso.y - camY - 28) * worldZoom;
           const aimDx = input.pointerScreenX - playerScreenX;
           const aimDy = input.pointerScreenY - playerScreenY;
-          let aimScreenAngle = Math.atan2(aimDy, aimDx);
+          const pointerAimAngle = Math.atan2(aimDy, aimDx);
 
           // Photography Snapping (Flash click & capturing photos into camera)
           const wantsShoot =
@@ -2481,18 +2481,13 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             input.keysHeld.has('KeyF') ||
             Boolean(vInput?.isShooting);
 
-          // If seated on the workstation chair, face the workstation table ('NE')!
-          if (player.isSeatedAtStation && !wantsShoot) {
-            player.direction = 'NE';
-          } else if (moveResult.isMoving && !input.mouseDown && !vInput?.isShooting) {
-            aimScreenAngle = moveResult.screenAngle;
-            player.direction = angleToIsoDirection(moveResult.screenAngle);
-          } else if (vInput?.isShooting && moveResult.isMoving && !input.mouseDown) {
-            aimScreenAngle = moveResult.screenAngle;
-            player.direction = angleToIsoDirection(moveResult.screenAngle);
-          } else {
-            player.direction = angleToIsoDirection(aimScreenAngle);
-          }
+          const facing = resolvePhotographerFacing({
+            isSeated: player.isSeatedAtStation, wantsShoot, isMoving: moveResult.isMoving, moveScreenAngle: moveResult.screenAngle,
+            mouseDown: input.mouseDown, pointerAimActive: input.pointerAimActive, virtualShooting: Boolean(vInput?.isShooting),
+            pointerAimAngle, currentDir: player.direction,
+          });
+          player.direction = facing.direction;
+          const aimScreenAngle = facing.aimScreenAngle;
 
           {
             // Remember where the camera points (attention seekers plant themselves in front of the lens)
@@ -3360,8 +3355,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         // Inside the hall the camera keeps the room framed; outside it follows the photographer fully
         const outsideK = Math.max(0, Math.min(1, (player.x - 360) / 220));
         const follow = 0.55 + 0.45 * outsideK;
-        camX += (targetIso.x * follow - camX) * Math.min(1, dt * 8);
-        camY += (targetIso.y * follow - camY) * Math.min(1, dt * 8);
+        const camAlpha = 1 - Math.exp(-8.5 * dt);
+        camX += (targetIso.x * follow - camX) * camAlpha;
+        camY += (targetIso.y * follow - camY) * camAlpha;
       }
 
       // Update Flying Magnets

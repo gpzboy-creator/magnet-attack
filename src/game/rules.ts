@@ -1187,8 +1187,8 @@ export function computePartyJoyTick(params: {
 // ============================================================================
 
 /** Velocity response rates (1/sec) — higher = snappier. */
-export const PLAYER_ACCEL_RATE = 12;
-export const PLAYER_DECEL_RATE = 9;
+export const PLAYER_ACCEL_RATE = 15;
+export const PLAYER_DECEL_RATE = 11;
 export const PLAYER_DASH_RATE = 40;
 
 /**
