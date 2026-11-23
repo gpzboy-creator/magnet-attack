@@ -137,6 +137,7 @@ import { createDrinkWaiters, dropWaiterTrayOnBump, trayBump, trayBumpMessage } f
 import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
 import { createEventManager, getManagerPrintSpeedMultiplier, stepEventManager } from '../game/eventManager';
+import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
 import { pushEventManager } from '../render/eventManager';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
 import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, hasLineOfSight, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
@@ -868,7 +869,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
     // Big floating score labels for whole-frame scoring (Hebrew)
     const frameLabels: Array<{ text: string; sub: string; x: number; y: number; life: number; color: string }> = [];
     const state = createGameState(); // the state board (gameState.ts); areas move into it one by one
-    const coupleShoot = createCoupleShoot(() => flow.advance()); // the couple shoot, first phase of the evening
+    const coupleShoot = createCoupleShoot(() => flow.advance(), () => { const p = markCarMissionSkipped(state.evening.missions); if (p) { score = Math.max(0, score - p.penalty); player.stationFeedbackText = p.feedbackHe; player.stationFeedbackTimer = 4.2; sound.playDanceBump(); hudEmitTimer = 1; } });
     const flow = createEveningFlow(state.evening, {
       arrival,
       startCoupleShoot: () => coupleShoot.start(vipCouple),
@@ -1507,7 +1508,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       player.sitGraceTimer = 0;
       player.standUpCooldown = 0;
       player.isNearBoard = false;
-      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); state.guests.manager = createEventManager(); randomizeParkedCars(); djState.napkins.length = 0;
+      state.station.board = createMagnetBoardState(); state.station.wagon = createCampingWagon(Boolean(new URLSearchParams(window.location.search).get('phase'))); syncStationPos(state.station.wagon.stationPos); state.guests.cleaner = createNapkinCleaner(); state.guests.trayStands = createTrayStands(); state.guests.staffBreaks = createStaffBreaks(); state.guests.manager = createEventManager(); state.evening.missions = createMandatoryMissions(); randomizeParkedCars(); djState.napkins.length = 0;
       player.stationActionTimer = 0;
       resetPrinter();
       player.cutterAnimTimer = 0;
@@ -2152,6 +2153,8 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           if (endBeatTimer <= 0) {
             const isWin = pendingOutcome === 'victory';
             pendingOutcome = null;
+            const missionEval = evaluateMandatoryMissions(state.evening.missions);
+            if (missionEval.endPenalty > 0) score = Math.max(0, score - missionEval.endPenalty);
             sound.playFanfare(isWin);
             callbacksRef.current.onGameOver(
               isWin,
@@ -3154,6 +3157,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
                 guest.hitFlashTimer = 0.16;
                 guest.celebrateTimer = 1.1;
                 guest.photoCount++;
+                if (vipCouple.includes(guest)) { const mRes = recordCoupleMissionPhoto(state.evening.missions, { phase: state.evening.phase, coupleShootStage: coupleShoot.stage, ceremonyStage: arrival.ceremonyStage }); if (mRes.justCompleted) { player.stationFeedbackText = `✅ משימת צילום הושלמה: ${mRes.justCompleted.labelHe}!`; player.stationFeedbackTimer = 3.2; sound.playFanfare(false); hudEmitTimer = 1; } }
                 const couplePhoto = coupleShoot.onShot(guest, vipCouple, player); // couple shoot: score only, no magnet
                 if (couplePhoto) { score += couplePhoto.score; bestScore = Math.max(bestScore, score); addFrameLabel(couplePhoto.icon, guest.x, guest.y, couplePhoto.color, couplePhoto.textHe); break; }
 
@@ -4578,6 +4582,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           selectedFrame: selectedFrameRef.current,
           upgradeLevels: { ...upgradeLevels },
           crowdStats,
+          missions: { ...state.evening.missions, items: state.evening.missions.items.map((m) => ({ ...m })) },
           weaponMode: weaponRef.current,
         });
       }

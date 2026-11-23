@@ -20,6 +20,8 @@ import { CHUPPAH_SPOTS } from './chuppahIsland.ts';
 
 export const COUPLE_SHOOT = {
   carShots: 2,
+  /** Optional car-shoot wait timeout before the couple walks on their own (skipping deducts points). */
+  carWaitMaxSec: 20,
   brideShots: 3,
   cornerShots: 3,
   tourSec: 60,
@@ -110,10 +112,11 @@ function facePoint(m: CoupleShootActor, target: Point): void {
   }
 }
 
-export function createCoupleShoot(onDone: () => void) {
+export function createCoupleShoot(onDone: () => void, onCarSkipped?: () => void) {
   let stage: CoupleShootStage = 'done';
   let legs: Point[][] = [[], []];
   let carShots = 0;
+  let carWaitLeft: number = COUPLE_SHOOT.carWaitMaxSec;
   let brideShots = 0;
   let tourLeft: number = COUPLE_SHOOT.tourSec;
   let cornersDone = new Set<CoupleCorner['id']>();
@@ -222,6 +225,7 @@ export function createCoupleShoot(onDone: () => void) {
     start(couple: CoupleShootActor[]) {
       stage = 'car_wait';
       carShots = 0;
+      carWaitLeft = COUPLE_SHOOT.carWaitMaxSec;
       brideShots = 0;
       tourLeft = COUPLE_SHOOT.tourSec;
       cornersDone = new Set();
@@ -237,7 +241,7 @@ export function createCoupleShoot(onDone: () => void) {
         [...CAR_TO_LOBBY, GROOM_WAIT, SUITE_DOOR, SUITE_SPOTS.bride].map((p, k) => (k < CAR_TO_LOBBY.length ? { x: p.x - 8, y: p.y - 6 } : p)),
         [...CAR_TO_LOBBY.map((p) => ({ x: p.x + 10, y: p.y + 10 })), GROOM_WAIT],
       ];
-      say(couple[0], '🚗💍 אנחנו ליד האוטו! בוא לצלם אותנו!', 5);
+      say(couple[0], '🚗💍 אנחנו ליד האוטו! (רשות — דילוג מוריד נק׳)', 5);
     },
 
     /** Debug (?phase= after the couple shoot): end it at once (the reception puts them in the suite). */
@@ -258,8 +262,16 @@ export function createCoupleShoot(onDone: () => void) {
       });
 
       if (stage === 'car_wait') {
+        carWaitLeft = Math.max(0, carWaitLeft - dt);
         couple.forEach((m) => facePoint(m, player));
-        if (!bride.speechBubbleText) say(bride, '🚗📸 מחכים שתצלם אותנו ליד האוטו!', 4.5);
+        // Optional car shoot: if the photographer walks away to the courtyard/hall or lets the timer expire, move on with a score penalty
+        if (carWaitLeft <= 0 || player.x < 1780) {
+          stage = 'arrive';
+          say(bride, '🚗 חבל שדילגת על האוטו... ממשיכים לחדר', 3.5);
+          onCarSkipped?.();
+          return;
+        }
+        if (!bride.speechBubbleText) say(bride, '🚗📸 מחכים ליד האוטו (רשות · דילוג מוריד נק׳)', 4.5);
         return;
       }
 
@@ -416,7 +428,7 @@ export function createCoupleShoot(onDone: () => void) {
     },
 
     get labelHe(): string {
-      if (stage === 'car_wait') return `🚗 הזוג מחכה מחוץ לאוטו · צלם אותם (${carShots}/${COUPLE_SHOOT.carShots})`;
+      if (stage === 'car_wait') return `🚗 צלם ליד הרכב (רשות · דילוג = −150 נק׳) · ${carShots}/${COUPLE_SHOOT.carShots}`;
       if (stage === 'arrive') return '💍 הזוג הולך לחדר החתן והכלה · בוא אחריהם';
       if (stage === 'bride') return `👰 צלם את הכלה בחדר · ${brideShots}/${COUPLE_SHOOT.brideShots}`;
       if (stage === 'tour') {

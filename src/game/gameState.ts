@@ -16,6 +16,7 @@ import { createTrayStands, type TrayStand } from './kitchenService.ts';
 import { createCampingWagon, type CampingWagonState } from './campingWagon.ts';
 import { createStaffBreaks, type StaffBreaksState } from './venueBreaks.ts';
 import { createEventManager, type EventManagerState } from './eventManager.ts';
+import { createMandatoryMissions, type MandatoryMissionsState } from './mandatoryMissions.ts';
 
 /** The evening: event phase, dance set clock, VIP moments. (score, waves: still in IsoArenaCanvas.tsx) */
 export interface EveningState {
@@ -33,6 +34,8 @@ export interface EveningState {
   vipEventSeq: number;
   /** Seconds until the next VIP moment starts (dancing phase only). */
   nextVipCooldown: number;
+  /** Mandatory & optional wedding photography missions (mandatoryMissions.ts). */
+  missions: MandatoryMissionsState;
 }
 
 /** The photographer: position, camera card, dash, chair, carried load. (still in IsoArenaCanvas.tsx) */
@@ -87,7 +90,7 @@ export interface GameState {
 /** A fresh board with the values the game starts with. */
 export function createGameState(): GameState {
   return {
-    evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5 },
+    evening: { phase: 'arrival', phaseIntroTimer: 0, phaseTime: 0, phaseTimeLeft: 65, vipEvent: null, vipEventSeq: 0, nextVipCooldown: 2.5, missions: createMandatoryMissions() },
     photographer: {},
     guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [], cleaner: createNapkinCleaner(), trayStands: createTrayStands(), staffBreaks: createStaffBreaks(), manager: createEventManager() },
     station: { board: createMagnetBoardState(), wagon: createCampingWagon(false) },

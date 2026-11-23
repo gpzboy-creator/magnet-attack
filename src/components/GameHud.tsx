@@ -19,6 +19,7 @@ import {
   computeHudScale,
   hasMeaningfulChange,
 } from '../game/hudVisibility';
+import type { MandatoryMissionsState } from '../game/mandatoryMissions';
 import './hud/microHud.css';
 
 export interface HudSnapshot {
@@ -76,6 +77,7 @@ export interface HudSnapshot {
   upgradeLevels?: PhotographerUpgradeLevels;
   crowdStats?: DancefloorCrowdStats;
   magnetDeliveryTracker?: MagnetDeliveryTrackerState;
+  missions?: MandatoryMissionsState;
   weaponMode: 'pulse' | 'scatter';
 }
 
@@ -611,6 +613,48 @@ export const GameHud: React.FC<GameHudProps> = ({
           </span>
         </div>
 
+        {hud.missions && (
+          <div
+            dir="rtl"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+              padding: '5px 8px',
+              borderRadius: 8,
+              background: 'rgba(15, 23, 42, 0.78)',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              fontSize: 11,
+              lineHeight: 1.25,
+              pointerEvents: 'none',
+              alignSelf: 'flex-end',
+            }}
+          >
+            <div style={{ fontWeight: 800, color: '#fde68a', fontSize: 10.5 }}>📸 משימות צילום הזוג</div>
+            {hud.missions.items.map((m) => (
+              <div
+                key={m.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  color: m.done ? '#4ade80' : m.skipped ? '#f87171' : m.optional ? '#cbd5e1' : '#f8fafc',
+                  textDecoration: m.done ? 'line-through' : 'none',
+                  opacity: m.done ? 0.85 : 1,
+                }}
+              >
+                <span>{m.done ? '✓' : m.skipped ? '✕' : '○'}</span>
+                <span>{m.labelHe}</span>
+                {!m.done && !m.skipped && (
+                  <span style={{ opacity: 0.7, fontSize: 10 }}>
+                    ({m.shots}/{m.requiredShots})
+                  </span>
+                )}
+                {m.skipped && <span style={{ fontSize: 10 }}>−150</span>}
+              </div>
+            ))}
+          </div>
+        )}
 
         <div
           className="mhud-row"

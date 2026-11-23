@@ -8,23 +8,33 @@ const run = (sh: ReturnType<typeof createCoupleShoot>, couple: CoupleShootActor[
   for (let t = 0; t < sec; t += 0.1) sh.step(couple, 0.1, player);
 };
 
-test('the couple waits outside their wedding car to be photographed, then walks to the suite', () => {
+test('the couple waits outside their wedding car (optional), walks on if photographed or skipped with penalty', () => {
   const couple = [actor(), actor()];
-  const sh = createCoupleShoot(() => {});
+  let skipped = 0;
+  const sh = createCoupleShoot(() => {}, () => skipped++);
   sh.start(couple);
   assert.equal(sh.stage, 'car_wait');
-  // Waiting outside the car: does not walk away before being photographed
-  run(sh, couple, { x: 0, y: 0 }, 15);
+  // Staying near the car for 10s keeps them waiting
+  run(sh, couple, { x: couple[0].x + 60, y: 236 }, 10);
   assert.equal(sh.stage, 'car_wait');
-  // Photographed outside the car -> begins walking to the bridal suite
+  assert.equal(skipped, 0);
+  // Photographed outside the car -> begins walking to the bridal suite without skip penalty
   for (let i = 0; i < COUPLE_SHOOT.carShots; i++) {
     assert.equal(sh.onShot(couple[0], couple, { x: couple[0].x + 40, y: couple[0].y })?.score, COUPLE_SHOOT.scoreCar);
   }
   assert.equal(sh.stage, 'arrive');
+  assert.equal(skipped, 0);
   run(sh, couple, { x: 0, y: 0 }, 60);
   assert.equal(sh.stage, 'bride');
   assert.ok(Math.hypot(couple[0].x - SUITE_SPOTS.bride.x, couple[0].y - SUITE_SPOTS.bride.y) < 5);
   assert.ok(couple[1].y < 380, 'the groom stays outside the suite');
+
+  // Walking away from the parking lot skips the optional car shoot and triggers onCarSkipped
+  const sh2 = createCoupleShoot(() => {}, () => skipped++);
+  sh2.start(couple);
+  run(sh2, couple, { x: 800, y: 236 }, 0.2);
+  assert.equal(sh2.stage, 'arrive');
+  assert.equal(skipped, 1);
 });
 
 test('bride stage: only the bride, only from inside the suite, three shots; then the tour, 3-shot corners and home', () => {
