@@ -43,6 +43,8 @@ const MEN: Rect = { minX: 342, maxX: 452, minY: 516, maxY: 730 };
 /** Four side rooms around the hall where the photographer can set up the workstation (some with outlets, some without). */
 export const STORAGE_ROOM: Rect = { minX: -610, maxX: -452, minY: -260, maxY: -90 };
 export const STAFF_ROOM: Rect = { minX: -610, maxX: -452, minY: 40, maxY: 220 };
+/** Catering kitchen behind the west-wall swinging doors, directly serving the banquet tables & next to the staff room. */
+export const KITCHEN_ROOM: Rect = { minX: -620, maxX: -452, minY: 235, maxY: 425 };
 export const MEDIA_ROOM: Rect = { minX: 452, maxX: 620, minY: -145, maxY: 65 };
 export const VIP_OFFICE: Rect = { minX: -260, maxX: -70, minY: 452, maxY: 610 };
 
@@ -54,6 +56,7 @@ const ROOMS: Room[] = [
   { id: 'men', r: MEN, kind: 'tiles' },
   { id: 'storage', r: STORAGE_ROOM, kind: 'service' },
   { id: 'staff', r: STAFF_ROOM, kind: 'service' },
+  { id: 'kitchen', r: KITCHEN_ROOM, kind: 'tiles' },
   { id: 'media', r: MEDIA_ROOM, kind: 'office' },
   { id: 'vip_office', r: VIP_OFFICE, kind: 'office' },
 ];
@@ -73,6 +76,7 @@ const DOORS: Door[] = [
   { r: { minX: 385, maxX: 409, minY: FOYER.maxY - 6, maxY: MEN.minY + 6 }, axis: 'h', sign: { text: '♂ גברים', color: '#bfdbfe' } },
   { r: { minX: STORAGE_ROOM.maxX - 4, maxX: -424, minY: -195, maxY: -155 }, axis: 'v', sign: { text: '📦 חדר ציוד (ללא שקע)', color: '#cbd5e1' } },
   { r: { minX: STAFF_ROOM.maxX - 4, maxX: -424, minY: 110, maxY: 150 }, axis: 'v', sign: { text: '🧑‍🍳 חדר צוות ⚡', color: '#fef08a' } },
+  { r: { minX: KITCHEN_ROOM.maxX - 4, maxX: -424, minY: 274, maxY: 326 }, axis: 'v' },
   { r: { minX: 424, maxX: MEDIA_ROOM.minX + 4, minY: -60, maxY: -20 }, axis: 'v', sign: { text: '🎥 חדר מדיה (ללא שקע)', color: '#cbd5e1' } },
   { r: { minX: -185, maxX: -145, minY: 424, maxY: VIP_OFFICE.minY + 4 }, axis: 'h', sign: { text: '💼 משרד אירועים ⚡', color: '#fef08a' } },
 ];

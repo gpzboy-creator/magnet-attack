@@ -20,7 +20,8 @@ test('four folding tray stands cover all 7 banquet tables and sit inside the hal
     const assigned = standForTable(stands, t.id);
     assert.ok(assigned.tableIds.includes(t.id), `table ${t.id} has an assigned stand`);
   }
-  assert.ok(KITCHEN_DOORS.pickupPoint.x <= HALL_LAYOUT.hallRadius + 20);
+  assert.ok(Math.abs(KITCHEN_DOORS.pickupPoint.x) <= HALL_LAYOUT.hallRadius + 20);
+  assert.ok(KITCHEN_DOORS.x < 0, 'kitchen sits on the west back-of-house wall beside the banquet tables');
 });
 
 test('buildDinnerTray produces 3 to 4 full plates of beef, chicken, or fish', () => {

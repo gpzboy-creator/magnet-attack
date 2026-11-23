@@ -79,7 +79,7 @@ export function pushKitchenService(
   stands: readonly TrayStand[],
   waiterNearDoor: boolean
 ) {
-  // 1. Double swinging kitchen doors on the right hall wall
+  // 1. Double swinging kitchen doors on the west back-of-house hall wall (beside the dining tables)
   const doorIso = worldToIso(KITCHEN_DOORS.x, KITCHEN_DOORS.y);
   drawables.push({
     sortY: doorIso.y,
@@ -90,7 +90,7 @@ export function pushKitchenService(
       const botR = worldToIso(KITCHEN_DOORS.x, KITCHEN_DOORS.y + 26, 0);
       const midT = worldToIso(KITCHEN_DOORS.x, KITCHEN_DOORS.y, 66);
       const midB = worldToIso(KITCHEN_DOORS.x, KITCHEN_DOORS.y, 0);
-      const swing = waiterNearDoor ? -9 : 0;
+      const swing = waiterNearDoor ? 9 : 0;
 
       ctx.save();
       // Door frame

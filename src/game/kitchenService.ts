@@ -25,14 +25,14 @@ export interface TrayStand {
 }
 
 /**
- * Double swinging kitchen doors on the right hall wall (between the workstation and the lobby door)
- * so waiters carrying 3–4 plate trays cross the photographer's active lanes for real dodging action.
+ * Double swinging kitchen doors on the west back-of-house hall wall (directly beside the banquet
+ * tables and adjacent to the staff room — far from the guest lobby and media room).
  */
 export const KITCHEN_DOORS = {
-  x: 428,
-  y: 40,
+  x: -428,
+  y: 300,
   width: 58,
-  pickupPoint: { x: 404, y: 40 },
+  pickupPoint: { x: -396, y: 300 },
 } as const;
 
 export const KITCHEN_SERVICE = {
