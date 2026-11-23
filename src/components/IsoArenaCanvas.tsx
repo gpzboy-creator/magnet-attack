@@ -139,6 +139,7 @@ import { pushKitchenService } from '../render/kitchenService';
 import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultiplier, raiseManagerAnger, stepEventManager } from '../game/eventManager';
 import { applyManagerPrank, type PrankHost } from '../game/managerPranks';
 import { createFlyingMagnetPool, createFlyingThumbPool } from '../game/flyingMagnets';
+import { drawFloorPetals } from '../render/floorPetals';
 import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipped, recordCoupleMissionPhoto } from '../game/mandatoryMissions';
 import { computePhotographerReport } from '../game/photographerReport';
 import { pushEventManager } from '../render/eventManager';
@@ -639,19 +640,6 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
     const { thumbs: flyingThumbs, spawn: spawnFlyingThumb } = createFlyingThumbPool(); // flyingMagnets.ts
     const { magnets: flyingMagnets, spawn: spawnFlyingMagnet } = createFlyingMagnetPool(); // flyingMagnets.ts
-
-    const floorPetals = Array.from({ length: 44 }, (_, i) => ({
-      x: Math.cos(i * 1.9) * (35 + (i * 9) % 290),
-      y: Math.sin(i * 2.3) * (35 + (i * 11) % 270),
-      color:
-        i % 4 === 0
-          ? '#fda4af'
-          : i % 4 === 1
-          ? '#f59e0b'
-          : i % 4 === 2
-          ? '#38bdf8'
-          : '#f43f5e',
-    }));
 
     // Track active timeouts so they can be cleanly cancelled on wave reset or unmount
     let activeTimeouts: number[] = [];
@@ -3340,13 +3328,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       }
 
       // Rose petals & metallic confetti on the floor
-      for (const petal of floorPetals) {
-        const ptIso = worldToIso(petal.x, petal.y);
-        ctx.fillStyle = petal.color;
-        ctx.beginPath();
-        ctx.ellipse(originX + ptIso.x, originY + ptIso.y, 3, 1.8, petal.x, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawFloorPetals(ctx, originX, originY); // render/floorPetals.ts
 
       // 2. Hatzar HaMalka Wood-Slat & LED Walls, Mezzanine Balcony, Giant Rattan Domes, Fairy-Light Curtain & Mirror Spheres
       drawHallWalls(ctx, originX, originY, floorSize, discoBeatPhase / 2.8);
