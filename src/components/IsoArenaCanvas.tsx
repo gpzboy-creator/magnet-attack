@@ -2239,8 +2239,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             const wr = interactWithWagon(state.station.wagon, player);
             if (wr.feedbackHe) { player.stationFeedbackText = wr.feedbackHe; player.stationFeedbackTimer = 3.0; }
             if (wr.ok) { sound.playBoardStick(); hudEmitTimer = 1; }
-          } else if (input.keysJustPressed.has('KeyE') && !player.isNearStation && !player.isNearBoard && !state.guests.staffBreaks.dj.active && Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 110) {
-            djChat.text = DJ_CHAT_LINES_HE[djChat.idx++ % DJ_CHAT_LINES_HE.length]; djChat.timer = 4.2; sound.playComboChime(1);
+          }
+          if (input.keysJustPressed.has('KeyE') && !state.guests.staffBreaks.dj.active && (djStageZ(player.x, player.y) > 0 || Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 145)) {
+            djChat.text = DJ_CHAT_LINES_HE[djChat.idx++ % DJ_CHAT_LINES_HE.length]; djChat.timer = 4.5; player.stationFeedbackText = djChat.text; player.stationFeedbackTimer = 4.0; sound.playComboChime(1); hudEmitTimer = 1;
           }
           if (state.station.wagon.activeNag) {
             const nagPick = vInput?.nagChoice ?? (input.keysJustPressed.has('Digit1') || input.keysJustPressed.has('Numpad1') ? 'print_now' : input.keysJustPressed.has('Digit2') || input.keysJustPressed.has('Numpad2') ? 'wait' : null);
@@ -3451,7 +3452,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       pushHallBar(drawables, ctx, originX, originY, hallT, state.guests.staffBreaks.bartenders);
 
       // 2A-3. Raised DJ Stage, Giant Animated LED Video Wall, DJ character & Cyan LED Booth (render/djSet.ts)
-      pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25, state.guests.staffBreaks.dj, { nearDj: Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 110, bubbleText: djChat.text });
+      pushDjSet(drawables, ctx, originX, originY, propImgs, djSprites, djState, discoBeatPhase, characterConfigRef.current.photographerScale || 1.25, state.guests.staffBreaks.dj, { nearDj: djStageZ(player.x, player.y) > 0 || Math.hypot(player.x - DJ_SET.feet.x, player.y - DJ_SET.feet.y) < 145, bubbleText: djChat.text });
 
       pushDjNapkins(drawables, ctx, originX, originY, djState.napkins); // fluttering, then on the floor until swept (render/djNapkins.ts)
       pushNapkinCleaner(drawables, ctx, originX, originY, state.guests.cleaner); // venue cleaner with broom (render/napkinCleaner.ts)
