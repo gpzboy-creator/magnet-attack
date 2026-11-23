@@ -43,6 +43,22 @@ function drawPermit(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.fillText('♿', x, y + 3);
 }
 
+const tintedCache = new Map<string, HTMLCanvasElement>();
+function getCarDrawable(img: HTMLImageElement, cacheKey: string, filter?: string): HTMLImageElement | HTMLCanvasElement {
+  if (!filter || typeof document === 'undefined') return img;
+  const hit = tintedCache.get(cacheKey);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const g = c.getContext('2d');
+  if (!g) return img;
+  g.filter = filter;
+  g.drawImage(img, 0, 0);
+  tintedCache.set(cacheKey, c);
+  return c;
+}
+
 export function pushParkedCars(
   drawables: Array<{ sortY: number; draw: () => void }>,
   ctx: CanvasRenderingContext2D,
@@ -67,8 +83,9 @@ export function pushParkedCars(
         if (img) {
           const w = img.width * SPRITE_SCALE;
           const h = img.height * SPRITE_SCALE;
+          const src = getCarDrawable(img, `${view}:${pc.sprite}:${pc.filter ?? ''}`, pc.filter);
           ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(img, Math.round(cx - w * 0.5), Math.round(cy - h * 0.6), Math.round(w), Math.round(h));
+          ctx.drawImage(src, Math.round(cx - w * 0.5), Math.round(cy - h * 0.6), Math.round(w), Math.round(h));
           if (pc.sprite === 'wedding' && pc.rear) {
             // Festive pink/white wedding ribbons on the rear trunk when backed in
             ctx.strokeStyle = '#f472b6';

@@ -166,4 +166,24 @@ test('randomizeParkedCars keeps couple car in B[0] (front or rear), keeps player
   assert.equal(at(v.STALLS_ROW_B[0])?.rear, false);
   assert.equal(at(v.STALLS_ROW_A[0]), undefined, 'accessible stall can be empty');
   assert.equal(at(v.STALLS_ROW_A[2]), undefined, 'accessible stall can be empty');
+
+  // Verify zero duplicate (sprite, filter) guest cars and at most 1 yellow taxi across multiple seeds
+  let seed = 42;
+  const seededRng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  for (let run = 0; run < 10; run++) {
+    v.randomizeParkedCars(seededRng);
+    const guestCars = v.PARKED_CARS.slice(3); // skip 2 vendor cars + wedding car
+    const seen = new Set<string>();
+    let taxis = 0;
+    for (const c of guestCars) {
+      const key = `${c.sprite}|${c.filter ?? ''}`;
+      assert.equal(seen.has(key), false, `duplicate guest car ${key} in run ${run}`);
+      seen.add(key);
+      if (c.sprite === 'yellow-taxi') taxis++;
+    }
+    assert.ok(taxis <= 1, `expected at most 1 yellow taxi, got ${taxis}`);
+  }
 });

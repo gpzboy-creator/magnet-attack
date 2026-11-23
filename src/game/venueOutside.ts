@@ -182,7 +182,7 @@ export type ParkedCarSprite = (typeof PARKED_CAR_SPRITES)[number];
 /** Models that look alike from a distance count as the same when mixing the lot. */
 export const LOOK_ALIKE: Partial<Record<ParkedCarSprite, string>> = { white: 'white-sedan', 'mazda-6': 'white-sedan', 'silver-van': 'minivan', 'mazda-5': 'minivan' };
 /** `rear`: the car shows its back to the viewer (backed out of view, like the photographer's car); otherwise its front. */
-export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean }> = [
+export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean; filter?: string }> = [
   // vendors' parking by the service door: the caterer's van and the DJ's car
   { ...VENDOR_STALLS[0], sprite: 'white', rear: true },
   { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: true },
@@ -199,24 +199,24 @@ export const PARKED_CARS: Array<{ x: number; y: number; sprite: ParkedCarSprite;
   { x: STALLS_ROW_B[1].x + 5, y: STALLS_ROW_B[1].y + 5, sprite: 'mazda-6', rear: true },
   { x: STALLS_ROW_B[2].x + -3, y: STALLS_ROW_B[2].y + 3, sprite: 'black-suv' },
   { x: STALLS_ROW_B[4].x + 4, y: STALLS_ROW_B[4].y + 1, sprite: 'blue-hybrid', rear: true },
-  { x: STALLS_ROW_B[5].x + -4, y: STALLS_ROW_B[5].y + -1, sprite: 'white' },
-  { x: STALLS_ROW_B[6].x + 3, y: STALLS_ROW_B[6].y + -3, sprite: 'terios', rear: true },
-  { x: STALLS_ROW_B[7].x + -5, y: STALLS_ROW_B[7].y + -5, sprite: 'beige-sedan' },
-  { x: STALLS_ROW_B[8].x + 2, y: STALLS_ROW_B[8].y + 4, sprite: 'blue-hybrid' },
-  { x: STALLS_ROW_C[0].x + -6, y: STALLS_ROW_C[0].y + 2, sprite: 'silver-van' },
-  { x: STALLS_ROW_C[2].x + 1, y: STALLS_ROW_C[2].y + 0, sprite: 'yellow-taxi', rear: true },
-  { x: STALLS_ROW_C[3].x + -7, y: STALLS_ROW_C[3].y + -2, sprite: 'red-hatch' },
-  { x: STALLS_ROW_C[4].x + 0, y: STALLS_ROW_C[4].y + -4, sprite: 'black-suv', rear: true },
-  { x: STALLS_ROW_C[5].x + 7, y: STALLS_ROW_C[5].y + 5, sprite: 'mazda-5', rear: true },
-  { x: STALLS_ROW_C[6].x + -1, y: STALLS_ROW_C[6].y + 3, sprite: 'blue-hybrid', rear: true },
-  { x: STALLS_ROW_C[8].x + 6, y: STALLS_ROW_C[8].y + 1, sprite: 'mazda-6', rear: true },
-  { x: STALLS_ROW_D[0].x + -2, y: STALLS_ROW_D[0].y + -1, sprite: 'white', rear: true },
-  { x: STALLS_ROW_D[1].x + 5, y: STALLS_ROW_D[1].y + -3, sprite: 'red-hatch', rear: true },
-  { x: STALLS_ROW_D[3].x + -3, y: STALLS_ROW_D[3].y + -5, sprite: 'beige-sedan' },
-  { x: STALLS_ROW_D[4].x + 4, y: STALLS_ROW_D[4].y + 4, sprite: 'yellow-taxi' },
-  { x: STALLS_ROW_D[5].x + -4, y: STALLS_ROW_D[5].y + 2, sprite: 'terios' },
-  { x: STALLS_ROW_D[6].x + 3, y: STALLS_ROW_D[6].y + 0, sprite: 'mazda-6' },
-  { x: STALLS_ROW_D[8].x + -5, y: STALLS_ROW_D[8].y + -2, sprite: 'mazda-5' },
+  { x: STALLS_ROW_B[5].x + -4, y: STALLS_ROW_B[5].y + -1, sprite: 'white', filter: 'brightness(0.76) saturate(0.2)' },
+  { x: STALLS_ROW_B[6].x + 3, y: STALLS_ROW_B[6].y + -3, sprite: 'terios', rear: true, filter: 'hue-rotate(205deg) saturate(0.75) brightness(0.92)' },
+  { x: STALLS_ROW_B[7].x + -5, y: STALLS_ROW_B[7].y + -5, sprite: 'beige-sedan', filter: 'hue-rotate(175deg) saturate(0.85) brightness(0.9)' },
+  { x: STALLS_ROW_B[8].x + 2, y: STALLS_ROW_B[8].y + 4, sprite: 'blue-hybrid', filter: 'hue-rotate(-75deg) saturate(0.85) brightness(0.9)' },
+  { x: STALLS_ROW_C[0].x + -6, y: STALLS_ROW_C[0].y + 2, sprite: 'silver-van', filter: 'brightness(0.72) contrast(1.08)' },
+  { x: STALLS_ROW_C[2].x + 1, y: STALLS_ROW_C[2].y + 0, sprite: 'terios', rear: true, filter: 'hue-rotate(115deg) saturate(0.65) brightness(0.82)' },
+  { x: STALLS_ROW_C[3].x + -7, y: STALLS_ROW_C[3].y + -2, sprite: 'red-hatch', filter: 'hue-rotate(115deg) saturate(0.65) brightness(0.82)' },
+  { x: STALLS_ROW_C[4].x + 0, y: STALLS_ROW_C[4].y + -4, sprite: 'black-suv', rear: true, filter: 'brightness(1.38) contrast(0.92)' },
+  { x: STALLS_ROW_C[5].x + 7, y: STALLS_ROW_C[5].y + 5, sprite: 'mazda-5', rear: true, filter: 'sepia(0.35) brightness(0.86)' },
+  { x: STALLS_ROW_C[6].x + -1, y: STALLS_ROW_C[6].y + 3, sprite: 'blue-hybrid', rear: true, filter: 'saturate(0.15) brightness(0.88)' },
+  { x: STALLS_ROW_C[8].x + 6, y: STALLS_ROW_C[8].y + 1, sprite: 'mazda-6', rear: true, filter: 'brightness(0.72) contrast(1.08)' },
+  { x: STALLS_ROW_D[0].x + -2, y: STALLS_ROW_D[0].y + -1, sprite: 'white', rear: true, filter: 'sepia(0.28) brightness(0.92)' },
+  { x: STALLS_ROW_D[1].x + 5, y: STALLS_ROW_D[1].y + -3, sprite: 'red-hatch', rear: true, filter: 'saturate(0.1) brightness(1.05)' },
+  { x: STALLS_ROW_D[3].x + -3, y: STALLS_ROW_D[3].y + -5, sprite: 'beige-sedan', filter: 'brightness(0.68) saturate(0.4)' },
+  { x: STALLS_ROW_D[4].x + 4, y: STALLS_ROW_D[4].y + 4, sprite: 'blue-hybrid', filter: 'hue-rotate(145deg) saturate(0.8) brightness(0.88)' },
+  { x: STALLS_ROW_D[5].x + -4, y: STALLS_ROW_D[5].y + 2, sprite: 'terios', filter: 'saturate(0.12) brightness(0.95)' },
+  { x: STALLS_ROW_D[6].x + 3, y: STALLS_ROW_D[6].y + 0, sprite: 'mazda-6', filter: 'sepia(0.3) hue-rotate(180deg) saturate(1.2) brightness(0.84)' },
+  { x: STALLS_ROW_D[8].x + -5, y: STALLS_ROW_D[8].y + -2, sprite: 'mazda-5', filter: 'brightness(0.76) contrast(1.06)' },
 ];
 
 function carBox(c: { x: number; y: number }) {
@@ -261,9 +261,38 @@ export const OUTSIDE_OBSTACLES: Array<
 ];
 
 const OUTSIDE_STATIC_COUNT = OUTSIDE_OBSTACLES.length - PARKED_CARS.length;
-const GUEST_CAR_MODELS: readonly ParkedCarSprite[] = [
-  'white', 'black-suv', 'red-hatch', 'silver-van', 'blue-hybrid',
-  'yellow-taxi', 'beige-sedan', 'mazda-6', 'mazda-5', 'terios',
+/** 30 distinct realistic model+color guest cars — dealt without replacement so no two cars in the lot are identical. */
+const UNIQUE_GUEST_CAR_DECK: ReadonlyArray<{ sprite: ParkedCarSprite; filter?: string }> = [
+  { sprite: 'white' },
+  { sprite: 'white', filter: 'brightness(0.76) saturate(0.2)' }, // metallic grey sedan
+  { sprite: 'white', filter: 'sepia(0.28) brightness(0.92)' }, // champagne sedan
+  { sprite: 'black-suv' },
+  { sprite: 'black-suv', filter: 'brightness(1.38) contrast(0.92)' }, // slate grey SUV
+  { sprite: 'black-suv', filter: 'sepia(0.35) hue-rotate(175deg) brightness(1.15)' }, // navy SUV
+  { sprite: 'red-hatch' },
+  { sprite: 'red-hatch', filter: 'hue-rotate(210deg) saturate(0.85) brightness(0.9)' }, // royal blue hatch
+  { sprite: 'red-hatch', filter: 'hue-rotate(115deg) saturate(0.65) brightness(0.82)' }, // forest green hatch
+  { sprite: 'red-hatch', filter: 'saturate(0.1) brightness(1.05)' }, // silver hatch
+  { sprite: 'silver-van' },
+  { sprite: 'silver-van', filter: 'brightness(0.72) contrast(1.08)' }, // charcoal van
+  { sprite: 'silver-van', filter: 'sepia(0.25) hue-rotate(185deg) saturate(1.1) brightness(0.9)' }, // steel-blue van
+  { sprite: 'blue-hybrid' },
+  { sprite: 'blue-hybrid', filter: 'hue-rotate(-75deg) saturate(0.85) brightness(0.9)' }, // teal hybrid
+  { sprite: 'blue-hybrid', filter: 'saturate(0.15) brightness(0.88)' }, // pearl silver hybrid
+  { sprite: 'blue-hybrid', filter: 'hue-rotate(145deg) saturate(0.8) brightness(0.88)' }, // burgundy hybrid
+  { sprite: 'yellow-taxi' }, // at most 1 taxi in the entire lot!
+  { sprite: 'beige-sedan' },
+  { sprite: 'beige-sedan', filter: 'hue-rotate(175deg) saturate(0.85) brightness(0.9)' }, // slate blue sedan
+  { sprite: 'beige-sedan', filter: 'brightness(0.68) saturate(0.4)' }, // bronze-brown sedan
+  { sprite: 'mazda-6' },
+  { sprite: 'mazda-6', filter: 'brightness(0.72) contrast(1.08)' }, // gunmetal Mazda 6
+  { sprite: 'mazda-6', filter: 'sepia(0.3) hue-rotate(180deg) saturate(1.2) brightness(0.84)' }, // deep blue Mazda 6
+  { sprite: 'mazda-5' },
+  { sprite: 'mazda-5', filter: 'sepia(0.35) brightness(0.86)' }, // warm bronze Mazda 5
+  { sprite: 'mazda-5', filter: 'brightness(0.76) contrast(1.06)' }, // dark grey Mazda 5
+  { sprite: 'terios' }, // bright red Daihatsu Terios
+  { sprite: 'terios', filter: 'hue-rotate(205deg) saturate(0.75) brightness(0.92)' }, // blue Terios
+  { sprite: 'terios', filter: 'saturate(0.12) brightness(0.95)' }, // silver Terios
 ];
 
 /**
@@ -271,10 +300,23 @@ const GUEST_CAR_MODELS: readonly ParkedCarSprite[] = [
  * - Photographer's car (PLAYER_CAR) stays fixed in its stall.
  * - Couple's wedding car stays in STALLS_ROW_B[0], parked either front or rear.
  * - Accessible stalls (A[0], A[2]) are occupied only sometimes (with permit badge); aisle A[1] stays empty.
- * - Guest stalls vary occupancy, car models (no look-alike neighbors), and front/rear direction.
+ * - Guest cars are dealt without replacement from 30 distinct model+color variants (zero duplicate cars,
+ *   no look-alike neighbors in the same row, mixed front/rear direction).
  */
 export function randomizeParkedCars(rng: () => number = Math.random): void {
-  const next: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean }> = [
+  const deck = [...UNIQUE_GUEST_CAR_DECK];
+  // Fisher-Yates shuffle
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  const takeCar = (avoidKey: string | null) => {
+    const idx = deck.findIndex((c) => (LOOK_ALIKE[c.sprite] ?? c.sprite) !== avoidKey);
+    const pick = idx >= 0 ? deck.splice(idx, 1)[0] : deck.pop();
+    return pick ?? null;
+  };
+
+  const next: Array<{ x: number; y: number; sprite: ParkedCarSprite; badge?: boolean; rear?: boolean; filter?: string }> = [
     { ...VENDOR_STALLS[0], sprite: 'white', rear: rng() < 0.5 },
     { ...VENDOR_STALLS[1], sprite: 'silver-van', rear: rng() < 0.5 },
     { x: STALLS_ROW_B[0].x, y: STALLS_ROW_B[0].y, sprite: 'wedding', rear: rng() < 0.5 },
@@ -282,33 +324,34 @@ export function randomizeParkedCars(rng: () => number = Math.random): void {
 
   // Accessible stalls: sometimes occupied (with disabled permit), sometimes empty
   if (rng() < 0.55) {
-    next.push({ x: STALLS_ROW_A[0].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[0].y + Math.round((rng() - 0.5) * 8), sprite: 'silver-van', badge: true, rear: rng() < 0.5 });
+    const c = takeCar(null);
+    if (c) next.push({ x: STALLS_ROW_A[0].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[0].y + Math.round((rng() - 0.5) * 8), ...c, badge: true, rear: rng() < 0.5 });
   }
   if (rng() < 0.55) {
-    next.push({ x: STALLS_ROW_A[2].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[2].y + Math.round((rng() - 0.5) * 8), sprite: 'beige-sedan', badge: true, rear: rng() < 0.5 });
+    const c = takeCar(null);
+    if (c) next.push({ x: STALLS_ROW_A[2].x + Math.round((rng() - 0.5) * 10), y: STALLS_ROW_A[2].y + Math.round((rng() - 0.5) * 8), ...c, badge: true, rear: rng() < 0.5 });
   }
 
   const rows = [
-    { name: 'A', stalls: STALLS_ROW_A, skip: new Set([0, 1, 2, 6]) },
-    { name: 'B', stalls: STALLS_ROW_B, skip: new Set([0]) },
-    { name: 'C', stalls: STALLS_ROW_C, skip: new Set<number>() },
-    { name: 'D', stalls: STALLS_ROW_D, skip: new Set<number>() },
+    { stalls: STALLS_ROW_A, skip: new Set([0, 1, 2, 6]) },
+    { stalls: STALLS_ROW_B, skip: new Set([0]) },
+    { stalls: STALLS_ROW_C, skip: new Set<number>() },
+    { stalls: STALLS_ROW_D, skip: new Set<number>() },
   ];
-  const keyOf = (s: ParkedCarSprite) => LOOK_ALIKE[s] ?? s;
 
   for (const row of rows) {
     let prevKey: string | null = null;
     for (let i = 0; i < row.stalls.length; i++) {
       if (row.skip.has(i)) { prevKey = null; continue; }
-      if (rng() > 0.78) { prevKey = null; continue; }
-      const choices = GUEST_CAR_MODELS.filter((m) => keyOf(m) !== prevKey);
-      const sprite = choices[Math.floor(rng() * choices.length)];
-      prevKey = keyOf(sprite);
+      if (rng() > 0.78 || deck.length === 0) { prevKey = null; continue; }
+      const c = takeCar(prevKey);
+      if (!c) continue;
+      prevKey = LOOK_ALIKE[c.sprite] ?? c.sprite;
       const st = row.stalls[i];
       next.push({
         x: st.x + Math.round((rng() - 0.5) * 12),
         y: st.y + Math.round((rng() - 0.5) * 8),
-        sprite,
+        ...c,
         rear: rng() < 0.5,
       });
     }
