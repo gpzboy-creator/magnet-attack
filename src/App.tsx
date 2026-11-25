@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RotateDeviceOverlay } from './components/RotateDeviceOverlay';
+import { tryLockLandscape, useAskToRotate } from './components/landscape';
 import type { EveningSummary } from './game/guestMood';
 import {
   GameState,
@@ -143,7 +145,10 @@ export default function App() {
     document.body.dataset.state = gameState;
   }, [gameState]);
 
+  const askToRotate = useAskToRotate();
+
   const handleStartGame = useCallback(() => {
+    void tryLockLandscape(); // inside the tap: full screen + landscape on Android
     document.body.dataset.state = 'playing';
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -404,7 +409,7 @@ export default function App() {
     <main className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
       {/* Isolated 60fps Isometric Canvas */}
       <IsoArenaCanvas
-        gameState={isBoardModalOpen || isWorkstationModalOpen ? 'paused' : gameState}
+        gameState={isBoardModalOpen || isWorkstationModalOpen || askToRotate ? 'paused' : gameState}
         atlas={sheetState.atlas}
         sheetCanvas={sheetState.canvas}
         characterConfig={characterConfig}
@@ -533,6 +538,8 @@ export default function App() {
         onReturnTitle={handleReturnTitle}
         onDownloadSprite={handleDownloadSprite}
       />
+
+      {askToRotate && <RotateDeviceOverlay />}
 
     </main>
   );
