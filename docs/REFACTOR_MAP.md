@@ -127,6 +127,51 @@
 
 **איך מתקדמים:** משימה ייעודית אחת בונה את השלד — `src/game/gameState.ts` (טיפוס + יצירה) ו-`src/game/systems.ts` (רשימת השלבים) — ומעבירה אליו נושא ראשון. אחרי זה, כל פירוק "העבר, אל תשנה" מעביר את המשתנים של האזור ללוח המצב ואת הקוד שלו לשלב ברשימה, במקום להשאיר אותם בקומפוננטה. דוגמה למצב הרצוי בקטן: ביקורי הבר (`hallBarVisits.ts`) — 2 שורות בלולאה, כל השאר במודול.
 
+## שלב ב' — ממנהל-על לקומפוננטה רזה (הערת ארכיטקטורה, 25.11 — לא ליישום כרגע)
+
+**ההערה (חיצונית, 25.11):** `IsoArenaCanvas.tsx` מערבב לולאת אנימציה, קלט, סימולציה, התנגשויות, AI אורחים, אירועים, טעינת נכסים וציור. קשה לבדוק בלי דפדפן, לשנות בבטחה, לעשות review, ולעבוד עליו במקביל. ההמלצות: הקומפוננטה = מחזור חיים בלבד; סימולציה ב-`stepEvening`; הפרדת בניית הסצנה מציור הפריים; מצלמה/פלאש/חלקיקים/מיון עומק כמערכות ציור; כל המצב במקום אחד; להמשיך לפרק את `App.tsx` ואת הקובץ הראשי. הסיכום: "יסודות מודולריים טובים, ארכיטקטורה באמצע ריפקטור".
+
+**התשובה שלנו:** ההערה נכונה ומתיישבת עם "כיוון הארכיטקטורה" למעלה (לוח מצב + רשימת שלבים). שני דברים חדשים בה: **(א) הפרדה מלאה בין סימולציה לציור** — היום עדכון וציור באותו `tick` (שורות ~1992–4415); **(ב) סימולציה שרצה בלי דפדפן** — ערב שלם בבדיקת node. המצב היום: 4,443 שורות, 54 `let`, 3 שלבים ב-`SYSTEMS`, אין בדיקת עשן ב-CI.
+
+**היעד:**
+```
+IsoArenaCanvas.tsx (~300 שורות)  — קנבס, resize/DPR, טעינת נכסים, מאזיני קלט, requestAnimationFrame
+  └─ frame(now):
+       input  = readInput(...)                    src/game/canvasInput.ts (קיים)
+       stepEvening(state, dt, input)              src/game/stepEvening.ts  — טהור, בלי DOM/ctx
+           └─ runSystems(state, dt)               src/game/systems.ts — רשימה אחת, בלי משבצות
+       scene  = buildScene(state, assets)         src/render/scene.ts — כל מודול ציור תורם drawables
+       renderFrame(ctx, scene, view)              src/render/frame.ts — מצלמה, מיון עומק, פלאש, חלקיקים, וינייטה
+```
+
+**לאן הולך כל אחד מ-54 משתני ה-`let` (מיפוי 25.11):**
+
+| קבוצה | משתנים | יעד |
+|---|---|---|
+| מחזור חיים — **נשאר בקומפוננטה** | `viewW`, `viewH`, `dpr`, `lastTime`, `rafId`, `hudEmitTimer` | — |
+| נכסים | `seatedSheet(+Disposed)`, `cuttingSheet`, `shootSheet`, `castSheet`, `carSprites`, `chuppahImg` | `src/render/assets.ts` (טוען אחד, אובייקט `GameAssets`) |
+| צלם | `cameraRaise`, `shutterFlashLeft`, `sinceLastShot`, `playerLastSafe`, `lastAimWX/Y`, `upgradeLevels`, `carried`, `carLoadTimer`, `trunkOpen` | `state.photographer` |
+| אספקה | `supplies` | `state.supplies` |
+| ניקוד וסוף ערב | `score`, `bestScore`, `combo`, `comboTimer`, `wave`, `reputation`, `moodBook`, `eveningSummary`, `endBeatTimer`, `pendingOutcome`, מוני המגנטים (`totalMagnetsAllWaves`, `availableMagnetsOnBoard`, `pendingBoardSticks`, `magnetsTakenByGuests`, `lastStationExecMs`) | `state.score` (נושא חדש) + `state.station` |
+| אורחים | `guests`, `vipCouple`, `nextGuestId`, `guestMagnetTimer`, `arrivalPlayerPlaced` | `state.guests` (סוגר את "הגשר הזמני" `actors`) |
+| תצוגה ואפקטים | `camX`, `camY`, `cameraTrauma`, `hitstopRemaining`, `titlePanTime`, `particleCursor`, `projectileCursor`, `discoBeatPhase`, `chuppahCelebrateTimer` | `state.fx` (נושא חדש) — הסימולציה כותבת "רעד/פלאש/חלקיק", הציור קורא |
+
+**תוכנית — 7 צעדים, כל אחד משימה נפרדת, "העבר, אל תשנה", בלי PixelLab:**
+
+| # | צעד | גמור כש… | גודל |
+|---|---|---|---|
+| 0 | **רשת ביטחון:** בדיקת עשן Playwright ב-CI (המשחק עולה, הצלם זז, שלב מתחלף ב-`?evening=8`, אין שגיאות קונסול) + צילומי "לפני" קבועים ל-3 מקומות (`?spawn=`) להשוואה בכל צעד | הפריסה נעצרת אם העשן נכשל | קטן–בינוני |
+| 1 | **נכסים:** `src/render/assets.ts` — טעינת כל הספרייטים במקום אחד, `GameAssets` | 7 משתנים יצאו, `stateLets` ≤47 | קטן |
+| 2 | **כל המצב בלוח:** צלם → אספקה → ניקוד → אורחים → אפקטים (תת-צעד לכל קבוצה, commit לכל אחד) | `stateLets` = 6 (רק מחזור חיים); אין גשר `actors` | בינוני ×5 |
+| 3 | **הפרדת עדכון/ציור:** `tick` = `stepEvening(...)` ואחריו `drawFrame(...)`; ציור לא כותב למצב (אפקטים רק דרך `state.fx`) | אין שורת ציור בחלק העדכון; בדיקה שמריצה `stepEvening` ב-node | בינוני–גדול |
+| 4 | **סצנה + מערכות ציור:** `buildScene` (כל מודול ב-`src/render` מחזיר drawables), `renderFrame` עם מצלמה, מיון עומק, פלאש, חלקיקים, וינייטה בקבצים משלהם | הקובץ הראשי ≤ ~600 שורות | גדול (2–3 משימות) |
+| 5 | **ערב שלם בלי דפדפן:** בדיקת node שמריצה `stepEvening` על ערב מלא עם קלט מתוסרט (`?evening=8` בזמן) | עוברים כל 7 השלבים, מסך כוכבים, אין NaN, אורחים בתוך הגבולות | בינוני |
+| 6 | **`App.tsx` (546):** `useGameSession`, `useSavedData`, `useMobileControls`, רכיב מודלים | כל קובץ < 250 | קטן–בינוני |
+
+**סדר וחוקים:** 0 ראשון (בלעדיו אין דרך לדעת שפירוק גדול לא שבר משהו); 1 ו-6 אפשר בכל זמן ובמקביל לסוכן אחר (לא נוגעים ב-`tick`); 2 → 3 → 4 → 5 בסדר הזה. כשצעד 2 מסתיים — המשבצות (`slot`) מתאחדות לרשימה אחת. בכל צעד: הראצ'ט יורד, אין שינוי התנהגות, צילום "לפני/אחרי" זהה. צעדים 3–4 נוגעים ב-`tick` כולו — **סוכן אחד בלבד** עליהם, רשום ב"עבודה בתהליך".
+
+**מה זה נותן:** בדיקה של ערב שלם בשניות בלי דפדפן; פיצ'ר חדש = שלב ב-`SYSTEMS` או תורם ב-`buildScene`, בלי לגעת בקובץ הראשי; שני סוכנים עובדים במקביל על קבצים שונים; שמירת משחק ומצבי בדיקה (`state` אחד = JSON); בסיס למצב אחר (מסך הדרכה, הדגמה) או להחלפת הציור בעתיד.
+
 ## אכיפה
 
 מגבלת גודל ב-`docs/size-budget.json`, נבדקת ב-`src/game/codeHealth.test.ts` לפני כל פריסה: הקובץ הראשי לא יכול לגדול, ואחרי כל פירוק מורידים את המספר באותו commit.
