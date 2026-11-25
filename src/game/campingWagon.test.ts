@@ -4,7 +4,6 @@ import {
   DEFAULT_STATION_POS,
   POWER_OUTLETS,
   WAGON_RULES,
-  canSetupStationAt,
   createCampingWagon,
   evaluateCordHazard,
   evaluateStationExposure,
@@ -38,11 +37,9 @@ test('wagon starts at car trunk, enforces extension cord limit, sets up within r
   assert.equal(w.stage, 'pulling');
 
   // Beyond max extension cord length (e.g. parking lot) -> refused
-  assert.equal(canSetupStationAt(PLAYER_CAR_TRUNK_SPOT.x, PLAYER_CAR_TRUNK_SPOT.y), false);
   assert.equal(interactWithWagon(w, { x: PLAYER_CAR_TRUNK_SPOT.x, y: PLAYER_CAR_TRUNK_SPOT.y }).ok, false);
 
   // Within extension cord reach of a wall outlet -> sets up with extension cord
-  assert.equal(canSetupStationAt(220, -240), true);
   assert.equal(interactWithWagon(w, { x: 220, y: -206 }).ok, true);
   assert.equal(w.stage, 'unloading');
   const setup = stepCampingWagon(w, { x: 220, y: -206 }, WAGON_RULES.unloadSec + 0.1);
@@ -197,8 +194,6 @@ test('extension cord crossing people trips waiters and guests with gameplay pena
   assert.equal(wMedia.cordPath[1].x, 424);
   assert.equal(wMedia.cordPath[1].y, -40);
 
-  // Spot in a solid wall / closed void cannot receive a cord
-  assert.equal(canSetupStationAt(-700, 0), false);
 });
 
 test('guests and waiters bumping into a poorly placed workstation desk cause penalties and printer-jam risk', () => {

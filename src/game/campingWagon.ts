@@ -590,12 +590,6 @@ export function getStationJamMultiplier(wagon: CampingWagonState): number {
   return wagon.isOutdoor ? WAGON_RULES.outdoorJamMultiplier : 1;
 }
 
-/** Workstation can be placed anywhere reachable by a wall-free extension cord within its length limit. */
-export function canSetupStationAt(x: number, y: number): boolean {
-  const closest = findClosestPowerOutlet(x, y);
-  return !closest.blockedByWall && closest.dist <= WAGON_RULES.maxExtensionCordLength;
-}
-
 /** The printer can run: power is on and it has finished booting (the manual cutter needs neither). */
 export function printerReady(wagon: Pick<CampingWagonState, 'powerDisconnected' | 'printerBootLeft' | 'stationBlockedLeft'>): boolean {
   return !wagon.powerDisconnected && wagon.printerBootLeft <= 0 && wagon.stationBlockedLeft <= 0;

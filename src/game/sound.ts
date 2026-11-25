@@ -101,28 +101,6 @@ export class SoundEngine {
   }
 
   /**
-   * Sound of photo flash lighting up the dancers
-   */
-  playHit() {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(this.pitchJitter(520, 0.08), now);
-    osc.frequency.exponentialRampToValueAtTime(1040, now + 0.06);
-
-    gain.gain.setValueAtTime(0.12, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.07);
-  }
-
-  /**
    * High-tech / instant magnet printer ejection whirr + magnet snap!
    */
   playMagnetPrint() {
@@ -225,40 +203,6 @@ export class SoundEngine {
   }
 
   /**
-   * Guest takes their magnet from the easel board: soft metallic detachment pop + happy chime ("טינג-פופ!")
-   */
-  playMagnetPickup() {
-    const ctx = this.getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(440, now);
-    osc.frequency.exponentialRampToValueAtTime(880, now + 0.06);
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.08);
-
-    [1046.5, 1318.5].forEach((freq, idx) => {
-      const bell = ctx.createOscillator();
-      const bellGain = ctx.createGain();
-      bell.type = 'sine';
-      bell.frequency.setValueAtTime(freq, now + 0.05 + idx * 0.06);
-      bellGain.gain.setValueAtTime(0.12, now + 0.05 + idx * 0.06);
-      bellGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05 + idx * 0.06 + 0.22);
-      bell.connect(bellGain);
-      bellGain.connect(ctx.destination);
-      bell.start(now + 0.05 + idx * 0.06);
-      bell.stop(now + 0.05 + idx * 0.06 + 0.22);
-    });
-  }
-
-  /**
    * Wedding Guest celebratory reaction when receiving souvenir magnet!
    */
   playKill() {
@@ -302,10 +246,6 @@ export class SoundEngine {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.09);
-  }
-
-  playHurt() {
-    this.playDanceBump();
   }
 
   /**

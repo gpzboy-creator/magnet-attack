@@ -25,7 +25,7 @@ React + TypeScript + Vite, ציור ישיר על **Canvas2D** — אין מנו
 
 | איפה | מה | כלל |
 |---|---|---|
-| `src/components/IsoArenaCanvas.tsx` | **הקובץ הראשי** (~6,500 שורות): לולאת `tick` של עדכון + ציור | מפרקים בהדרגה — ראו `docs/REFACTOR_MAP.md` |
+| `src/components/IsoArenaCanvas.tsx` | **הקובץ הראשי** (~4,400 שורות): לולאת `tick` של עדכון + ציור | מפרקים בהדרגה — ראו `docs/REFACTOR_MAP.md` |
 | `src/game/*.ts` | לוגיקה טהורה + ציור אזורים (חוץ, חופה, אביזרים, שלבים, אספקה, מפיות…) | לוגיקה טהורה מקבלת `*.test.ts` |
 | `src/render/*.ts` | (חדש) ציור שמפורק מהקובץ הראשי | מקבל `ctx` ומצב, לא משנה מצב |
 | `src/components/` | HUD, מודלים, שליטה במובייל | — |

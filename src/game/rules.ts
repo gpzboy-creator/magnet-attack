@@ -661,26 +661,6 @@ export function getMaxCameraCapacity(sdCardUpgradeLevel: number): number {
   return BASE_CAMERA_CAPACITY + Math.max(0, Math.floor(sdCardUpgradeLevel)) * 6;
 }
 
-export function calculateBatchPrintBonus(
-  photoCount: number,
-  maxCapacity: number
-): { multiplier: number; bonusLabelHe: string | null } {
-  if (photoCount <= 0) return { multiplier: 1, bonusLabelHe: null };
-  if (photoCount >= maxCapacity) {
-    return {
-      multiplier: 2.0,
-      bonusLabelHe: '🔥 כרטיס מלא! בונוס הדפסה כפול x2.0!',
-    };
-  }
-  if (photoCount >= Math.max(6, Math.floor(maxCapacity * 0.65))) {
-    return {
-      multiplier: 1.5,
-      bonusLabelHe: '⚡ הדפסת אצווה גדולה! בונוס x1.5!',
-    };
-  }
-  return { multiplier: 1.0, bonusLabelHe: null };
-}
-
 export interface WaiterActorState {
   id: number;
   x: number;
@@ -1011,56 +991,6 @@ export function createInitialMagnetDeliveryTracker(): MagnetDeliveryTrackerState
 }
 
 /**
- * Advances the Magnet Delivery SLA Timer whenever there are unfulfilled photos in camera,
- * uncut sheets at the workstation, or cut magnets in hand waiting to be placed on the board.
- */
-export function stepMagnetDeliveryTracker(
-  state: MagnetDeliveryTrackerState,
-  currentPendingCount: number,
-  dt: number
-): { nextState: MagnetDeliveryTrackerState; justBecameLate: boolean } {
-  const safePending = Math.max(0, Math.floor(currentPendingCount));
-  const safeDt = Math.max(0, dt);
-
-  if (safePending <= 0) {
-    return {
-      nextState: createInitialMagnetDeliveryTracker(),
-      justBecameLate: false,
-    };
-  }
-
-  // If a new batch of photos just started (was 0, now > 0), start a fresh SLA countdown!
-  const startingFresh = state.pendingCount <= 0;
-  const prevRem = startingFresh ? state.maxSec : state.remainingSec;
-  const nextRem = Math.max(0, Number((prevRem - safeDt).toFixed(3)));
-  const isLate = nextRem <= 0;
-  const justBecameLate = !startingFresh && !state.isLate && isLate;
-
-  let urgencyLevel: MagnetDeliveryTrackerState['urgencyLevel'] = 'on_time';
-  let statusHe = `⏱️ הוצא מגנט בזמן: ${Math.ceil(nextRem)} שנ' (${safePending} בתהליך)`;
-
-  if (isLate) {
-    urgencyLevel = 'late';
-    statusHe = `🚨 איחור בהוצאת ${safePending} מגנטים! האורחים מתבאסים!`;
-  } else if (nextRem <= 8) {
-    urgencyLevel = 'hurry';
-    statusHe = `⚠️ מהר ללוח! נותרו ${Math.ceil(nextRem)} שנ' להוצאת ${safePending} מגנטים!`;
-  }
-
-  return {
-    nextState: {
-      pendingCount: safePending,
-      remainingSec: nextRem,
-      maxSec: state.maxSec || MAGNET_DELIVERY_SLA_SEC,
-      isLate,
-      urgencyLevel,
-      statusHe,
-    },
-    justBecameLate,
-  };
-}
-
-/**
  * Computes how much Guest Joy changes when photographing a guest:
  * - Photographing the RIGHT active event ("צילום האירוע הנכון") boosts Guest Joy significantly (+12 to +18).
  * - Photographing a random guest while a specific VIP event is waiting elsewhere gives almost no joy (+1),
@@ -1101,90 +1031,6 @@ export function evaluateGuestJoyFromShot(params: {
     feedbackHe: `📸 תמונה יפה (+${joyDelta}% שמחה)! פתח והוצא מגנט ללוח בזמן!`,
   };
 }
-
-/**
- * Computes the Guest Joy boost and score bonus when sticking cut magnets onto the Tripod Board:
- * - Delivering ON TIME ("הוצאת מגנט בזמן") gives a massive Joy boost (+14..+18 per magnet) + speed bonus!
- * - Delivering LATE (after the SLA timer expired) gives only a minimal recovery (+4 per magnet).
- */
-export function evaluateGuestJoyFromMagnetDelivery(params: {
-  batchCount: number;
-  deliveryTracker: MagnetDeliveryTrackerState;
-}): {
-  joyDelta: number;
-  scoreBonus: number;
-  tier: 'express' | 'on_time' | 'late';
-  feedbackHe: string;
-} {
-  const safeBatch = Math.max(1, Math.floor(params.batchCount));
-  const tracker = params.deliveryTracker;
-
-  if (!tracker.isLate && tracker.remainingSec >= tracker.maxSec * 0.45) {
-    const joyDelta = Math.min(48, safeBatch * 16 + 8);
-    const scoreBonus = safeBatch * 100;
-    return {
-      joyDelta,
-      scoreBonus,
-      tier: 'express',
-      feedbackHe: `⚡ הוצאת ${safeBatch} מגנטים בזמן שיא (${Math.ceil(tracker.remainingSec)} שנ' רזרבה)! +${joyDelta}% שמחת אורחים! 😍🧲`,
-    };
-  }
-
-  if (!tracker.isLate && tracker.remainingSec > 0) {
-    const joyDelta = Math.min(38, safeBatch * 12 + 5);
-    const scoreBonus = safeBatch * 60;
-    return {
-      joyDelta,
-      scoreBonus,
-      tier: 'on_time',
-      feedbackHe: `✅ הוצאת ${safeBatch} מגנטים בזמן! השמחה ברחבה מזנקת (+${joyDelta}%)! 🎉🧲`,
-    };
-  }
-
-  const joyDelta = Math.min(16, safeBatch * 4);
-  return {
-    joyDelta,
-    scoreBonus: 0,
-    tier: 'late',
-    feedbackHe: `⏳ המגנטים יצאו באיחור... (+${joyDelta}% שמחה בלבד). בפעם הבאה הוצא מגנט לפני שהטיימר נגמר!`,
-  };
-}
-
-/**
- * Updates Guest Joy (partyJoy) each simulation tick based on:
- * 1. Gentle baseline decay when everything is on track.
- * 2. Heavy penalty (-18) if the photographer missed photographing the active VIP event in time.
- * 3. Immediate penalty (-12) + faster drain (-2.2/sec) when magnet delivery is overdue!
- */
-export function computePartyJoyTick(params: {
-  currentJoy: number;
-  dt: number;
-  isMagnetDeliveryLate: boolean;
-  justBecameLate: boolean;
-  justMissedVipEvent: boolean;
-}): { nextJoy: number; joyPenaltyReasonHe: string | null } {
-  const safeDt = Math.max(0, params.dt);
-  let nextJoy = params.currentJoy;
-  let joyPenaltyReasonHe: string | null = null;
-
-  // Baseline gentle decay (0.48/sec when on time, +2.2/sec extra drain when magnets are late!)
-  const decayRate = 0.48 + (params.isMagnetDeliveryLate ? 2.2 : 0);
-  nextJoy -= decayRate * safeDt;
-
-  if (params.justMissedVipEvent) {
-    nextJoy -= 18;
-    joyPenaltyReasonHe = '😞 פספסת את צילום האירוע הנכון! שמחת האורחים צנחה (-18%) והרוקדים מתיישבים!';
-  } else if (params.justBecameLate) {
-    nextJoy -= 12;
-    joyPenaltyReasonHe = '⏰ איחור בהוצאת המגנטים ללוח! האורחים מתבאסים (-12% שמחה)! מהר לעמדה וללוח!';
-  }
-
-  return {
-    nextJoy: Math.max(15, Math.min(100, Number(nextJoy.toFixed(2)))),
-    joyPenaltyReasonHe,
-  };
-}
-
 
 // ============================================================================
 // PHOTOGRAPHER MOVEMENT JUICE & CAMERA-FACING HELPERS

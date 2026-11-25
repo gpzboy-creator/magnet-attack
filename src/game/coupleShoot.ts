@@ -14,7 +14,7 @@
  */
 
 import { moveTowardPoint, worldToIso, angleToIsoDirection } from './rules.ts';
-import { FOUNTAIN_POS, PARKING, PHOTO_SPOT, STALLS_ROW_B, STALL_WIDTH } from './venueOutside.ts';
+import { FOUNTAIN_POS, PARKING, PHOTO_SPOT, STALLS_ROW_B } from './venueOutside.ts';
 import { BRIDAL_SUITE, SUITE_SPOTS } from './venueRooms.ts';
 import { CHUPPAH_SPOTS } from './chuppahIsland.ts';
 
@@ -59,8 +59,6 @@ export const COUPLE_START: [Point, Point] = [
   { x: COUPLE_CAR.x - 14, y: COUPLE_CAR.y - 95 },
   { x: COUPLE_CAR.x + 16, y: COUPLE_CAR.y - 95 },
 ];
-/** Where the photographer starts: in the aisle by the couple's car. */
-export const COUPLE_SHOOT_PLAYER_START: Point = { x: COUPLE_CAR.x + STALL_WIDTH, y: 236 };
 
 const SUITE_DOOR = { x: 619, y: BRIDAL_SUITE.minY + 14 };
 const GROOM_WAIT = { x: 600, y: 345 };

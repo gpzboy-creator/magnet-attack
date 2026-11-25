@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chooseCutterStationAction,
   choosePrintStationAction,
   cutterStationBadgeTitle,
   printStationBadgeTitle,
@@ -40,8 +39,6 @@ test('print station only transfers/prints and cutter station only cuts (fully in
     'none'
   );
 
-  assert.equal(chooseCutterStationAction({ uncutSheetsAtStation: 8 }), 'cut');
-  assert.equal(chooseCutterStationAction({ uncutSheetsAtStation: 0 }), 'none');
 });
 
 test('split station badges show each side independently', () => {

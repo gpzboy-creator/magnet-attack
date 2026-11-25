@@ -36,7 +36,6 @@ import {
   createVipEvent,
   doesShotCountForVipEvent,
   getMaxCameraCapacity,
-  calculateBatchPrintBonus,
   getUpgradeCost,
   getWorkstationSpeedMultiplier,
   getPreferredFrameForGuest,
@@ -44,12 +43,7 @@ import {
   calculateTargetGuestBreakdown,
   evaluateDancefloorCrowdState,
   pickNextSocialDanceSpot,
-  MAGNET_DELIVERY_SLA_SEC,
-  createInitialMagnetDeliveryTracker,
-  stepMagnetDeliveryTracker,
   evaluateGuestJoyFromShot,
-  evaluateGuestJoyFromMagnetDelivery,
-  computePartyJoyTick,
 } from './rules.ts';
 
 test('pixel-by-pixel sprite sheet extractor finds all 32 active frames with tight bounding boxes and valid foot anchors on both transparent and #00FF00 chroma green sheets', () => {
@@ -340,12 +334,9 @@ test('VIP moments, SD card capacity/batch bonus, roaming waiters, equipment upgr
     true
   );
 
-  // 2. Camera SD card capacity & batch bonus
+  // 2. Camera SD card capacity
   assert.equal(getMaxCameraCapacity(0), 12);
   assert.equal(getMaxCameraCapacity(2), 24);
-  assert.equal(calculateBatchPrintBonus(4, 12).multiplier, 1.0);
-  assert.equal(calculateBatchPrintBonus(8, 12).multiplier, 1.5);
-  assert.equal(calculateBatchPrintBonus(12, 12).multiplier, 2.0);
 
   // 3. Equipment upgrades & speed multiplier
   assert.equal(getUpgradeCost('turbo_station', 0), 500);
@@ -420,7 +411,7 @@ test('dancefloor vs seated guest ratio maintains 80% dancing / 10% seated / 10% 
   assert.ok(pairDist > 15 && pairDist < 30);
 });
 
-test('guest joy depends on photographing the right active event and delivering magnets to the board on time', () => {
+test('guest joy depends on photographing the right active event', () => {
   const vipEvt = createVipEvent(0); // table_toast at Table 1
 
   // 1. Photographing the RIGHT event gives high joy (+12 base, +15 with matching frame)
@@ -442,50 +433,6 @@ test('guest joy depends on photographing the right active event and delivering m
   });
   assert.equal(wrongShot.isRightEvent, false);
   assert.equal(wrongShot.joyDelta, 1);
-
-  // 2. Magnet Delivery SLA Timer starts when photos enter the pipeline and counts down
-  let tracker = createInitialMagnetDeliveryTracker();
-  assert.equal(tracker.urgencyLevel, 'idle');
-
-  const step1 = stepMagnetDeliveryTracker(tracker, 4, 5.0);
-  tracker = step1.nextState;
-  assert.equal(tracker.pendingCount, 4);
-  assert.equal(tracker.remainingSec, MAGNET_DELIVERY_SLA_SEC - 5);
-  assert.equal(tracker.isLate, false);
-
-  // Delivering magnets ON TIME (express tier) gives huge Guest Joy boost & score bonus
-  const expressDelivery = evaluateGuestJoyFromMagnetDelivery({
-    batchCount: 4,
-    deliveryTracker: tracker,
-  });
-  assert.equal(expressDelivery.tier, 'express');
-  assert.ok(expressDelivery.joyDelta >= 40);
-  assert.equal(expressDelivery.scoreBonus, 400);
-
-  // If the photographer delays past the 22s SLA window, tracker marks delivery as LATE
-  const stepLate = stepMagnetDeliveryTracker(tracker, 4, 20.0);
-  assert.equal(stepLate.justBecameLate, true);
-  assert.equal(stepLate.nextState.isLate, true);
-  assert.equal(stepLate.nextState.urgencyLevel, 'late');
-
-  const lateDelivery = evaluateGuestJoyFromMagnetDelivery({
-    batchCount: 4,
-    deliveryTracker: stepLate.nextState,
-  });
-  assert.equal(lateDelivery.tier, 'late');
-  assert.equal(lateDelivery.scoreBonus, 0);
-  assert.ok(lateDelivery.joyDelta < expressDelivery.joyDelta);
-
-  // 3. Missing a VIP event or letting magnet delivery become late penalizes Guest Joy
-  const missedEvtTick = computePartyJoyTick({
-    currentJoy: 85,
-    dt: 1.0,
-    isMagnetDeliveryLate: false,
-    justBecameLate: false,
-    justMissedVipEvent: true,
-  });
-  assert.ok(missedEvtTick.nextJoy <= 67);
-  assert.ok(missedEvtTick.joyPenaltyReasonHe?.includes('פספסת'));
 });
 
 

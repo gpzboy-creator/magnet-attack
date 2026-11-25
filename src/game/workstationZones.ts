@@ -46,13 +46,6 @@ export function choosePrintStationAction(state: {
   return 'none';
 }
 
-/** Right station [E]: cut printed sheets while standing. Completely independent of printer/toner. */
-export function chooseCutterStationAction(state: {
-  uncutSheetsAtStation: number;
-}): 'cut' | 'none' {
-  return state.uncutSheetsAtStation > 0 ? 'cut' : 'none';
-}
-
 export function printStationBadgeTitle(params: {
   isTransferring: boolean;
   transferBatch: number;
