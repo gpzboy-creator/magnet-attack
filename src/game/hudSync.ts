@@ -12,7 +12,7 @@ export interface ComparableHudSnapshot {
   dashCharge: number;
   score: number;
   leads?: number;
-  supplies?: { sheets: number; toner: number; jammed: boolean; carrying: boolean };
+  supplies?: { sheets: number; toner: number; jammed: boolean; carrying: boolean; kitAtStation?: boolean };
   naggingGuests?: number;
   bestScore: number;
   combo: number;
@@ -119,7 +119,8 @@ export function hudSnapshotEquals(
       a.supplies.sheets !== b.supplies.sheets ||
       !sameNum(a.supplies.toner, b.supplies.toner, 0.5) ||
       a.supplies.jammed !== b.supplies.jammed ||
-      a.supplies.carrying !== b.supplies.carrying
+      a.supplies.carrying !== b.supplies.carrying ||
+      a.supplies.kitAtStation !== b.supplies.kitAtStation
     ) {
       return false;
     }

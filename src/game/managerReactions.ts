@@ -1,12 +1,12 @@
 /**
  * How the evening reacts to the event manager and to the waiters (moved out of IsoArenaCanvas.tsx,
  * REFACTOR_MAP "manager reactions"): applying the manager's step (penalties, unplug, pranks), the
- * photographer bumping into waiters, and reconnecting the power he pulled. The game passes a small host
+ * photographer bumping into waiters, reconnecting the power he pulled, and calming him with a magnet. The game passes a small host
  * for the things that live outside the state board (score, supplies, sound, particles, feedback text).
  */
 
 import type { GameState } from './gameState.ts';
-import { raiseManagerAnger, type ManagerStepResult } from './eventManager.ts';
+import { appeaseManager, canAppeaseManager, onPowerReconnected, raiseManagerAnger, type ManagerStepResult } from './eventManager.ts';
 import { applyManagerPrank, type PrankHost } from './managerPranks.ts';
 import { logHit } from './eveningLog.ts';
 import { dropWaiterTrayOnBump, trayBump, trayBumpMessage } from './drinkWaiters.ts';
@@ -17,8 +17,11 @@ import { reconnectStationPower } from './campingWagon.ts';
 export interface ReactionPlayer {
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   isSeatedAtStation: boolean;
-  partyJoy: number;
+  /** Cut magnets in the photographer's hand (one can go to the manager). */
+  cutMagnetsInHand: number;
   bumpFlashTimer: number;
   stationFeedbackText: string | null;
   stationFeedbackTimer: number;
@@ -52,7 +55,6 @@ export function applyManagerStep(state: GameState, step: ManagerStepResult, host
   if (step.scorePenalty > 0 || step.powerUnplugged) {
     logHit(state.evening.log, step.powerUnplugged ? 'unplug' : 'harass', step.scorePenalty);
     host.addScore(-step.scorePenalty);
-    p.partyJoy = Math.max(0, p.partyJoy - step.joyPenalty);
     host.thud();
     if (step.damagedPrinter) host.jamPrinter();
   }
@@ -68,9 +70,13 @@ export function applyManagerStepPrank(state: GameState, step: ManagerStepResult,
   host.hudChanged();
 }
 
-/** The photographer walks into waiters: knocks a carried tray down and angers the manager. */
+/** Below this speed the photographer is standing still: a waiter who walks into him is not his fault. */
+export const STILL_SPEED = 25;
+
+/** The photographer walks into waiters: knocks a carried tray down, and a dropped tray angers the manager. */
 export function stepWaiterBumps(state: GameState, host: ReactionHost): void {
   const p = host.player;
+  if (Math.hypot(p.vx, p.vy) < STILL_SPEED) return; // balance 1.2: standing still never knocks a tray down
   for (const wActor of state.guests.waiters) {
     const bump = trayBump(wActor, p);
     if (!bump) continue;
@@ -86,7 +92,7 @@ export function stepWaiterBumps(state: GameState, host: ReactionHost): void {
     p.x += bump.nx * 18;
     p.y += bump.ny * 18;
     say(p, trayBumpMessage(wActor.trayItem, dropped.scorePenalty), 2.2);
-    raiseManagerAnger(state.guests.manager, 'waiter');
+    if (dropped.dropped) raiseManagerAnger(state.guests.manager, 'waiter');
   }
 }
 
@@ -97,6 +103,21 @@ export function reconnectPower(state: GameState, host: ReactionHost): void {
   if (rc.ok) {
     host.plugInSound();
     host.hudChanged();
-    raiseManagerAnger(state.guests.manager, 'reconnect');
+    const anger = onPowerReconnected(state.guests.manager);
+    if (anger.feedbackHe) say(host.player, anger.feedbackHe, 3.6);
   }
+}
+
+/**
+ * [E] next to the angry manager with a cut magnet in hand, after photographing him: he gets his own
+ * magnet and calms down (eventManager.ts appeaseManager). Returns true when it used the key press.
+ */
+export function tryAppeaseManager(state: GameState, host: ReactionHost, pressedE: boolean): boolean {
+  const mgr = state.guests.manager;
+  if (!pressedE || !canAppeaseManager(mgr, host.player, host.player.cutMagnetsInHand)) return false;
+  host.player.cutMagnetsInHand -= 1;
+  say(host.player, appeaseManager(mgr, state.station.wagon).feedbackHe, 4);
+  host.plugInSound();
+  host.hudChanged();
+  return true;
 }

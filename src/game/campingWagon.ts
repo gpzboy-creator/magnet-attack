@@ -458,7 +458,7 @@ export function stepCordTripHazard(
       scorePenalty: 65,
       joyPenalty: 3,
       bubbleHe: 'אוי! מעדתי על הכבל המאריך! 🍽️💥',
-      feedbackHe: '⚠️ מלצר מעד על הכבל המאריך! (−65 נק׳, −3 שמחה) — אפשר להזיז עמדה עם [M]',
+      feedbackHe: '⚠️ מלצר מעד על הכבל המאריך! (−65 נק׳) — אפשר להזיז עמדה עם [M]',
     };
   }
   if (cleaner && cleaner.mode !== 'offstage' && hitsCord(cleaner.x, cleaner.y)) {
@@ -473,7 +473,7 @@ export function stepCordTripHazard(
       scorePenalty: 45,
       joyPenalty: 2,
       bubbleHe: 'איי! הכבל המאריך חוסם את המעבר! 🧹🔌',
-      feedbackHe: '⚠️ העובד מעד על הכבל המאריך! (−45 נק׳, −2 שמחה) — עדיף להזיז עם [M]',
+      feedbackHe: '⚠️ העובד מעד על הכבל המאריך! (−45 נק׳) — עדיף להזיז עם [M]',
     };
   }
   for (let i = 0; i < guests.length; i++) {
@@ -491,7 +491,7 @@ export function stepCordTripHazard(
       scorePenalty: 45,
       joyPenalty: 2,
       bubbleHe: 'אאוץ׳! נתקלתי בכבל המאריך! 🔌😣',
-      feedbackHe: '⚠️ אורח מעד על הכבל המאריך! (−45 נק׳, −2 שמחה) — אפשר להזיז עמדה עם [M]',
+      feedbackHe: '⚠️ אורח מעד על הכבל המאריך! (−45 נק׳) — אפשר להזיז עמדה עם [M]',
     };
   }
   return null;
@@ -548,7 +548,7 @@ export function stepStationDeskBump(
       bubbleHe: 'אוי! השולחן של הצלם תקוע פה באמצע! 🍽️💥',
       feedbackHe: jammed
         ? '💥 מלצר נתקע בעמדה, הפיל מגש וטלטל את המדפסת! (−75 נק׳) — הזז עמדה עם [M]'
-        : '⚠️ מלצר נתקל בעמדה שלך! (−75 נק׳, −3 שמחה) — עדיף למקם בצד עם [M]',
+        : '⚠️ מלצר נתקל בעמדה שלך! (−75 נק׳) — עדיף למקם בצד עם [M]',
     };
   }
   for (let i = 0; i < guests.length; i++) {
@@ -570,7 +570,7 @@ export function stepStationDeskBump(
       bubbleHe: 'אאוץ׳! נתקלתי בעמדה של הצלם! 💥😣',
       feedbackHe: jammed
         ? '💥 אורח נתקע בעמדה וגרם לתקיעה במדפסת! (−55 נק׳) — הזז עמדה עם [M]'
-        : '⚠️ אורח נתקל בעמדה שלך! (−55 נק׳, −2 שמחה) — עדיף להזיז עם [M]',
+        : '⚠️ אורח נתקל בעמדה שלך! (−55 נק׳) — עדיף להזיז עם [M]',
     };
   }
   return null;

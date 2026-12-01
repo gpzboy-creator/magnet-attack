@@ -136,8 +136,9 @@ import { runSystems } from '../game/systems';
 import { createDrinkWaiters, dropWaiterTrayOnBump } from '../game/drinkWaiters';
 import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
-import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultiplier, stepEventManager } from '../game/eventManager';
-import { applyManagerStep, applyManagerStepPrank, reconnectPower, stepWaiterBumps, type ReactionHost } from '../game/managerReactions';
+import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultiplier, notePhotoOfManager, stepEventManager } from '../game/eventManager';
+import { createSupplyRun, stepSupplyRun, type SupplyRunHost } from '../game/supplyRun';
+import { applyManagerStep, applyManagerStepPrank, reconnectPower, stepWaiterBumps, tryAppeaseManager, type ReactionHost } from '../game/managerReactions';
 import { type PrankHost } from '../game/managerPranks';
 import { createFlyingMagnetPool, createFlyingThumbPool } from '../game/flyingMagnets';
 import { drawFloorPetals } from '../render/floorPetals';
@@ -165,15 +166,12 @@ import {
   randomizeParkedCars,
 } from '../game/venueOutside';
 import {
-  CarriedLoad,
-  EMPTY_LOAD,
   SUPPLY,
   SupplyState,
   createSupplies,
-  deliverLoad,
   describeLoadHe,
   isEmptyLoad,
-  loadFromCar,
+  needsKitFromCar,
   planPrint,
 } from '../game/supplies';
 import {
@@ -555,9 +553,6 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
     let cameraRaise = 0; // 0 = camera at the chest, 1 = at the eye
     // Printing supplies at the station + what the photographer carries back from the car
     let supplies: SupplyState = createSupplies();
-    let carried: CarriedLoad = { ...EMPTY_LOAD };
-    let carLoadTimer = 0;
-    let trunkOpen = 0; // 0..1 animation of the trunk lid
     let carSprites: { closed: HTMLImageElement; open: HTMLImageElement } | null = null;
     {
       const base = import.meta.env?.BASE_URL ?? '/';
@@ -819,13 +814,15 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       board: state.station.board, wagon: state.station.wagon,
       takeBoardMagnets: (n) => { const k = Math.min(n, availableMagnetsOnBoard); availableMagnetsOnBoard -= k; return k; },
       guestsLoseHeart: (k) => { const pool = guests.filter((g) => !g.hasMagnet); for (let i = 0; i < k && pool.length; i++) mood.loseHeart(moodBook, pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id); },
-      clearPaper: () => { supplies = { ...supplies, sheets: 0 }; },
-      coupleUpset: (joy) => { player.partyJoy = Math.max(0, player.partyJoy - joy); if (vipCouple[0]) { vipCouple[0].speechBubbleText = '😟 המנהל התלונן על הצלם…'; vipCouple[0].wantsPhotoTimer = 3; } },
+      hidePaper: (share) => { const k = Math.floor(supplies.sheets * share); supplies = { ...supplies, sheets: supplies.sheets - k }; return k; },
+      coupleUpset: () => { if (vipCouple[0]) { vipCouple[0].speechBubbleText = '😟 המנהל התלונן על הצלם…'; vipCouple[0].wantsPhotoTimer = 3; } },
     });
     // Score, supplies, sound and particles for the manager / waiter reactions (managerReactions.ts)
     const reactionHost: ReactionHost = { player, prankHost, addScore: (d) => { score = Math.max(0, score + d); }, thud: () => sound.playDanceBump(), plugInSound: () => sound.playBoardStick(), hudChanged: () => { hudEmitTimer = 1; },
       jamPrinter: () => { if (!supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; } },
       bumpFx: (x, y) => { cameraTrauma = Math.min(1, cameraTrauma + 0.25); spawnParticles(x, y, 12, '#fef08a', 110, 28); } };
+    const supplyRunHost: SupplyRunHost = { player, trunk: CAR_TRUNK_SPOT, trunkRadius: CAR_TRUNK_RADIUS, getSupplies: () => supplies, setSupplies: (x) => { supplies = x; }, chime: (n) => sound.playComboChime(n), hudChanged: () => { hudEmitTimer = 1; },
+      deliveredFx: () => spawnParticles(WORKSTATION_POS.x, WORKSTATION_POS.y, 18, '#4ade80', 120, 40), get stationPlaced() { return state.station.wagon.stationPlaced; } };
     // Transfer → print → cut at the corner workstation (workstationFlow.ts)
     const { transferCardToComputer, finishCardTransfer, developAtWorkstation, cutAtWorkstation, tickPrinter, resetPrinter } = createWorkstationFlow({
       player,
@@ -971,6 +968,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       if (nowMs - lastStationExecMs < 120) return;
       lastStationExecMs = nowMs;
       input.keysJustPressed.delete('KeyE');
+      if (tryAppeaseManager(state, reactionHost, true)) return; // 0. a magnet of his own calms the angry manager (managerReactions.ts)
 
       // 1. If near the Tripod Magnet Board and holding cut magnets -> Stick them onto the board!
       if (player.isNearBoard && player.cutMagnetsInHand > 0) {
@@ -1141,8 +1139,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
       reputation = 0;
       supplies = createSupplies();
-      carried = { ...EMPTY_LOAD };
-      carLoadTimer = 0;
+      state.supplies = createSupplyRun();
       vipCouple = spawnVipCouple();
 
       guests = [];
@@ -2074,7 +2071,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
               player.y = start.y;
               player.direction = 'NE';
               arrivalPlayerPlaced = true;
-              if (start.debug) (window as unknown as { __player?: unknown }).__player = player;
+              if (start.debug) Object.assign(window as unknown as Record<string, unknown>, { __player: player, __state: state }); // ?spawn= debug handles
               // Debug: ?phase=dancing skips the reception (and the chuppah), ?phase=ceremony goes straight to the chuppah
               flow.debugJump(new URLSearchParams(window.location.search).get('phase'));
               if (new URLSearchParams(window.location.search).get('djthrow') === '1') djState.nextThrowIn = 4;
@@ -2085,48 +2082,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const distToStation = Math.hypot(player.x - WORKSTATION_POS.x, player.y - WORKSTATION_POS.y);
           player.isNearStation = state.station.wagon.stationPlaced && distToStation < STATION_INTERACTION_RADIUS;
 
-          // THE CAR: stand at the trunk to load what the station needs, carry it back to the desk
-          const distToTrunk = Math.hypot(player.x - CAR_TRUNK_SPOT.x, player.y - CAR_TRUNK_SPOT.y);
-          const atTrunk = distToTrunk < CAR_TRUNK_RADIUS;
-          trunkOpen = Math.max(0, Math.min(1, trunkOpen + (distToTrunk < 70 ? simDt : -simDt) * 4));
-          if (state.station.wagon.stationPlaced && atTrunk && isEmptyLoad(carried)) {
-            const want = loadFromCar(supplies);
-            if (isEmptyLoad(want)) {
-              if (player.stationFeedbackTimer <= 0) {
-                player.stationFeedbackText = '🚗 הרכב מלא ציוד — כרגע לא חסר כלום בעמדה';
-                player.stationFeedbackTimer = 1.6;
-              }
-            } else {
-              carLoadTimer += simDt;
-              player.stationFeedbackText = `🚗 מוציא מהרכב: ${describeLoadHe(want)}… ${Math.round(
-                Math.min(1, carLoadTimer / SUPPLY.loadSec) * 100
-              )}%`;
-              player.stationFeedbackTimer = 0.4;
-              if (carLoadTimer >= SUPPLY.loadSec) {
-                carried = want;
-                carLoadTimer = 0;
-                sound.playComboChime(1);
-                player.scaleX = 0.94;
-                player.scaleY = 1.06;
-                player.stationFeedbackText = `📦 לקחת ${describeLoadHe(want)} — תחזיר לעמדת העבודה!`;
-                player.stationFeedbackTimer = 2.6;
-                hudEmitTimer = 1;
-              }
-            }
-          } else {
-            carLoadTimer = 0;
-          }
-          if (player.isNearStation && !isEmptyLoad(carried)) {
-            const what = describeLoadHe(carried);
-            supplies = deliverLoad(supplies, carried);
-            carried = { ...EMPTY_LOAD };
-            sound.playComboChime(2);
-            spawnParticles(WORKSTATION_POS.x, WORKSTATION_POS.y, 18, '#4ade80', 120, 40);
-            player.stationFeedbackText = `✅ הבאת ${what} לעמדה — אפשר להמשיך להדפיס! 🖨️`;
-            player.stationFeedbackTimer = 2.6;
-            hudEmitTimer = 1;
-          }
-
+          stepSupplyRun(state.supplies, supplyRunHost, simDt); // THE CAR: load at the trunk, carry back, deliver; repair with the kit (supplyRun.ts)
           const distToBoard = Math.hypot(player.x - state.station.board.x, player.y - state.station.board.y);
           player.isNearBoard = state.station.wagon.boardDeployed && !state.station.board.carried && distToBoard < BOARD_INTERACTION_RADIUS;
 
@@ -2527,6 +2483,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
                   if (isTargetInCone(cone, w, 8) && canSee(w)) subjects.push({ kind: 'staff' });
                 }
                 if (isTargetInCone(cone, { x: -95, y: -255 }, 14) && canSee({ x: -95, y: -255 })) subjects.push({ kind: 'dj' });
+                if (isTargetInCone(cone, state.guests.manager, 10) && canSee(state.guests.manager)) notePhotoOfManager(state.guests.manager); // a magnet of his own can calm him
 
                 const frame = scoreFrame(subjects);
                 if (frame.score !== 0 || frame.reputation > 0) {
@@ -3543,7 +3500,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         ctx.lineTo(originX + bdIso.x, originY + bdIso.y);
         ctx.stroke();
         ctx.setLineDash([]);
-      } else if (state.station.wagon.stationPlaced && (!isEmptyLoad(carried) || player.photosInCamera > 0 || player.photosOnComputer > 0 || player.uncutSheetsAtStation > 0 || player.cameraOnDesk) && !player.isNearStation) {
+      } else if (state.station.wagon.stationPlaced && (!isEmptyLoad(state.supplies.carried) || player.photosInCamera > 0 || player.photosOnComputer > 0 || player.uncutSheetsAtStation > 0 || player.cameraOnDesk) && !player.isNearStation) {
         const plIso = worldToIso(player.x, player.y, 12);
         const guideSpot = player.uncutSheetsAtStation > 0 ? CUTTER_STAND_POS : WORKSTATION_CHAIR_POS;
         const stIso = worldToIso(guideSpot.x, guideSpot.y, 18);
@@ -3963,7 +3920,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
               ctx.ellipse(cx - 4, cy + 6, 92, 44, 0, 0, Math.PI * 2);
               ctx.fill();
               if (carSprites) {
-                const img = trunkOpen > 0.5 ? carSprites.open : carSprites.closed;
+                const img = state.supplies.trunkOpen > 0.5 ? carSprites.open : carSprites.closed;
                 const w = 200;
                 const h = (img.height / img.width) * w;
                 ctx.imageSmoothingEnabled = true;
@@ -4035,11 +3992,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
         hallExitPos: { x: HALL_EXIT.minX + 40, y: (HALL_EXIT.minY + HALL_EXIT.maxY) / 2 },
         stationPos: WORKSTATION_POS,
         insideHall: insideHallFloor(player.x, player.y),
-        needsCar: isEmptyLoad(carried) && (supplies.jammed || supplies.toner < SUPPLY.tonerPerSheet * 2 || supplies.sheets < 3),
-        needLabelHe: supplies.jammed ? '🚗 לרכב: ערכת תיקון' : supplies.toner < SUPPLY.tonerPerSheet * 2 ? '🚗 לרכב: טונר' : '🚗 לרכב: דפי מגנט',
-        carrying: !isEmptyLoad(carried),
-        carriedLabelHe: describeLoadHe(carried),
-        carLoadProgress: carLoadTimer / SUPPLY.loadSec,
+        needsCar: isEmptyLoad(state.supplies.carried) && (needsKitFromCar(supplies) || supplies.toner < SUPPLY.tonerPerSheet * 2 || supplies.sheets < 3),
+        needLabelHe: needsKitFromCar(supplies) ? '🚗 לרכב: ערכת תיקון' : supplies.toner < SUPPLY.tonerPerSheet * 2 ? '🚗 לרכב: טונר' : '🚗 לרכב: דפי מגנט',
+        carrying: !isEmptyLoad(state.supplies.carried),
+        carriedLabelHe: describeLoadHe(state.supplies.carried),
+        carLoadProgress: state.supplies.loadTimer / SUPPLY.loadSec,
         beatPhase: discoBeatPhase,
       });
 
@@ -4364,7 +4321,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           dashCharge: player.dashCharge,
           score,
           leads: reputation,
-          supplies: { sheets: supplies.sheets, toner: supplies.toner, jammed: supplies.jammed, carrying: !isEmptyLoad(carried) },
+          supplies: { sheets: supplies.sheets, toner: supplies.toner, jammed: supplies.jammed, carrying: !isEmptyLoad(state.supplies.carried), kitAtStation: supplies.kitAtStation },
           naggingGuests: guests.filter((g) => g.behavior?.kind === 'impatient' && g.behavior.phase === 'nagging').length,
           bestScore,
           combo,

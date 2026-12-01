@@ -18,6 +18,7 @@ import { createCampingWagon, type CampingWagonState } from './campingWagon.ts';
 import { createStaffBreaks, type StaffBreaksState } from './venueBreaks.ts';
 import { createEventManager, type EventManagerState } from './eventManager.ts';
 import { createMandatoryMissions, type MandatoryMissionsState } from './mandatoryMissions.ts';
+import { createSupplyRun, type SupplyRunState } from './supplyRun.ts';
 
 /** The evening: event phase, dance set clock, VIP moments. (score, waves: still in IsoArenaCanvas.tsx) */
 export interface EveningState {
@@ -77,8 +78,8 @@ export interface StationState {
   wagon: CampingWagonState;
 }
 
-/** Supplies: paper, ink, magnets, the car trunk. (still in IsoArenaCanvas.tsx) */
-export type SuppliesState = Record<string, never>;
+/** Supplies: the car-trunk supply run (supplyRun.ts). Paper/toner/jam (`SupplyState`) still in IsoArenaCanvas.tsx. */
+export type SuppliesState = SupplyRunState;
 
 export interface GameState {
   evening: EveningState & { log: EveningLog };
@@ -95,6 +96,6 @@ export function createGameState(): GameState {
     photographer: {},
     guests: { actors: [], crowdJoy: 90, crowdMoveCooldown: 0, barVisitTimer: 4, restroomBreakTimer: 14, airBreakTimer: 18, waiters: [], cleaner: createNapkinCleaner(), trayStands: createTrayStands(), staffBreaks: createStaffBreaks(), manager: createEventManager() },
     station: { board: createMagnetBoardState(), wagon: createCampingWagon(false) },
-    supplies: {},
+    supplies: createSupplyRun(),
   };
 }

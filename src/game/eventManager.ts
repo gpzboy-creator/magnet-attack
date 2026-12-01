@@ -12,6 +12,9 @@
  *    anger one level. Level 2+: he pulls the plug again sooner. Level 3: he drags the magnet board to a far
  *    corner. Level 4: also takes magnets off the board and stands in front of the station. Level 5+: also
  *    hides the paper and complains to the couple (lower tips for the rest of the evening).
+ *  - WAY OUT (balance 1.2, Shahar 1.12): his anger drops one level after a quiet minute, reconnecting the power
+ *    only angers him if you do it while he is still there (within 12 s), and a magnet of his own calms him
+ *    down two levels (photograph him, then hand it to him with [E]). At anger 0 the grudge is over.
  *
  * Pure logic, unit-tested in eventManager.test.ts.
  */
@@ -59,6 +62,16 @@ export interface EventManagerState {
   prankCount: number;
   /** He complained to the couple: tips are lower for the rest of the evening. */
   complainedToCouple: boolean;
+  /** Seconds since he last pulled the plug (reconnecting soon after angers him). */
+  sinceUnplugSec: number;
+  /** Seconds without a new incident; every angerDecaySec of calm takes one anger level off. */
+  calmSec: number;
+  /** Cord trips already counted (so old trips don't restart a grudge after he calmed down). */
+  cordTripsSeen: number;
+  /** The photographer photographed him since his last magnet: a magnet of his own can calm him. */
+  photographed: boolean;
+  /** Seconds until a magnet can calm him again. */
+  appeaseCooldown: number;
   /** Current patrol waypoint index. */
   patrolIndex: number;
   /** Pause timer at patrol checkpoints. */
@@ -81,7 +94,6 @@ export function pranksForAnger(anger: number): ManagerPrank[] {
 
 export interface ManagerStepResult {
   scorePenalty: number;
-  joyPenalty: number;
   /** A prank he just played (the game applies its effect: managerPranks.ts). */
   prank?: ManagerPrank;
   powerUnplugged?: boolean;
@@ -95,14 +107,14 @@ export const EVENT_MANAGER_RULES = {
   /** Seconds the photographer gets to move the workstation after the manager's warning. */
   warningGraceSec: 14,
   /** Seconds between harassment confrontations once the manager holds a grudge. */
-  harassIntervalSec: 16,
+  harassIntervalSec: 25,
   harassIntervalSevereSec: 11,
   /** Patient delay before the hostile manager decides to pull the power plug (he does not rush). */
   unplugDelaySec: 38,
   unplugRepeatDelaySec: 55,
+  /** Chance that pulling the plug damages the printer (every time; balance 1.2: was 100% from the 2nd). */
   unplugDamageChance: 0.45,
-  harassScorePenalty: 55,
-  harassJoyPenalty: 2,
+  harassScorePenalty: 30,
   /** Workstation print speed multiplier while the event manager is hostile (affects the rest of the game). */
   hostilePrintSpeedMult: 0.78,
   /** Anger ladder: the unplug repeat delay shrinks by this much per level above 1 (never below the floor). */
@@ -113,6 +125,16 @@ export const EVENT_MANAGER_RULES = {
   prankIntervalSec: 30,
   /** Tips multiplier for the rest of the evening once he complained to the couple. */
   complainTipMult: 0.75,
+  /** Reconnecting the power within this many seconds of his unplug (in his face) raises his anger. */
+  reconnectAngerWindowSec: 12,
+  /** Every this many seconds without a new incident, his anger drops one level. */
+  angerDecaySec: 60,
+  /** A magnet of his own takes this many anger levels off… */
+  appeaseAnger: 2,
+  /** …once per this many seconds. */
+  appeaseCooldownSec: 60,
+  /** How close the photographer must be to hand him the magnet. */
+  appeaseRadius: 80,
 } as const;
 
 const PRANK_LINES_HE: Record<ManagerPrank, string> = {
@@ -146,6 +168,7 @@ const HALL_PATROL: ReadonlyArray<{ x: number; y: number; line: string }> = [
 
 const HARASS_LINES_HE: ReadonlyArray<string> = [
   '😠 אמרתי לך לא לשים עמדה שם! אני רושם עליך דוח להנהלה!',
+  '😤 צלם את כולם, רק לא אותי… אפילו מגנט אחד לא קיבלתי!',
   '📋🚫 המפיק ישמע על הבלאגן שאתה עושה פה!',
   '😠 אתה מפריע למהלך האירוע — אל תתקרב למלצרים שלי!',
   '📋⚠️ מבחינתי אין לך עדיפות יותר באולם הזה!',
@@ -185,6 +208,11 @@ export function createEventManager(): EventManagerState {
     prank: null,
     prankCount: 0,
     complainedToCouple: false,
+    sinceUnplugSec: Infinity,
+    calmSec: 0,
+    cordTripsSeen: 0,
+    photographed: false,
+    appeaseCooldown: 0,
     patrolIndex: 0,
     pauseTimer: 2,
     bubbleText: BRIEFING_LINES_HE[0],
@@ -219,10 +247,12 @@ export function getManagerTipMultiplier(mgr: EventManagerState): number {
 export function raiseManagerAnger(mgr: EventManagerState, reason: 'reconnect' | 'waiter'): { feedbackHe: string } {
   if (reason === 'waiter' && !mgr.grudgeActive && mgr.anger < 1) {
     mgr.anger = 1;
+    mgr.calmSec = 0;
     mgr.bubbleText = ANGER_LINES_HE.waiterWarning;
     mgr.bubbleTimer = 4;
     return { feedbackHe: '📋⚠️ מנהל האירוע ראה שנתקלת במלצר — עוד פעם והוא יתנכל לך' };
   }
+  mgr.calmSec = 0;
   mgr.anger = Math.min(EVENT_MANAGER_RULES.maxAnger, Math.max(1, mgr.anger) + 1);
   if (!mgr.grudgeActive) {
     mgr.grudgeActive = true;
@@ -233,6 +263,61 @@ export function raiseManagerAnger(mgr: EventManagerState, reason: 'reconnect' | 
   mgr.bubbleText = ANGER_LINES_HE[reason];
   mgr.bubbleTimer = 4;
   return { feedbackHe: `📋😡 מנהל האירוע כועס יותר (רמה ${mgr.anger})${mgr.anger >= 3 ? ' — הוא יתחיל להציק לך גם בעמדה ובלוח' : ''}` };
+}
+
+/**
+ * The photographer plugged the power back in. Only angers him if he just pulled it (within
+ * reconnectAngerWindowSec): waiting costs printing time but does not escalate.
+ */
+export function onPowerReconnected(mgr: EventManagerState): { angered: boolean; feedbackHe?: string } {
+  if (mgr.sinceUnplugSec > EVENT_MANAGER_RULES.reconnectAngerWindowSec) return { angered: false };
+  return { angered: true, feedbackHe: raiseManagerAnger(mgr, 'reconnect').feedbackHe };
+}
+
+/** He holds no grudge any more: back to his normal patrol, the station prints at full speed. */
+function endGrudge(mgr: EventManagerState, wagon: CampingWagonState): void {
+  mgr.anger = 0;
+  mgr.grudgeActive = false;
+  mgr.grudgeLevel = 0;
+  mgr.mood = 'patrol';
+  mgr.prank = null;
+  mgr.goingToUnplug = false;
+  mgr.unplugCooldown = EVENT_MANAGER_RULES.unplugDelaySec;
+  mgr.prankCooldown = EVENT_MANAGER_RULES.prankIntervalSec;
+  mgr.cordTripsSeen = wagon.cordTripCount;
+  mgr.calmSec = 0;
+}
+
+/** A shot of the photographer's flash caught him: a magnet of his own can now calm him. */
+export function notePhotoOfManager(mgr: EventManagerState): void {
+  if (mgr.anger > 0) mgr.photographed = true;
+}
+
+/** Can the photographer hand him a magnet right now? */
+export function canAppeaseManager(mgr: EventManagerState, player: { x: number; y: number }, magnetsInHand: number): boolean {
+  return (
+    mgr.anger > 0 &&
+    mgr.photographed &&
+    mgr.appeaseCooldown <= 0 &&
+    magnetsInHand > 0 &&
+    Math.hypot(player.x - mgr.x, player.y - mgr.y) <= EVENT_MANAGER_RULES.appeaseRadius
+  );
+}
+
+/** Hand him a magnet of his own: two anger levels off; at 0 the grudge is over and he steps aside. */
+export function appeaseManager(mgr: EventManagerState, wagon: CampingWagonState): { feedbackHe: string } {
+  const R = EVENT_MANAGER_RULES;
+  mgr.anger = Math.max(0, mgr.anger - R.appeaseAnger);
+  mgr.photographed = false;
+  mgr.appeaseCooldown = R.appeaseCooldownSec;
+  mgr.calmSec = 0;
+  wagon.stationBlockedLeft = 0;
+  mgr.prank = null;
+  mgr.goingToUnplug = false;
+  if (mgr.anger === 0) endGrudge(mgr, wagon);
+  mgr.bubbleText = mgr.anger === 0 ? '🙂 וואו, מגנט שלי? טוב… סלחתי. רק תיזהר.' : '🙂 מגנט שלי? נו… טוב, קצת יותר טוב.';
+  mgr.bubbleTimer = 4.5;
+  return { feedbackHe: mgr.anger === 0 ? '🧲🙂 נתת למנהל האירוע מגנט — הוא נרגע לגמרי!' : `🧲🙂 נתת למנהל האירוע מגנט — הכעס ירד (רמה ${mgr.anger})` };
 }
 
 /** Seconds until he pulls the plug again: shorter the angrier he is. */
@@ -276,7 +361,7 @@ export function stepEventManager(
   /** Where his pranks go: the magnet board and the bride (for the complaint). */
   targets?: { board: { x: number; y: number }; couple: { x: number; y: number } | null }
 ): ManagerStepResult {
-  const result: ManagerStepResult = { scorePenalty: 0, joyPenalty: 0 };
+  const result: ManagerStepResult = { scorePenalty: 0 };
   if (mgr.bubbleTimer > 0) {
     mgr.bubbleTimer = Math.max(0, mgr.bubbleTimer - dt);
     if (mgr.bubbleTimer === 0) mgr.bubbleText = null;
@@ -284,9 +369,34 @@ export function stepEventManager(
 
   const violation = evaluateStationSuitability(wagon);
   mgr.violation = violation;
+  mgr.sinceUnplugSec += dt;
+  mgr.appeaseCooldown = Math.max(0, mgr.appeaseCooldown - dt);
 
-  // Escalate immediately to grudge if cord trips pile up (2+ trips)
-  if (!mgr.grudgeActive && wagon.cordTripCount >= 2) {
+  // Calming down: a quiet minute (no new incident, station in an allowed spot) takes one anger level off
+  if (mgr.anger > 0) {
+    mgr.calmSec = violation !== 'ok' ? 0 : mgr.calmSec + dt;
+    if (mgr.calmSec >= EVENT_MANAGER_RULES.angerDecaySec) {
+      mgr.calmSec = 0;
+      mgr.anger -= 1;
+      if (mgr.anger <= 0) {
+        endGrudge(mgr, wagon);
+        mgr.bubbleText = '📋 טוב, נרגעתי. רק בלי עוד תקלות.';
+        mgr.bubbleTimer = 4;
+        result.feedbackHe = '📋🙂 מנהל האירוע נרגע — העמדה חוזרת למהירות רגילה';
+        return result;
+      }
+      result.feedbackHe = `📋 מנהל האירוע נרגע קצת (רמה ${mgr.anger})`;
+    }
+  }
+
+  // Escalate immediately to grudge if cord trips pile up (2+ new trips since he last calmed down)
+  if (wagon.cordTripCount > mgr.cordTripsSeen && mgr.grudgeActive) {
+    mgr.cordTripsSeen = wagon.cordTripCount;
+    mgr.calmSec = 0;
+  }
+  if (!mgr.grudgeActive && wagon.cordTripCount - mgr.cordTripsSeen >= 2) {
+    mgr.cordTripsSeen = wagon.cordTripCount;
+    mgr.calmSec = 0;
     mgr.grudgeActive = true;
     mgr.grudgeLevel = Math.max(1, mgr.grudgeLevel);
     mgr.mood = 'hostile';
@@ -316,8 +426,7 @@ export function stepEventManager(
         mgr.bubbleText = '😠 התעלמת ממני! מעכשיו אני רודף אותך כל הערב!';
         mgr.bubbleTimer = 5;
         result.scorePenalty = EVENT_MANAGER_RULES.harassScorePenalty;
-        result.joyPenalty = EVENT_MANAGER_RULES.harassJoyPenalty;
-        result.feedbackHe = '📋😠 מנהל האירוע מתנכל אליך! העמדה איטית יותר והוא ירדוף אותך כל הערב!';
+        result.feedbackHe = '📋😠 מנהל האירוע מתנכל אליך! העמדה איטית יותר עד שהוא יירגע';
       }
     }
     return result;
@@ -359,16 +468,17 @@ export function stepEventManager(
           wagon.powerDisconnected = true;
           mgr.goingToUnplug = false;
           mgr.unplugCount++;
+          mgr.sinceUnplugSec = 0;
           mgr.unplugCooldown = unplugRepeatDelay(mgr);
-          const damaged = mgr.unplugCount >= 2 || rng() < EVENT_MANAGER_RULES.unplugDamageChance;
+          const damaged = rng() < EVENT_MANAGER_RULES.unplugDamageChance;
           mgr.bubbleText = damaged ? '🔌💥 ניתקתי לך את החשמל! מקווה שהמדפסת שרדה...' : '🔌😠 ניתקתי לך את החשמל! תחבר לבד!';
           mgr.bubbleTimer = 5;
           result.powerUnplugged = true;
           result.damagedPrinter = damaged;
           result.scorePenalty = 40;
           result.feedbackHe = damaged
-            ? '🔌💥 מנהל האירוע ניתק את החשמל וגרם לתקלה במדפסת! חבר [E] ותקן מהרכב!'
-            : '🔌❌ מנהל האירוע ניתק לך את החשמל! התקרב לשקע או לעמדה ולחץ [E] לחבר מחדש';
+            ? '🔌💥 מנהל האירוע ניתק את החשמל וגרם לתקלה במדפסת! חבר [E] ותקן את המדפסת'
+            : '🔌❌ מנהל האירוע ניתק לך את החשמל! חיבור מיד מול העיניים שלו ירגיז אותו — [E] בשקע או בעמדה';
         }
         return result;
       }
@@ -415,8 +525,7 @@ export function stepEventManager(
             ? EVENT_MANAGER_RULES.harassIntervalSevereSec
             : EVENT_MANAGER_RULES.harassIntervalSec;
         result.scorePenalty = EVENT_MANAGER_RULES.harassScorePenalty;
-        result.joyPenalty = EVENT_MANAGER_RULES.harassJoyPenalty;
-        result.feedbackHe = `📋😠 מנהל האירוע מתנכל אליך (−${result.scorePenalty} נק׳, −${result.joyPenalty} שמחה, הדפסה איטית)`;
+        result.feedbackHe = `📋😠 מנהל האירוע מתנכל אליך (−${result.scorePenalty} נק׳, הדפסה איטית)`;
       }
       return result;
     }

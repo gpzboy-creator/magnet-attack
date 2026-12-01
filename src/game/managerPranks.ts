@@ -7,12 +7,12 @@ import type { ManagerPrank } from './eventManager.ts';
 import type { MagnetBoardState } from './magnetBoardPlacement.ts';
 
 export const PRANK_RULES = {
-  /** Most magnets he takes off the board at once. */
-  takeMagnets: 2,
+  /** Most magnets he takes off the board at once (balance 1.2: was 2). */
+  takeMagnets: 1,
   /** Seconds he stands in front of the station. */
   blockSec: 8,
-  /** Party joy lost when he complains to the couple. */
-  complainJoy: 8,
+  /** Share of the blank paper he hides (balance 1.2: was all of it). */
+  hidePaperShare: 0.5,
 } as const;
 
 /** Far corners of the hall where he dumps the magnet board (walkable floor, away from the dance floor). */
@@ -30,10 +30,10 @@ export interface PrankHost {
   takeBoardMagnets(n: number): number;
   /** k random guests (whose magnets those were) lose a heart. */
   guestsLoseHeart(k: number): void;
-  /** The blank paper at the station disappears. */
-  clearPaper(): void;
-  /** Lower the party joy; the bride says something. */
-  coupleUpset(joy: number): void;
+  /** Hide this share of the blank paper at the station; returns how many sheets went. */
+  hidePaper(share: number): number;
+  /** The bride says something about the complaint. */
+  coupleUpset(): void;
 }
 
 /** Apply one prank; returns the message for the photographer. */
@@ -50,16 +50,16 @@ export function applyManagerPrank(kind: ManagerPrank, host: PrankHost): string {
   if (kind === 'take_magnets') {
     const k = host.takeBoardMagnets(PRANK_RULES.takeMagnets);
     if (k > 0) host.guestsLoseHeart(k);
-    return k > 0 ? `😤🧲 מנהל האירוע לקח ${k} מגנטים מהלוח! (−❤ לאורחים שלהם)` : '😤 מנהל האירוע חיפש מגנטים לקחת — הלוח היה ריק';
+    return k > 0 ? `😤🧲 מנהל האירוע לקח מגנט מהלוח! (−❤ לאורח שלו)` : '😤 מנהל האירוע חיפש מגנטים לקחת — הלוח היה ריק';
   }
   if (kind === 'block_station') {
     host.wagon.stationBlockedLeft = PRANK_RULES.blockSec;
     return `😤🚫 מנהל האירוע עומד מול העמדה! אין הדפסה ואין חיתוך ${PRANK_RULES.blockSec} שנ'`;
   }
   if (kind === 'hide_paper') {
-    host.clearPaper();
-    return '😤📄 מנהל האירוע העלים את הנייר מהעמדה! צריך להביא עוד מהרכב 🚗';
+    const k = host.hidePaper(PRANK_RULES.hidePaperShare);
+    return k > 0 ? `😤📄 מנהל האירוע העלים ${k} דפי מגנט מהעמדה!` : '😤📄 מנהל האירוע חיפש נייר להעלים — לא היה';
   }
-  host.coupleUpset(PRANK_RULES.complainJoy);
+  host.coupleUpset();
   return '😤💍 מנהל האירוע התלונן עליך לחתן ולכלה! הטיפים נמוכים יותר עד סוף הערב';
 }

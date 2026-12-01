@@ -53,7 +53,7 @@ npm run build          # vite build → dist/
 **בדיקה בדפדפן** (Playwright מול `npx vite preview --port 4173`; התקנה: `pip install playwright --break-system-packages && python3 -m playwright install chromium`):
 - `tools/browser_shots.py "<url>" <prefix> 6,12` — צילומי מסך בכמה רגעים מאותה טעינה.
 - `tools/walk_probe.py "x,y;x,y"` — מזיז את הצלם לכל הכיוונים ומדווח קפיצות והיתקעויות.
-- עם `?spawn=` נחשף `window.__player` (מיקום, `photosInCamera`, `uncutSheetsAtStation`, `printerAnimTimer`…) — אפשר לקרוא ולשנות אותו מהסקריפט (למשל לשים 20 תמונות במצלמה ולבדוק את העמדה).
+- עם `?spawn=` נחשפים `window.__player` ו-`window.__state` (לוח המצב: המנהל, העמדה, הערב…) (מיקום, `photosInCamera`, `uncutSheetsAtStation`, `printerAnimTimer`…) — אפשר לקרוא ולשנות אותו מהסקריפט (למשל לשים 20 תמונות במצלמה ולבדוק את העמדה).
 - **זמן המשחק בדפדפן אוטומטי רץ לאט מהזמן האמיתי** — מדלגים עם `?phase=` / `?evening=` ומחכים בנדיבות.
 - **צילום מסקריפט:** מזיזים את העכבר לגוף של המטרה (לא לרגליים; הכיוון נמדד ממרכז הגוף של הצלם) ומחזיקים את הכפתור כ-1.5 שניות. המצלמה צריכה לעלות לפני שהפלאש יוצא, ולחיצה קצרה לא מצלמת.
 

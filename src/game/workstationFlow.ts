@@ -254,7 +254,7 @@ export function createWorkstationFlow(deps: WorkstationDeps) {
     // Supplies: blank magnet sheets + toner, and the printer may be jammed
     const plan = planPrint(deps.getSupplies(), player.photosOnComputer);
     if (plan.blockedBy) {
-      player.stationFeedbackText = printBlockMessageHe(plan.blockedBy, deps.getSupplies().spareToners);
+      player.stationFeedbackText = printBlockMessageHe(plan.blockedBy, deps.getSupplies().spareToners, deps.getSupplies().kitAtStation);
       player.stationFeedbackTimer = 3;
       sound.playDanceBump();
       deps.emitHud();

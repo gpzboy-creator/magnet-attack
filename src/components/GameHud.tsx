@@ -31,7 +31,7 @@ export interface HudSnapshot {
   /** Business reputation ("לידים") from photographing potential couples */
   leads?: number;
   /** Printing supplies at the station */
-  supplies?: { sheets: number; toner: number; jammed: boolean; carrying: boolean };
+  supplies?: { sheets: number; toner: number; jammed: boolean; carrying: boolean; kitAtStation?: boolean };
   /** Impatient guests currently nagging about their magnet */
   naggingGuests?: number;
   bestScore: number;
@@ -855,6 +855,8 @@ export const GameHud: React.FC<GameHudProps> = ({
         >
           {hud.supplies.carrying
             ? '📦 לקחת ציוד מהרכב! חזור לעמדת המגנטים (השולחן) — הפריקה מתבצעת אוטומטית 🖨️'
+            : hud.supplies.jammed && hud.supplies.kitAtStation
+            ? '🛠️ המדפסת נתקעה! ערכת התיקון כבר בעמדה — עמוד ליד העמדה כמה שניות'
             : hud.supplies.jammed
             ? '⚠️ המדפסת נתקעה! צא לחניה אל תא המטען של הרכב (עקוב אחרי החץ) לקחת ערכת תיקון 🚗'
             : hud.supplies.toner < 12

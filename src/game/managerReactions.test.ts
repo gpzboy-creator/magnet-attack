@@ -7,7 +7,7 @@ import { POWER_OUTLETS } from './campingWagon.ts';
 
 function makeHost() {
   const calls = { score: 0, jams: 0, thuds: 0, plugs: 0, fx: 0 };
-  const player = { x: 0, y: 0, isSeatedAtStation: false, partyJoy: 80, bumpFlashTimer: 0, stationFeedbackText: null as string | null, stationFeedbackTimer: 0 };
+  const player = { x: 0, y: 0, vx: 120, vy: 0, isSeatedAtStation: false, cutMagnetsInHand: 0, bumpFlashTimer: 0, stationFeedbackText: null as string | null, stationFeedbackTimer: 0 };
   const host: ReactionHost = {
     player,
     addScore: (d) => { calls.score += d; },
@@ -24,7 +24,7 @@ function makeHost() {
 test('applyManagerStep: an unplug that damages the printer costs score, jams the printer and is logged', () => {
   const state = createGameState();
   const { host, calls, player } = makeHost();
-  applyManagerStep(state, { scorePenalty: 40, joyPenalty: 0, powerUnplugged: true, damagedPrinter: true, feedbackHe: 'x' }, host);
+  applyManagerStep(state, { scorePenalty: 40, powerUnplugged: true, damagedPrinter: true, feedbackHe: 'x' }, host);
   assert.equal(calls.score, -40);
   assert.equal(calls.jams, 1);
   assert.equal(state.evening.log.hits.unplug.count, 1);
@@ -56,4 +56,47 @@ test('reconnectPower: plugging back in near the station restores power and boots
   assert.equal(wagon.powerDisconnected, false);
   assert.ok(wagon.printerBootLeft > 0);
   assert.equal(calls.plugs, 1);
+});
+
+test('balance 1.2: bumping a waiter without a tray does not anger the manager; knocking a tray down does', () => {
+  const state = createGameState();
+  state.guests.waiters = createDrinkWaiters(1);
+  const w = state.guests.waiters[0];
+  const { host, player } = makeHost();
+  w.carrying = false;
+  player.x = w.x + 5; player.y = w.y;
+  stepWaiterBumps(state, host);
+  assert.equal(state.guests.manager.anger, 0);
+  w.bumpCooldown = 0;
+  w.carrying = true;
+  player.x = w.x + 5; player.y = w.y;
+  stepWaiterBumps(state, host);
+  assert.equal(state.guests.manager.anger, 1, 'first dropped tray = warning');
+});
+
+test('balance 1.2: [E] by the angry manager after photographing him hands him a magnet', async () => {
+  const { tryAppeaseManager } = await import('./managerReactions.ts');
+  const state = createGameState();
+  const m = state.guests.manager;
+  Object.assign(m, { grudgeActive: true, mood: 'hostile', anger: 3, photographed: true, x: 50, y: 50 });
+  const { host, player } = makeHost();
+  player.x = 60; player.y = 50; player.cutMagnetsInHand = 4;
+  assert.equal(tryAppeaseManager(state, host, false), false);
+  assert.equal(tryAppeaseManager(state, host, true), true);
+  assert.equal(m.anger, 1);
+  assert.equal(player.cutMagnetsInHand, 3);
+});
+
+test('balance 1.2: a waiter walking into a photographer who stands still is not his fault', () => {
+  const state = createGameState();
+  state.guests.waiters = createDrinkWaiters(1);
+  const w = state.guests.waiters[0];
+  w.carrying = true;
+  const { host, calls, player } = makeHost();
+  player.vx = 0; player.vy = 0;
+  player.x = w.x + 5; player.y = w.y;
+  stepWaiterBumps(state, host);
+  assert.equal(calls.score, 0);
+  assert.equal(state.guests.manager.anger, 0);
+  assert.equal(w.carrying, true);
 });

@@ -72,8 +72,7 @@ test('event manager warns on bad placement, stands down if moved in time, and ho
   // Continuing the evening triggers recurring harassment penalties
   mgr.harassCooldown = 0.05;
   const harass = stepEventManager(mgr, w, player, 'dancing2', 0.1);
-  assert.ok(harass.scorePenalty > 0);
-  assert.ok(harass.joyPenalty > 0);
+  assert.equal(harass.scorePenalty, EVENT_MANAGER_RULES.harassScorePenalty);
 
   // Patient power unplugging: does not rush (needs unplugCooldown to elapse), then walks to outlet and pulls plug
   assert.equal(w.powerDisconnected, false);
@@ -136,24 +135,115 @@ test('pranks: the board goes to the corner farthest from the station, magnets co
   const wagon = createCampingWagon(true);
   wagon.stationPos = { x: 380, y: -380 };
   const board = { x: 100, y: 0, carried: false, interferenceCooldown: 0 };
-  let onBoard = 3, hearts = 0, paper = 10, joy = 50;
+  let onBoard = 3, hearts = 0, paper = 10, upset = 0;
   const host = {
     board, wagon,
     takeBoardMagnets: (n: number) => { const k = Math.min(n, onBoard); onBoard -= k; return k; },
     guestsLoseHeart: (k: number) => { hearts += k; },
-    clearPaper: () => { paper = 0; },
-    coupleUpset: (j: number) => { joy -= j; },
+    hidePaper: (share: number) => { const k = Math.floor(paper * share); paper -= k; return k; },
+    coupleUpset: () => { upset++; },
   };
   applyManagerPrank('move_board', host);
   assert.deepEqual({ x: board.x, y: board.y }, { x: -360, y: 360 });
   applyManagerPrank('take_magnets', host);
-  assert.equal(onBoard, 1);
-  assert.equal(hearts, 2);
+  assert.equal(onBoard, 2, 'balance 1.2: one magnet at a time');
+  assert.equal(hearts, 1);
   applyManagerPrank('block_station', host);
   assert.equal(printerReady(wagon), false);
   assert.equal(wagon.stationBlockedLeft, PRANK_RULES.blockSec);
   applyManagerPrank('hide_paper', host);
-  assert.equal(paper, 0);
+  assert.equal(paper, 5, 'balance 1.2: he hides half the paper, not all of it');
   applyManagerPrank('complain_couple', host);
-  assert.equal(joy, 50 - PRANK_RULES.complainJoy);
+  assert.equal(upset, 1);
+});
+
+test('balance 1.2: a quiet minute takes one anger level off; at 0 the grudge ends and printing is back to full speed', () => {
+  const w = createCampingWagon(true);
+  w.stationPos = { x: 380, y: -380 }; // hidden corner: no violation
+  const m = createEventManager();
+  m.grudgeActive = true;
+  m.mood = 'hostile';
+  m.anger = 2;
+  m.unplugCooldown = 999;
+  for (let t = 0; t < EVENT_MANAGER_RULES.angerDecaySec + 0.5; t += 0.5) stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.5);
+  assert.equal(m.anger, 1);
+  assert.equal(m.grudgeActive, true);
+  for (let t = 0; t < EVENT_MANAGER_RULES.angerDecaySec + 0.5; t += 0.5) stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.5);
+  assert.equal(m.anger, 0);
+  assert.equal(m.grudgeActive, false);
+  assert.equal(m.mood, 'patrol');
+  assert.equal(getManagerPrintSpeedMultiplier(m), 1);
+});
+
+test('balance 1.2: no calming down while the station stands in a forbidden spot', () => {
+  const w = createCampingWagon(true);
+  w.stationPlaced = true;
+  w.stationPos = { x: 40, y: 20 }; // dance floor
+  const m = createEventManager();
+  m.grudgeActive = true;
+  m.anger = 1;
+  m.unplugCooldown = 999;
+  for (let t = 0; t < 3 * EVENT_MANAGER_RULES.angerDecaySec; t += 0.5) stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.5);
+  assert.equal(m.anger, 1);
+  assert.equal(m.grudgeActive, true);
+});
+
+test('balance 1.2: reconnecting right after his unplug angers him; waiting out the window does not', async () => {
+  const { onPowerReconnected } = await import('./eventManager.ts');
+  const m = createEventManager();
+  m.grudgeActive = true;
+  m.anger = 2;
+  m.sinceUnplugSec = 3;
+  assert.equal(onPowerReconnected(m).angered, true);
+  assert.equal(m.anger, 3);
+  m.sinceUnplugSec = EVENT_MANAGER_RULES.reconnectAngerWindowSec + 1;
+  assert.equal(onPowerReconnected(m).angered, false);
+  assert.equal(m.anger, 3);
+});
+
+test('balance 1.2: a repeated unplug no longer always damages the printer', () => {
+  const w = createCampingWagon(true);
+  const outlet = POWER_OUTLETS.find((o) => o.id === w.outletId)!;
+  const m = createEventManager();
+  Object.assign(m, { grudgeActive: true, mood: 'hostile', anger: 2, unplugCount: 3, unplugCooldown: 0.01, x: outlet.x, y: outlet.y });
+  const r = stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.2, () => 0.9);
+  assert.equal(r.powerUnplugged, true);
+  assert.equal(r.damagedPrinter, false);
+});
+
+test('balance 1.2: his own magnet calms him two levels — only after a photo of him, close by, with a magnet in hand, once a minute', async () => {
+  const { notePhotoOfManager, canAppeaseManager, appeaseManager } = await import('./eventManager.ts');
+  const w = createCampingWagon(true);
+  w.stationBlockedLeft = 5;
+  const m = createEventManager();
+  Object.assign(m, { grudgeActive: true, mood: 'hostile', anger: 4, x: 100, y: 100 });
+  const near = { x: 120, y: 100 };
+  assert.equal(canAppeaseManager(m, near, 1), false, 'no photo of him yet');
+  notePhotoOfManager(m);
+  assert.equal(canAppeaseManager(m, near, 0), false, 'no magnet in hand');
+  assert.equal(canAppeaseManager(m, { x: 400, y: 400 }, 1), false, 'too far');
+  assert.equal(canAppeaseManager(m, near, 1), true);
+  appeaseManager(m, w);
+  assert.equal(m.anger, 2);
+  assert.equal(w.stationBlockedLeft, 0, 'he steps away from the station');
+  notePhotoOfManager(m);
+  assert.equal(canAppeaseManager(m, near, 1), false, 'cooldown');
+  m.appeaseCooldown = 0;
+  appeaseManager(m, w);
+  assert.equal(m.anger, 0);
+  assert.equal(m.grudgeActive, false);
+});
+
+test('balance 1.2: old cord trips do not restart the grudge after he calmed down', () => {
+  const w = createCampingWagon(true);
+  w.stationPos = { x: 380, y: -380 };
+  w.cordTripCount = 2;
+  const m = createEventManager();
+  stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.1);
+  assert.equal(m.grudgeActive, true, 'two trips start a grudge');
+  m.unplugCooldown = 999;
+  for (let t = 0; t < EVENT_MANAGER_RULES.angerDecaySec + 1; t += 0.5) stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.5);
+  assert.equal(m.grudgeActive, false);
+  stepEventManager(m, w, { x: 900, y: 900 }, 'dancing', 0.1);
+  assert.equal(m.grudgeActive, false, 'the same two trips are forgiven');
 });

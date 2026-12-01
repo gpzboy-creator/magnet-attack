@@ -4,7 +4,8 @@
  *  - Every printed magnet sheet uses 1 blank magnet sheet and some toner.
  *  - The car holds ONE spare toner cartridge per evening (Shahar 23.11: nobody swaps more than one
  *    toner at a wedding). It is only taken when the toner is low, so it is not wasted at 90%.
- *  - A print job can jam the printer; a jammed printer needs the repair kit from the car.
+ *  - A print job can jam the printer; the first jam needs the repair kit from the car. The kit then stays at
+ *    the station (balance 1.2, Shahar 1.12): later jams are fixed by standing at the station a few seconds.
  *  - At the car (parking lot) the photographer loads what the station needs and carries it back;
  *    the load is delivered when he reaches the workstation.
  */
@@ -29,6 +30,8 @@ export const SUPPLY = {
   jamChance: 0.12,
   /** Seconds standing at the open trunk to load the supplies. */
   loadSec: 1.6,
+  /** Seconds standing at the station to fix a jam once the repair kit is there. */
+  stationRepairSec: 4,
 } as const;
 
 export interface SupplyState {
@@ -37,6 +40,10 @@ export interface SupplyState {
   jammed: boolean;
   /** Toner cartridges still in the car this evening. */
   spareToners: number;
+  /** The repair kit was brought from the car and stays at the station. */
+  kitAtStation: boolean;
+  /** Seconds left of an on-the-spot repair (0 = not repairing). */
+  repairLeft: number;
 }
 
 export interface CarriedLoad {
@@ -48,7 +55,7 @@ export interface CarriedLoad {
 export const EMPTY_LOAD: CarriedLoad = { sheets: 0, toner: false, repairKit: false };
 
 export function createSupplies(): SupplyState {
-  return { sheets: SUPPLY.startSheets, toner: SUPPLY.tonerStart, jammed: false, spareToners: SUPPLY.spareToners };
+  return { sheets: SUPPLY.startSheets, toner: SUPPLY.tonerStart, jammed: false, spareToners: SUPPLY.spareToners, kitAtStation: false, repairLeft: 0 };
 }
 
 export type PrintBlock = 'jam' | 'toner' | 'sheets';
@@ -80,15 +87,20 @@ export function consumePrint(state: SupplyState, sheets: number, roll: number): 
     toner: Math.max(0, state.toner - sheets * SUPPLY.tonerPerSheet),
     jammed: roll < SUPPLY.jamChance,
     spareToners: state.spareToners,
+    kitAtStation: state.kitAtStation,
+    repairLeft: 0,
   };
 }
 
-/** What to take from the trunk: sheets when not full, the (only) spare toner when low, repair kit if jammed. */
+/** The jam can only be fixed with the kit from the car (it is not at the station yet). */
+export const needsKitFromCar = (state: SupplyState): boolean => state.jammed && !state.kitAtStation;
+
+/** What to take from the trunk: sheets when not full, the (only) spare toner when low, the repair kit if jammed. */
 export function loadFromCar(state: SupplyState): CarriedLoad {
   return {
     sheets: Math.max(0, Math.min(SUPPLY.sheetsPerPack, SUPPLY.maxSheets - state.sheets)),
     toner: state.toner < SUPPLY.tonerSwapBelow && state.spareToners > 0,
-    repairKit: state.jammed,
+    repairKit: needsKitFromCar(state),
   };
 }
 
@@ -103,12 +115,32 @@ export function deliverLoad(state: SupplyState, load: CarriedLoad): SupplyState 
     toner: load.toner ? 100 : state.toner,
     jammed: load.repairKit ? false : state.jammed,
     spareToners: load.toner ? Math.max(0, state.spareToners - 1) : state.spareToners,
+    kitAtStation: state.kitAtStation || load.repairKit,
+    repairLeft: 0,
   };
 }
 
+/**
+ * With the kit at the station, standing by the station fixes a jam in stationRepairSec. Walking away
+ * resets it. Returns the same state object when nothing changed.
+ */
+export function stepStationRepair(
+  state: SupplyState,
+  nearStation: boolean,
+  dt: number
+): { state: SupplyState; fixed: boolean; feedbackHe?: string } {
+  if (!state.jammed || !state.kitAtStation) return { state, fixed: false };
+  if (!nearStation) return state.repairLeft > 0 ? { state: { ...state, repairLeft: 0 }, fixed: false } : { state, fixed: false };
+  const left = (state.repairLeft > 0 ? state.repairLeft : SUPPLY.stationRepairSec) - dt;
+  if (left <= 0) return { state: { ...state, jammed: false, repairLeft: 0 }, fixed: true, feedbackHe: '🛠️✅ תיקנת את המדפסת — אפשר להמשיך להדפיס!' };
+  const pct = Math.round((1 - left / SUPPLY.stationRepairSec) * 100);
+  return { state: { ...state, repairLeft: left }, fixed: false, feedbackHe: `🛠️ מתקן את המדפסת עם הערכה… ${pct}%` };
+}
+
 /** Short Hebrew reason the printer can't print. */
-export function printBlockMessageHe(block: PrintBlock, spareToners = 1): string {
-  if (block === 'jam') return '⚠️ המדפסת נתקעה! צריך ערכת תיקון מהרכב בחניה 🚗';
+export function printBlockMessageHe(block: PrintBlock, spareToners = 1, kitAtStation = false): string {
+  if (block === 'jam')
+    return kitAtStation ? '🛠️ המדפסת נתקעה — הערכה בעמדה: עמוד ליד העמדה כמה שניות לתיקון' : '⚠️ המדפסת נתקעה! צריך ערכת תיקון מהרכב בחניה 🚗';
   if (block === 'toner')
     return spareToners > 0 ? '🖨️ נגמר הטונר! יש מחסנית חדשה ברכב בחניה 🚗' : '🖨️ נגמר הטונר, והמחסנית הרזרבית כבר הוחלפה הערב — אין עוד הדפסות';
   return '📄 נגמרו דפי המגנט! יש חבילה ברכב בחניה 🚗';
