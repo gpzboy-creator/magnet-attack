@@ -45,7 +45,7 @@ npm run check          # lint + test — רץ גם ב-CI לפני כל פריס�
 npm run build          # vite build → dist/
 ```
 
-**פריסה:** push ל-`main` → GitHub Actions (`deploy-pages.yml`) מריץ `npm run check` (נכשל = אין פריסה) ואז מפרסם ל-gh-pages. בדיקת סטטוס:
+**פריסה:** push ל-`main` → GitHub Actions (`deploy-pages.yml`) מריץ `npm run check` (נכשל = אין פריסה) ואז מפרסם ישירות ל-GitHub Pages (`upload-pages-artifact` + `deploy-pages`; בהגדרות הריפו: Settings → Pages → Source = **GitHub Actions**). בדיקת סטטוס:
 `gh api "repos/gpzboy-creator/magnet-attack/actions/runs?per_page=1&branch=main" --jq '.workflow_runs[0] | .status+" "+.conclusion'`
 
 **איזו גרסה על המסך:** בפינה השמאלית התחתונה של מסך הפתיחה — `v <commit> · <תאריך>`. אם זה לא ה-commit האחרון, זה קאש: Ctrl+Shift+R.
