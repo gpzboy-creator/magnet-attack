@@ -117,6 +117,8 @@
 
 **22.11 — רכבי האורחים בחניה ✅:** הציור עבר ל-`src/render/parkedCars.ts` (כולל תו הנכה על השמשה הקדמית). הקובץ הראשי 5,154 → 5,131.
 
+**1.12 — תגובות למנהל ולמלצרים ✅:** החלת התוצאה של `stepEventManager` (קנסות, ניתוק, תקלה במדפסת, מעשי קונדס), ההתנגשות של הצלם במלצרים (הפלת מגש, דחיפה, כעס) והחיבור מחדש של החשמל עברו ל-`src/game/managerReactions.ts` (+בדיקות), עם `ReactionHost` קטן לניקוד, אספקה, צליל וחלקיקים שעוד בקובץ הראשי. העבר-אל-תשנה, לפני משימת האיזון 1.2. הקובץ הראשי 4,443 → 4,436.
+
 **22.11 — נקודת ההתחלה של הערב ✅:** `src/game/eveningStart.ts` (+בדיקה). דירוג תמונת הפוזה בקיר הפרחים עבר ל-`arrival.onPoseShot` (`arrivalPhase.ts`). שלב הזוגיות נכתב במודולים משלו (`coupleShoot.ts`, `render/coupleShoot.ts`), ובקובץ הראשי נשארו רק קריאות. הקובץ הראשי לא גדל: 5,079.
 
 **22.11 — קלט הקנבס (`canvasInput.ts`) + מולטי-טאץ' + הגנת R + `localStorage` ✅:** קלט מקלדת/עכבר/מגע פורק מ-`IsoArenaCanvas.tsx` ל-`src/game/canvasInput.ts` (הקובץ הראשי 5,068 → 4,983, `stateLets` 63 → 59). תוקן באג מולטי-טאץ' (מעקב לפי `touch.identifier` ב-`changedTouches` כדי שהאגודל השמאלי על הג'ויסטיק לא יחסום צילום בימין), מקש `R` מאתחל עכשיו רק מהשהיה/סיום ולא באמצע משחק (`shouldRestartOnKeyR`), ונוספה שמירה ל-`localStorage` ב-`src/game/storage.ts` (`bestScore`, `bestStars`, `muted`, `photographerScale`, `mobileControlsOverride`) עם בדיקות ב-`canvasInput.test.ts` ו-`storage.test.ts`.

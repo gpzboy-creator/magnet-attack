@@ -117,7 +117,7 @@ import { createNapkinCleaner, dropWaiterSpill, stepNapkinCleaner } from '../game
 import { DJ_CHAT_LINES_HE, loadDjSprites, pushDjSet } from '../render/djSet';
 import { pushCarriedBoardPreview, pushMagnetBoard } from '../render/magnetBoard';
 import { BOARD_PLACEMENT_RULES, BOARD_ZONE_EFFECTS, computeBoardDropPos, createMagnetBoardState, evaluateBoardPlacement, scaleBoardScore, stepBoardDanceInterference, tryToggleCarryBoard } from '../game/magnetBoardPlacement';
-import { printerReady, WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, reconnectStationPower, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationDeskBump, stepStationNagging } from '../game/campingWagon';
+import { printerReady, WAGON_RULES, createCampingWagon, getStationJamMultiplier, interactWithWagon, packUpStation, resolveNaggingGuest, stepCampingWagon, stepCordTripHazard, stepOutdoorWeather, stepStationDeskBump, stepStationNagging } from '../game/campingWagon';
 import { drawRainOverlay, drawSupplyRunHints, pushCampingWagon } from '../render/campingWagon';
 import { pushCoupleShootMarks } from '../render/coupleShoot';
 import { LOUNGE_OBSTACLES, pushHallLounge } from '../render/hallLounge';
@@ -133,11 +133,12 @@ import { eveningStartSpot } from '../game/eveningStart';
 import { everyoneUp, seatEveryone, stepCrowd } from '../game/crowdControl';
 import { COUPLE_ROAM_SPOTS, createCoupleHall, isCoupleAtChuppah } from '../game/coupleHall';
 import { runSystems } from '../game/systems';
-import { createDrinkWaiters, dropWaiterTrayOnBump, trayBump, trayBumpMessage } from '../game/drinkWaiters';
+import { createDrinkWaiters, dropWaiterTrayOnBump } from '../game/drinkWaiters';
 import { KITCHEN_DOORS, createTrayStands } from '../game/kitchenService';
 import { pushKitchenService } from '../render/kitchenService';
-import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultiplier, raiseManagerAnger, stepEventManager } from '../game/eventManager';
-import { applyManagerPrank, type PrankHost } from '../game/managerPranks';
+import { createEventManager, getManagerPrintSpeedMultiplier, getManagerTipMultiplier, stepEventManager } from '../game/eventManager';
+import { applyManagerStep, applyManagerStepPrank, reconnectPower, stepWaiterBumps, type ReactionHost } from '../game/managerReactions';
+import { type PrankHost } from '../game/managerPranks';
 import { createFlyingMagnetPool, createFlyingThumbPool } from '../game/flyingMagnets';
 import { drawFloorPetals } from '../render/floorPetals';
 import { createTimeoutPool } from './timeoutPool';
@@ -821,6 +822,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       clearPaper: () => { supplies = { ...supplies, sheets: 0 }; },
       coupleUpset: (joy) => { player.partyJoy = Math.max(0, player.partyJoy - joy); if (vipCouple[0]) { vipCouple[0].speechBubbleText = '😟 המנהל התלונן על הצלם…'; vipCouple[0].wantsPhotoTimer = 3; } },
     });
+    // Score, supplies, sound and particles for the manager / waiter reactions (managerReactions.ts)
+    const reactionHost: ReactionHost = { player, prankHost, addScore: (d) => { score = Math.max(0, score + d); }, thud: () => sound.playDanceBump(), plugInSound: () => sound.playBoardStick(), hudChanged: () => { hudEmitTimer = 1; },
+      jamPrinter: () => { if (!supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; } },
+      bumpFx: (x, y) => { cameraTrauma = Math.min(1, cameraTrauma + 0.25); spawnParticles(x, y, 12, '#fef08a', 110, 28); } };
     // Transfer → print → cut at the corner workstation (workstationFlow.ts)
     const { transferCardToComputer, finishCardTransfer, developAtWorkstation, cutAtWorkstation, tickPrinter, resetPrinter } = createWorkstationFlow({
       player,
@@ -2000,10 +2005,9 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       stepNapkinCleaner(state.guests.cleaner, djState.napkins, state.evening.phase, dt);
       stepStaffRestroomBreaks(state.guests.staffBreaks, state.evening.phase, dt);
       const mgrStep = stepEventManager(state.guests.manager, state.station.wagon, player, state.evening.phase, dt, Math.random, { board: state.station.board, couple: vipCouple[0] ?? null });
-      if (mgrStep.scorePenalty > 0 || mgrStep.powerUnplugged) { logHit(state.evening.log, mgrStep.powerUnplugged ? 'unplug' : 'harass', mgrStep.scorePenalty); score = Math.max(0, score - mgrStep.scorePenalty); player.partyJoy = Math.max(0, player.partyJoy - mgrStep.joyPenalty); sound.playDanceBump(); if (mgrStep.damagedPrinter && !supplies.jammed) { supplies = { ...supplies, jammed: true }; hudEmitTimer = 1; } }
-      if (mgrStep.feedbackHe) { player.stationFeedbackText = mgrStep.feedbackHe; player.stationFeedbackTimer = 4.2; }
+      applyManagerStep(state, mgrStep, reactionHost); // managerReactions.ts
       sampleEveningLog(state.evening.log, { jammed: supplies.jammed, sheets: supplies.sheets, stationPlaced: state.station.wagon.stationPlaced, printerReady: printerReady(state.station.wagon), managerAnger: state.guests.manager.anger }, dt);
-      if (mgrStep.prank) { logHit(state.evening.log, 'prank'); player.stationFeedbackText = applyManagerPrank(mgrStep.prank, prankHost()); player.stationFeedbackTimer = 4.5; sound.playDanceBump(); hudEmitTimer = 1; } // anger ladder (managerPranks.ts)
+      applyManagerStepPrank(state, mgrStep, reactionHost); // anger ladder (managerPranks.ts)
       const wagonStep = stepCampingWagon(state.station.wagon, player, dt);
       if (wagonStep.justLoaded) { player.stationFeedbackText = '🛒 העגלה עמוסה! גרור אותה לנקודת חשמל באולם או בחצר ולחץ [E]'; player.stationFeedbackTimer = 3.8; sound.playBoardStick(); }
       if (wagonStep.justSetup) { syncStationPos(state.station.wagon.stationPos); if (!state.station.wagon.boardDeployed) { state.station.wagon.boardDeployed = true; state.station.board.x = state.station.wagon.stationPos.x - 78; state.station.board.y = state.station.wagon.stationPos.y + 16; } player.stationFeedbackText = '✅ העמדה ולוח המגנטים הוקמו! (אפשר להזיז את הלוח עם [T])'; player.stationFeedbackTimer = 3.8; sound.playFanfare(false); hudEmitTimer = 1; }
@@ -2132,7 +2136,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const manualAction = player.isNearBoard || (player.isNearStation && !player.isSeatedAtStation && player.uncutSheetsAtStation > 0 && resolveWorkstationZone(player, WORKSTATION_CHAIR_POS, CUTTER_STAND_POS) === 'cut');
           const wantsReconnect = state.station.wagon.powerDisconnected && (Boolean(vInput?.triggerWagon) || (!manualAction && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerStation))));
           if (vInput?.triggerStation) vInput.triggerStation = false;
-          if (wantsReconnect) { if (vInput?.triggerWagon) vInput.triggerWagon = false; const rc = reconnectStationPower(state.station.wagon, player); if (rc.feedbackHe) { player.stationFeedbackText = rc.feedbackHe; player.stationFeedbackTimer = 3.2; } if (rc.ok) { sound.playBoardStick(); hudEmitTimer = 1; raiseManagerAnger(state.guests.manager, 'reconnect'); } }
+          if (wantsReconnect) { if (vInput?.triggerWagon) vInput.triggerWagon = false; reconnectPower(state, reactionHost); }
           else if (wantsAction && (player.isNearStation || player.isNearBoard)) executeStationProduction();
           if (!state.station.wagon.stationPlaced && (input.keysJustPressed.has('KeyE') || input.keysHeld.has('KeyE') || Boolean(vInput?.triggerWagon))) {
             if (vInput?.triggerWagon) vInput.triggerWagon = false;
@@ -2323,18 +2327,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
           // Drink waiters (drinkWaiters.ts), then the tray bump check
           runSystems(state, simDt, 'beforeShooting');
-          for (const wActor of state.guests.waiters) {
-            const bump = trayBump(wActor, player);
-            if (!bump) continue;
-            player.bumpFlashTimer = 0.35;
-            cameraTrauma = Math.min(1, cameraTrauma + 0.25);
-            sound.playDanceBump();
-            spawnParticles(wActor.x, wActor.y, 12, '#fef08a', 110, 28);
-            const dropped = dropWaiterTrayOnBump(wActor);
-            if (dropped.dropped) { dropWaiterSpill(state.guests.cleaner, wActor.x, wActor.y, wActor.trayItem); score = Math.max(0, score - dropped.scorePenalty); }
-            logHit(state.evening.log, 'waiter', dropped.scorePenalty); player.x += bump.nx * 18; player.y += bump.ny * 18;
-            player.stationFeedbackText = trayBumpMessage(wActor.trayItem, dropped.scorePenalty); player.stationFeedbackTimer = 2.2; raiseManagerAnger(state.guests.manager, 'waiter');
-          }
+          stepWaiterBumps(state, reactionHost); // tray bumps (managerReactions.ts)
 
           const stepDist = Math.hypot(player.vx * simDt, player.vy * simDt);
           if (stepDist > 0.05) {
