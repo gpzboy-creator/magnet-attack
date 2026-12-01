@@ -184,6 +184,8 @@ import {
   getShootFrameIndex,
   loadShootSheet,
 } from '../game/photographerShoot';
+import { getIdleFrameIndex, loadIdleSheet } from '../game/photographerIdle';
+import { drawPhotographerSheetFrame } from '../render/photographerSheetFrame';
 import type { WeddingGuestActor } from '../game/guestActor';
 import { HudSnapshot } from './GameHud';
 import type { VirtualInputState } from './MobileControls';
@@ -546,10 +548,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
     });
     // Wedding cast sheet: bride, groom and guest looks
     // Photographer "take a photo" animation (raise → eye → flash)
-    let shootSheet: ShootSheet | null = null;
-    loadShootSheet().then((sheetResult) => {
-      if (!seatedSheetDisposed) shootSheet = sheetResult;
-    });
+    // Photographer PixelLab 9-frame sheets: take a photo (raise → eye → flash) and at rest (breathing)
+    const photographerSheets: { shoot: ShootSheet | null; idle: ShootSheet | null } = { shoot: null, idle: null };
+    loadShootSheet().then((sheetResult) => { if (!seatedSheetDisposed) photographerSheets.shoot = sheetResult; });
+    loadIdleSheet().then((sheetResult) => { if (!seatedSheetDisposed) photographerSheets.idle = sheetResult; });
     let cameraRaise = 0; // 0 = camera at the chest, 1 = at the eye
     // Printing supplies at the station + what the photographer carries back from the car
     let supplies: SupplyState = createSupplies();
@@ -2325,7 +2327,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
 
           // Raise the camera to the eye while shooting; lower it a moment after the last shot
           const cameraFree = !player.cameraOnDesk && !player.isSeatedAtStation && !player.atCutter && !state.station.board.carried;
-          const dirHasShootAnim = Boolean(shootSheet?.frames[player.direction]);
+          const dirHasShootAnim = Boolean(photographerSheets.shoot?.frames[player.direction]);
           shutterFlashLeft = Math.max(0, shutterFlashLeft - simDt);
           sinceLastShot += simDt;
           if (!cameraFree) {
@@ -3595,7 +3597,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           const lens = getCameraLensScreenOffset(
             dir,
             dh,
-            PHOTOGRAPHER_LENS_HEIGHT + (0.86 - PHOTOGRAPHER_LENS_HEIGHT) * (shootSheet?.frames[dir] ? cameraRaise : 0)
+            PHOTOGRAPHER_LENS_HEIGHT + (0.86 - PHOTOGRAPHER_LENS_HEIGHT) * (photographerSheets.shoot?.frames[dir] ? cameraRaise : 0)
           );
           player.lensOffsetX = lens.dx + (screenFootX - (originX + worldToIso(worldX, worldY).x));
           player.lensOffsetY = lens.dy + pose.bobY + (screenFootY - (originY + worldToIso(worldX, worldY).y));
@@ -3666,21 +3668,16 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
               sh
             );
             ctx.restore();
-          } else if (
-            shootSheet &&
-            shootSheet.frames[dir] &&
-            (cameraRaise > 0 || shutterFlashLeft > 0)
-          ) {
+          } else if (photographerSheets.shoot?.frames[dir] && (cameraRaise > 0 || shutterFlashLeft > 0)) {
             // TAKING A PHOTO: PixelLab raise → eye → shutter flash animation (same scale and feet as standing)
-            const list = shootSheet.frames[dir]!;
+            const list = photographerSheets.shoot.frames[dir]!;
             const sf = list[getShootFrameIndex(SHOOT_FLASH_FRAME[dir] ?? 4, cameraRaise, shutterFlashLeft)] ?? list[0];
-            const sw = sf.width * cellNorm * scale * wRatio * sX;
-            const sh = sf.height * cellNorm * scale * hRatio * sY;
-            ctx.save();
-            ctx.translate(screenFootX, screenFootY);
-            ctx.imageSmoothingEnabled = Math.abs(ctx.getTransform().a) * (sh / sf.height) < 1;
-            ctx.drawImage(shootSheet.canvas, sf.x, sf.y, sf.width, sf.height, -sf.anchorX * sw, -sf.anchorY * sh, sw, sh);
-            ctx.restore();
+            drawPhotographerSheetFrame(ctx, photographerSheets.shoot.canvas, sf, screenFootX, screenFootY, sf.width * cellNorm * scale * wRatio * sX, sf.height * cellNorm * scale * hRatio * sY);
+          } else if (st === 'idle' && !isSeated && photographerSheets.idle?.frames[dir]) {
+            // AT REST: PixelLab breathing loop instead of the code-made breathing (photographerIdle.ts)
+            const list = photographerSheets.idle.frames[dir]!;
+            const sf = list[getIdleFrameIndex(player.idleTime)] ?? list[0];
+            drawPhotographerSheetFrame(ctx, photographerSheets.idle.canvas, sf, screenFootX, screenFootY, sf.width * cellNorm * scale * wRatio * sX, sf.height * cellNorm * scale * hRatio * sY);
           } else {
             // Draw the sprite around its foot anchor so tilt pivots at the feet
             ctx.save();

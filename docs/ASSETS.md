@@ -10,6 +10,7 @@
 |---|---|---|---|---|
 | `aistudio/photographer-walk4.png` | 6 עמודות × 8 שורות, תאים 352px: idle, walk_1, walk_2, shoot, walk_3, walk_4 | פריים idle: דמות PixelLab ב-8 כיוונים (מהגלריה של שחר). הליכה: רצועות Gemini לפי כיוון (S, SE, E, NE, N); W/SW/NW במראה | `tools/make_photographer_walk.py` | ~950KB, נטען מוקדם (`preload` ב-`index.html`) |
 | `aistudio/photographer-shoot.png` | שורות N..NW, 9 עמודות × 352px: הרמת מצלמה → הבזק | 9 גיליונות אנימציית צילום מתיקיית PixelLab "magnetmania main carcter" | `tools/make_photographer_shoot.py` | **חסר כיוון N**. פריים הבזק: `SHOOT_FLASH_FRAME` |
+| `aistudio/photographer-idle-v1.png` | מנוחה (נשימה בעמידה): שורות N..NW, 9 עמודות × 352px, אותו רישום כמו גיליון הצילום. **רק כיוון S** (שאר השורות ריקות → פריים העמידה היחיד) | ייצוא PixelLab של שחר (גלריה `1794844442688`, "The subject remains firmly anchored…"), 3×3 פריימים של 256px. פריים 0 = בדיוק פריים העמידה S | `tools/make_photographer_idle.py OUT S=<png>` | 140KB. קצב: `IDLE_FRAME_SEC` ב-`photographerIdle.ts`. לכיוון נוסף: לייצא אותו מ-PixelLab ולהוסיף `SE=…` לסקריפט + ל-`IDLE_DIRECTIONS` |
 | `aistudio/photographer-seated.jpg`, `photographer-cutting.jpg` | הצלם יושב / חותך בעמדה | גיליונות ישנים (לפני PixelLab) | — | להחליף בסגנון PixelLab |
 | `aistudio/Gemini_Generated_Image_…_9de06393.jpg` | גיליון הצלם הישן | Gemini | — | **גיבוי בלבד** — נטען רק אם שני הגיליונות למעלה נכשלו (2.2MB) |
 
