@@ -10,8 +10,6 @@ test('idle animation starts on frame 0 (the standing pose) and loops through 9 f
   assert.equal(getIdleFrameIndex(-1), 0);
 });
 
-test('idle animation exists for south only (the other directions keep the standing frame)', () => {
-  assert.equal(hasIdleAnimation('S'), true);
-  assert.equal(hasIdleAnimation('N'), false);
-  assert.equal(hasIdleAnimation('SE'), false);
+test('idle animation exists in all 8 directions', () => {
+  for (const d of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const) assert.equal(hasIdleAnimation(d), true, d);
 });
