@@ -66,15 +66,19 @@ export function hasShootAnimation(dir: IsoDirection): boolean {
 }
 
 export function loadShootSheet(url: string = SHOOT_SHEET_URL): Promise<ShootSheet | null> {
-  return loadNineFrameSheet(url, hasShootAnimation);
+  return loadPhotographerSheet(url, hasShootAnimation);
 }
 
 /**
- * Load a PixelLab 9-frames-per-direction sheet in the shoot layout (rows N..NW, 9 columns of
+ * Load a PixelLab photographer sheet in the shoot layout (rows N..NW, `framesPerDir` columns of
  * SHOOT_CELL, feet on the baseline). Only the directions `hasDir` accepts are read; an empty
- * row is skipped. Shared by the shoot and idle animations.
+ * row is skipped. Shared by the shoot, idle (9 frames) and walk (8 frames) animations.
  */
-export function loadNineFrameSheet(url: string, hasDir: (dir: IsoDirection) => boolean): Promise<ShootSheet | null> {
+export function loadPhotographerSheet(
+  url: string,
+  hasDir: (dir: IsoDirection) => boolean,
+  framesPerDir: number = SHOOT_FRAMES_PER_DIR
+): Promise<ShootSheet | null> {
   if (typeof window === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -93,7 +97,7 @@ export function loadNineFrameSheet(url: string, hasDir: (dir: IsoDirection) => b
         ROWS.forEach((dir, r) => {
           if (!hasDir(dir)) return;
           const list: ShootFrame[] = [];
-          for (let c = 0; c < SHOOT_FRAMES_PER_DIR; c++) {
+          for (let c = 0; c < framesPerDir; c++) {
             let minX = Infinity;
             let minY = Infinity;
             let maxX = -1;

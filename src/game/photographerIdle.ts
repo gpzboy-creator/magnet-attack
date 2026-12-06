@@ -7,7 +7,7 @@
  * standing frame of the walk sheet in every direction, so stopping and starting never jumps.
  */
 import type { IsoDirection } from './spriteExtractor.ts';
-import { loadNineFrameSheet, SHOOT_FRAMES_PER_DIR, type ShootSheet } from './photographerShoot.ts';
+import { loadPhotographerSheet, SHOOT_FRAMES_PER_DIR, type ShootSheet } from './photographerShoot.ts';
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 export const IDLE_SHEET_URL = `${BASE}assets/aistudio/photographer-idle-v2.png`;
@@ -26,4 +26,4 @@ export function getIdleFrameIndex(idleTime: number): number {
 }
 
 export const loadIdleSheet = (url: string = IDLE_SHEET_URL): Promise<ShootSheet | null> =>
-  loadNineFrameSheet(url, hasIdleAnimation);
+  loadPhotographerSheet(url, hasIdleAnimation);

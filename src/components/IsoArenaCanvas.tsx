@@ -180,11 +180,11 @@ import {
   CAMERA_RAISE_SEC,
   SHOOT_FLASH_FRAME,
   SHUTTER_FLASH_SEC,
-  ShootSheet,
   getShootFrameIndex,
   loadShootSheet,
 } from '../game/photographerShoot';
-import { getIdleFrameIndex, loadIdleSheet } from '../game/photographerIdle';
+import { loadIdleSheet } from '../game/photographerIdle';
+import { loadWalkSheet, pickMoveFrame, type PhotographerSheets } from '../game/photographerWalk';
 import { drawPhotographerSheetFrame } from '../render/photographerSheetFrame';
 import type { WeddingGuestActor } from '../game/guestActor';
 import { HudSnapshot } from './GameHud';
@@ -548,10 +548,11 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
     });
     // Wedding cast sheet: bride, groom and guest looks
     // Photographer "take a photo" animation (raise → eye → flash)
-    // Photographer PixelLab 9-frame sheets: take a photo (raise → eye → flash) and at rest (breathing)
-    const photographerSheets: { shoot: ShootSheet | null; idle: ShootSheet | null } = { shoot: null, idle: null };
+    // Photographer PixelLab sheets: take a photo (raise → eye → flash), at rest (breathing), walking (photographerWalk.ts)
+    const photographerSheets: PhotographerSheets = { shoot: null, idle: null, walk: null };
     loadShootSheet().then((sheetResult) => { if (!seatedSheetDisposed) photographerSheets.shoot = sheetResult; });
     loadIdleSheet().then((sheetResult) => { if (!seatedSheetDisposed) photographerSheets.idle = sheetResult; });
+    loadWalkSheet().then((sheetResult) => { if (!seatedSheetDisposed) photographerSheets.walk = sheetResult; });
     let cameraRaise = 0; // 0 = camera at the chest, 1 = at the eye
     // Printing supplies at the station + what the photographer carries back from the car
     let supplies: SupplyState = createSupplies();
@@ -3673,11 +3674,10 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
             const list = photographerSheets.shoot.frames[dir]!;
             const sf = list[getShootFrameIndex(SHOOT_FLASH_FRAME[dir] ?? 4, cameraRaise, shutterFlashLeft)] ?? list[0];
             drawPhotographerSheetFrame(ctx, photographerSheets.shoot.canvas, sf, screenFootX, screenFootY, sf.width * cellNorm * scale * wRatio * sX, sf.height * cellNorm * scale * hRatio * sY);
-          } else if (st === 'idle' && !isSeated && photographerSheets.idle?.frames[dir]) {
-            // AT REST: PixelLab breathing loop instead of the code-made breathing (photographerIdle.ts)
-            const list = photographerSheets.idle.frames[dir]!;
-            const sf = list[getIdleFrameIndex(player.idleTime)] ?? list[0];
-            drawPhotographerSheetFrame(ctx, photographerSheets.idle.canvas, sf, screenFootX, screenFootY, sf.width * cellNorm * scale * wRatio * sX, sf.height * cellNorm * scale * hRatio * sY);
+          } else if (!isSeated && pickMoveFrame(photographerSheets, st, dir, player.idleTime, player.strideDist)) {
+            // WALKING / AT REST: PixelLab walk cycle and breathing loop instead of the code-made bob (photographerWalk.ts)
+            const pick = pickMoveFrame(photographerSheets, st, dir, player.idleTime, player.strideDist)!;
+            drawPhotographerSheetFrame(ctx, pick.canvas, pick.frame, screenFootX, screenFootY, pick.frame.width * cellNorm * scale * wRatio * sX, pick.frame.height * cellNorm * scale * hRatio * sY);
           } else {
             // Draw the sprite around its foot anchor so tilt pivots at the feet
             ctx.save();
