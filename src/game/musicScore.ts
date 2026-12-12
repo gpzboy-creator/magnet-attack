@@ -9,8 +9,8 @@
  *
  * Notation (one bar = 16 tokens = 16 sixteenth-notes, separated by spaces):
  *  - lead:  `E5` starts a note, `-` holds the previous note, `.` is silence.
- *  - drums: each token lists hits — `k` kick, `s` snare, `c` clap, `h` closed hat, `o` open hat;
- *           `.` is silence (`kc` = kick + clap on the same step).
+ *  - drums: each token lists hits — `k` kick, `s` snare, `h` closed hat, `o` open hat; `.` is silence
+ *           (`ks` = kick + snare on the same step).
  *  - chords: one per bar (`Am`), or two per bar split in halves (`F G`). The arpeggio and the bass
  *            are generated from the chords, so a new stage only writes chords, a lead line and drums.
  *
@@ -19,9 +19,8 @@
 
 export const STEPS_PER_BAR = 16;
 
-export type VoiceId = 'lead' | 'echo' | 'arp' | 'stab' | 'bass' | 'drums';
-/** `riser` = a noise sweep that lasts the whole build-up section. */
-export type DrumHit = 'kick' | 'snare' | 'clap' | 'hat' | 'openhat' | 'riser';
+export type VoiceId = 'lead' | 'echo' | 'arp' | 'bass' | 'drums';
+export type DrumHit = 'kick' | 'snare' | 'hat' | 'openhat';
 export type Waveform = 'pulse' | 'triangle' | 'saw';
 
 /** How one melodic voice sounds. Both players build the same tone from these numbers. */
@@ -60,15 +59,8 @@ export interface MusicSection {
   drumFill?: string;
   /** Fast chord arpeggio (16ths) under the lead. */
   arp: boolean;
-  /**
-   * `octave` = disco octave bounce on 8ths, `root` = root on every beat, `offbeat` = the modern
-   * dance bass between the kicks, `none` = no bass (a build-up).
-   */
-  bass: 'octave' | 'root' | 'offbeat' | 'none';
-  /** Off-beat chord stabs (the house-piano / supersaw chords of today's dance floors). */
-  stabs?: boolean;
-  /** A rising noise sweep over the whole section (the build-up before the drop). */
-  riser?: boolean;
+  /** `octave` = disco octave bounce on 8ths, `root` = root on every beat. */
+  bass: 'octave' | 'root';
 }
 
 export interface SongScore {
@@ -83,13 +75,8 @@ export interface SongScore {
   /** Fake chiptune echo: a quieter copy of the lead, `delaySteps` sixteenths later. */
   echo: { delaySteps: number; gain: number };
   drumGain: number;
-  /** Per-drum level (default 1), e.g. a softer hat. */
+  /** Per-drum level (default 1), e.g. a soft kick under the darbuka. */
   drumLevels?: Partial<Record<DrumHit, number>>;
-  /**
-   * "Sidechain" pump: on every kick the melodic voices duck by `depth` (0..1) and come back over
-   * `release` seconds — the breathing of modern dance music. The player automates a bus gain.
-   */
-  pump?: { depth: number; release: number };
 }
 
 export interface NoteEvent {
@@ -137,7 +124,7 @@ export function barTokens(bar: string): string[] {
   return bar.trim().split(/\s+/);
 }
 
-const DRUM_CHARS: Record<string, DrumHit> = { k: 'kick', s: 'snare', c: 'clap', h: 'hat', o: 'openhat' };
+const DRUM_CHARS: Record<string, DrumHit> = { k: 'kick', s: 'snare', h: 'hat', o: 'openhat' };
 
 /** Seconds per sixteenth-note. */
 export function stepSeconds(score: SongScore): number {
@@ -199,12 +186,6 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
         closeLead();
       }
 
-      // Riser over the whole section.
-      if (section.riser && b === 0) {
-        const duration = section.chords.length * STEPS_PER_BAR * step;
-        events.push({ voice: 'drums', start: barStart * step, duration, hit: 'riser', velocity: score.drumLevels?.riser ?? 1 });
-      }
-
       // Drums.
       const isLastBar = b === section.chords.length - 1;
       const pattern = barTokens(isLastBar && section.drumFill ? section.drumFill : section.drums);
@@ -228,13 +209,6 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
           events.push({ voice: 'bass', start: t, duration: step * 1.7, midi, velocity: 1 });
         } else if (section.bass === 'root' && i % 4 === 0) {
           events.push({ voice: 'bass', start: t, duration: step * 3.5, midi: chord.root - 12, velocity: 1 });
-        } else if (section.bass === 'offbeat' && i % 4 === 2) {
-          events.push({ voice: 'bass', start: t, duration: step * 1.6, midi: chord.root - 12, velocity: 1 });
-        }
-        if (section.stabs && i % 4 === 2) {
-          for (const interval of chord.intervals) {
-            events.push({ voice: 'stab', start: t, duration: step * 1.4, midi: chord.root + 12 + interval, velocity: 1 });
-          }
         }
         if (section.arp) {
           const tones = [...chord.intervals, 12];
@@ -263,98 +237,82 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /* ------------------------------------------------------------------ */
 
 /**
- * Dance-floor sound set (Shahar 12.12: "a different sound" + "today's wedding music"): a bright
- * detuned saw lead (a two-oscillator "supersaw"), wide saw chord stabs, a plucky arpeggio and a
- * heavy, warm saw bass.
+ * Soft-synth sound set (Shahar 12.12: "softer", then "less chiptune"): a detuned saw lead with
+ * only its lower harmonics (warm, not buzzy), a short plucked arpeggio and a round triangle bass.
  */
-const DANCE_FLOOR_VOICES: SongScore['voices'] = {
-  lead: { wave: 'saw', maxHarmonics: 28, unisonCents: 14, gain: 0.46, attack: 0.006, decay: 0.12, sustain: 0.7, release: 0.1,
-    vibrato: { depthCents: 10, rateHz: 5.5, delay: 0.3 } },
-  echo: { wave: 'saw', maxHarmonics: 12, unisonCents: 14, gain: 0.46, attack: 0.006, decay: 0.12, sustain: 0.7, release: 0.1 },
-  arp: { wave: 'saw', maxHarmonics: 10, gain: 0.1, attack: 0.002, decay: 0.08, sustain: 0.12, release: 0.04 },
-  stab: { wave: 'saw', maxHarmonics: 20, unisonCents: 12, gain: 0.13, attack: 0.004, decay: 0.12, sustain: 0.5, release: 0.06 },
-  bass: { wave: 'saw', maxHarmonics: 7, gain: 0.26, attack: 0.004, decay: 0.08, sustain: 0.85, release: 0.04 },
+const SOFT_SYNTH_VOICES: SongScore['voices'] = {
+  lead: { wave: 'saw', maxHarmonics: 14, unisonCents: 8, gain: 0.5, attack: 0.012, decay: 0.15, sustain: 0.6, release: 0.12,
+    vibrato: { depthCents: 12, rateHz: 5.5, delay: 0.25 } },
+  echo: { wave: 'saw', maxHarmonics: 8, unisonCents: 8, gain: 0.5, attack: 0.012, decay: 0.15, sustain: 0.6, release: 0.12 },
+  arp: { wave: 'saw', maxHarmonics: 6, gain: 0.15, attack: 0.003, decay: 0.09, sustain: 0.15, release: 0.05 },
+  bass: { wave: 'triangle', gain: 0.28, attack: 0.006, decay: 0.07, sustain: 0.8, release: 0.04 },
 };
 
-/** Four-on-the-floor with a clap on 2 and 4 and off-beat open hats. */
-const FLOOR = 'k . o . kc . o h k . o . kc . o h';
-const FLOOR_LIGHT = 'k . h . kc . h . k . h . kc . h .';
+/** Pop dance groove: kick on every beat, snare on 2 and 4, open hats on the off-beats (the bounce). */
+const POP_BOUNCE = 'k . o . ks . o h k . o . ks . o h';
+const POP_BOUNCE_DRIVE = 'k h o h ks h o h k h o h ks h o h';
 
 /**
- * Dancing (ריקודים), v4 (Shahar 12.12: "a different sound" + "today's wedding dance music"):
- * dance-pop at 128 BPM in G major — a light verse, a 2-bar build-up (snare roll + riser, no kick),
- * then the drop: the call-and-answer hook on a bright lead over off-beat chord stabs, off-beat bass
- * and a sidechain pump. Earlier versions are in git history: v1 C-major chiptune (b7d5707),
- * v2 soft Mizrahi (24405d8), v3 soft-synth pop (caef824).
+ * Dancing (ריקודים), v3 (Shahar 12.12: faster and bouncier, more pop, less chiptune): original
+ * melody in G major over G–D–Em–C, then a call-and-answer hook over C–D–Em–C/D, 136 BPM.
+ * Earlier versions are in git history: v1 C-major chiptune (b7d5707), v2 soft Mizrahi (24405d8).
+ * v4 (dance-pop with build-up and drop, eded973) was tried after it; Shahar chose v3 as the closest.
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
-  bpm: 128,
-  voices: DANCE_FLOOR_VOICES,
-  echo: { delaySteps: 3, gain: 0.18 },
-  drumGain: 0.55,
-  drumLevels: { hat: 0.5, openhat: 0.6, riser: 0.5 },
-  pump: { depth: 0.55, release: 0.22 },
+  bpm: 136,
+  voices: SOFT_SYNTH_VOICES,
+  echo: { delaySteps: 3, gain: 0.2 },
+  drumGain: 0.48,
+  drumLevels: { kick: 0.7, hat: 0.55, openhat: 0.7 },
   sections: {
     intro: {
       chords: ['G', 'D'],
-      drums: 'k . . . k . . . k . . . k . . .',
+      drums: POP_BOUNCE,
+      drumFill: 'k . o . ks . o . k s . s ks s s s',
       arp: true,
-      bass: 'offbeat',
+      bass: 'octave',
     },
     verse: {
-      chords: ['G', 'D', 'Em', 'C D'],
+      chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C D'],
       lead: [
         'D5 . G5 . B5 . G5 . D6 - B5 . G5 - A5 .',
         'F#5 - . A5 - . D6 - E6 . D6 . A5 - - .',
         'G5 . B5 . E6 . B5 . G5 - E5 . F#5 - G5 .',
         'E5 - . G5 - . C6 - D6 . C6 . B5 - A5 .',
+        'D6 . D6 . B5 . D6 . G6 - - . F#6 - D6 .',
+        'A5 . A5 . F#5 . A5 . D6 - - . E6 - F#6 .',
+        'G6 - E6 . B5 - E6 . D6 - B5 . G5 - E5 .',
+        'C6 - . B5 . A5 - . F#5 - . A5 D6 - - .',
       ],
-      drums: FLOOR_LIGHT,
+      drums: POP_BOUNCE,
+      drumFill: 'k . o . ks . o . k s . s ks s s s',
       arp: true,
       bass: 'octave',
     },
-    build: {
-      chords: ['C', 'D'],
-      lead: [
-        'G5 . G5 . G5 . G5 . A5 . A5 . A5 . A5 .',
-        'B5 B5 B5 B5 C6 C6 C6 C6 D6 D6 D6 D6 D6 - - .',
-      ],
-      drums: 's . . . s . . . s . s . s . s .',
-      drumFill: 's s s s s s s s s s s s s s s .',
-      riser: true,
-      arp: true,
-      bass: 'none',
-    },
-    drop: {
-      chords: ['C', 'D', 'Em', 'C D', 'C', 'D', 'Em', 'C D'],
+    hook: {
+      chords: ['C', 'D', 'Em', 'C D'],
       lead: [
         'E6 . E6 . E6 D6 . C6 . . G5 . C6 - D6 .',
         'F#6 . F#6 . F#6 E6 . D6 . . A5 . D6 - E6 .',
         'G6 . G6 . F#6 . E6 . D6 . B5 . E6 - D6 .',
         'C6 - B5 - A5 - G5 - A5 - B5 - D6 - - -',
-        'E6 . E6 . E6 D6 . C6 . . G5 . C6 - D6 .',
-        'F#6 . F#6 . F#6 E6 . D6 . . A5 . D6 - E6 .',
-        'G6 . G6 . F#6 . E6 . D6 . B5 . E6 - D6 .',
-        'C6 - B5 - A5 - B5 - C6 - D6 - G6 - - -',
       ],
-      drums: FLOOR,
-      drumFill: 'k . o . kc . o . k c . c kc c c c',
-      stabs: true,
-      arp: false,
-      bass: 'offbeat',
+      drums: POP_BOUNCE_DRIVE,
+      drumFill: 'k h o h ks h o h k s . s ks s s s',
+      arp: true,
+      bass: 'octave',
     },
     ending: {
       chords: ['G'],
-      lead: ['G6 - - - - - - - - - - - - - - -'],
+      lead: ['G5 - - - - - - - - - - - - - - -'],
       drums: 'ko . . . . . . . . . . . . . . .',
-      stabs: true,
       arp: false,
       bass: 'root',
     },
   },
   intro: ['intro'],
-  loop: ['verse', 'build', 'drop'],
+  loop: ['verse', 'hook'],
 };
 
 /** Every stage tune written so far (more stages after Shahar approves the dancing tune). */
