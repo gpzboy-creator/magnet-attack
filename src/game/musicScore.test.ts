@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DANCING_SCORE,
+  GAME_THEME,
   STAGE_SCORES,
   STEPS_PER_BAR,
   barTokens,
@@ -102,4 +103,17 @@ test('dancing: the bounce — open hats on the off-beats and an octave-jumping b
   assert.deepEqual(openHats, [2, 6, 10, 14]);
   const bass = events.filter((e) => e.voice === 'bass' && firstBar(e)).map((e) => e.midi!);
   assert.equal(bass[1] - bass[0], 12, 'bass jumps an octave on the off-beat');
+});
+
+test('the game theme: opens with the wedding-march fanfare, and every stage tune carries it', () => {
+  // Fanfare rhythm: three short notes and a long one, all on one pitch.
+  const first = barTokens(GAME_THEME.lead[0]).slice(0, 8);
+  assert.deepEqual(first.slice(1, 4), [first[0], first[0], first[0]]);
+  assert.deepEqual(first.slice(4, 7), ['-', '-', '-']);
+  for (const score of Object.values(STAGE_SCORES)) {
+    const bars = Object.values(score.sections).flatMap((s) => s.lead ?? []);
+    for (const themeBar of GAME_THEME.lead) {
+      assert.ok(bars.includes(themeBar), `${score.id}: plays the theme bar "${themeBar}"`);
+    }
+  }
 });

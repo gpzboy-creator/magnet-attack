@@ -255,12 +255,34 @@ const POP_BOUNCE = 'k . o . ks . o h k . o . ks . o h';
 const POP_BOUNCE_DRIVE = 'k h o h ks h o h k h o h ks h o k';
 
 /**
- * Dancing (ריקודים), v5 = v3 tuned (Shahar 12.12: "catchier melody, stronger bass and drums"):
- * the same G-major soft-synth pop at 136 BPM, but the melody is now built from short motifs that
- * repeat with one rhythm (a sung-along chorus over G–D–Em–C), with space between verse phrases for
- * the echo, a harder kick and clap, and a bass you can hear on a phone.
+ * The game's tune (Shahar 12.12: "one theme for every stage" + "a hint of the wedding march").
+ * It opens with the wedding-march fanfare rhythm — three quick notes and a long one on the same
+ * pitch, as in Mendelssohn's Wedding March (1842, public domain) — then answers with an original
+ * line. Every stage arranges these bars in its own tempo and sound, so the whole evening is heard
+ * as one game. Chords: one per bar, G major.
+ */
+export const GAME_THEME = {
+  chords: ['G', 'C', 'D', 'G'],
+  lead: [
+    'D6 D6 D6 D6 - - - . B5 - D6 - G6 - - -',
+    'E6 - - D6 C6 - B5 - C6 - E6 - G6 - - -',
+    'F#6 - - E6 D6 - C6 - B5 - A5 - D6 - - -',
+    'B5 - - A5 G5 - - - . . . . . . . .',
+  ],
+};
+
+/** The fanfare alone (the intro of a stage, and the tag that leads back into the theme). */
+const FANFARE = [
+  'D6 D6 D6 D6 - - - . D6 D6 D6 D6 - - - .',
+  'D6 D6 D6 D6 . D6 D6 D6 D6 . D6 D6 D6 D6 . .',
+];
+
+/**
+ * Dancing (ריקודים), v6: the game's tune as dance-floor pop (the v3 sound Shahar chose, with v5's
+ * stronger bass and drums), 136 BPM. Intro = the fanfare; verse = the fanfare rhythm on chord
+ * tones; hook = the game theme, then an answer that ends on the fanfare again.
  * Earlier versions are in git history: v1 C-major chiptune (b7d5707), v2 soft Mizrahi (24405d8),
- * v3 (caef824, the base of this one), v4 dance-pop with build-up and drop (eded973).
+ * v3 soft-synth pop (caef824), v4 dance-pop with a drop (eded973), v5 catchier v3 (b1c1474).
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
@@ -272,23 +294,23 @@ export const DANCING_SCORE: SongScore = {
   sections: {
     intro: {
       chords: ['G', 'D'],
+      lead: FANFARE,
       drums: POP_BOUNCE,
       drumFill: 'k . o . ks . o . k s . s ks s s s',
       arp: true,
       bass: 'octave',
     },
     verse: {
-      // Short call (bars 1, 3, 5, 7) and answer, the same rhythm each time, rests for the echo.
       chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C D'],
       lead: [
-        'G5 . . G5 . . A5 . B5 - . . . . . .',
-        'A5 . . A5 . . G5 . F#5 - . . D5 - . .',
-        'E5 . . E5 . . F#5 . G5 - . . B5 - . .',
-        'C6 . . B5 . . A5 . G5 - - - . . . .',
-        'G5 . . G5 . . A5 . B5 - . . D6 - . .',
-        'A5 . . A5 . . G5 . F#5 - . . D5 - . .',
-        'E5 . . E5 . . F#5 . G5 - . . B5 - . .',
-        'A5 . . G5 . . A5 . B5 . C6 . D6 - - -',
+        'G5 G5 G5 B5 - - - . A5 A5 A5 G5 - - - .',
+        'F#5 F#5 F#5 A5 - - - . D6 - - . A5 - - .',
+        'G5 G5 G5 B5 - - - . E6 - D6 - B5 - - .',
+        'C6 - B5 - A5 - G5 - E5 - - - . . . .',
+        'G5 G5 G5 B5 - - - . A5 A5 A5 G5 - - - .',
+        'F#5 F#5 F#5 A5 - - - . D6 - - . A5 - - .',
+        'G5 G5 G5 B5 - - - . E6 - D6 - B5 - - .',
+        'A5 - . B5 - . C6 - . D6 D6 D6 D6 - - -',
       ],
       drums: POP_BOUNCE,
       drumFill: 'k . o . ks . o . k s . s ks s s s',
@@ -296,17 +318,13 @@ export const DANCING_SCORE: SongScore = {
       bass: 'octave',
     },
     hook: {
-      // The chorus: one two-bar motif, sung three times a phrase, then an answer; twice.
-      chords: ['G', 'D', 'Em', 'C D', 'G', 'D', 'Em', 'C D'],
+      chords: [...GAME_THEME.chords, 'G', 'Em', 'C D', 'G'],
       lead: [
-        'B5 . B5 . A5 G5 . A5 - - B5 . D6 - - -',
-        'A5 . A5 . G5 F#5 . G5 - - A5 . F#5 - - -',
-        'G5 . G5 . F#5 E5 . F#5 - - G5 . B5 - - -',
-        'C6 - B5 - A5 - B5 - . . D6 . D6 - - -',
-        'B5 . B5 . A5 G5 . A5 - - B5 . D6 - - -',
-        'A5 . A5 . G5 F#5 . G5 - - A5 . F#5 - - -',
-        'G5 . G5 . F#5 E5 . F#5 - - G5 . B5 - - -',
-        'C6 . B5 . A5 . G5 - A5 - - - G5 - - -',
+        ...GAME_THEME.lead,
+        GAME_THEME.lead[0],
+        'E6 - - D6 B5 - G5 - B5 - E6 - G6 - - -',
+        'E6 - - D6 C6 - B5 - A5 - B5 - C6 - D6 -',
+        'G6 - - - - - - . D6 D6 D6 D6 - - - .',
       ],
       drums: POP_BOUNCE_DRIVE,
       drumFill: 'k h o h ks h o h k s . s ks s s s',
