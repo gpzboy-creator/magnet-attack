@@ -69,15 +69,18 @@ for (const score of Object.values(STAGE_SCORES)) {
   });
 }
 
-test('dancing: snare on 2 and 4, kick on 1, and the loop is whole bars', () => {
+test('dancing: rim clicks on the bossa clave, kick on 1, and the loop is whole bars', () => {
   const order = [...DANCING_SCORE.intro, ...DANCING_SCORE.loop];
   const events = songEvents(DANCING_SCORE, order);
   const step = 60 / DANCING_SCORE.bpm / 4;
   const inBar = (e: { start: number }) => Math.round(e.start / step) % 16;
   const bars = order.reduce((n, s) => n + DANCING_SCORE.sections[s].chords.length, 0);
-  const snares = events.filter((e) => e.hit === 'snare' && [4, 12].includes(inBar(e)));
+  // Bossa clave (3-3-4-3-3): steps 0, 3, 6, 10 and 13 of every loop bar.
+  const loopEvents = songEvents(DANCING_SCORE, DANCING_SCORE.loop);
+  const loopBars = DANCING_SCORE.loop.reduce((n, s) => n + DANCING_SCORE.sections[s].chords.length, 0);
+  const clave = loopEvents.filter((e) => e.hit === 'snare' && [0, 3, 6, 10, 13].includes(inBar(e)));
   const kicks = events.filter((e) => e.hit === 'kick' && inBar(e) === 0);
-  assert.ok(snares.length >= bars * 2 - 2, 'a snare on (almost) every 2 and 4');
+  assert.ok(clave.length >= loopBars * 5 - 4, 'a rim click on (almost) every clave beat');
   assert.ok(kicks.length >= bars - 1, 'a kick on (almost) every downbeat');
   const barSeconds = (60 / DANCING_SCORE.bpm) * 4;
   assert.ok(Math.abs(orderSeconds(DANCING_SCORE, order) - bars * barSeconds) < 1e-9);
@@ -106,10 +109,21 @@ test('walking bass: root, third, fifth, then a half step below the next chord', 
   assert.deepEqual(walkingBass('C', 'A7'), [36, 40, 43, 44]);
   // Two chords in a bar: root and fifth of the first, root of the second, approach to the next.
   assert.deepEqual(walkingBass('G7 C', 'C'), [43, 50, 36, 35]);
+  // The hurry walks: one bass note per beat, at the hurry's faster tempo.
+  const events = songEvents(DANCING_SCORE, ['hurry']);
+  const step = 60 / DANCING_SCORE.bpm / 4 / (DANCING_SCORE.sections.hurry.tempo ?? 1);
+  const firstBar = events.filter((e) => e.voice === 'bass' && e.start < 16 * step - 1e-9);
+  assert.deepEqual(firstBar.map((e) => e.midi), [36, 40, 43, 44], 'one bass note per beat');
+});
+
+test('bossa bass: a long root on 1 and 3, a short fifth leading into each', () => {
   const events = songEvents(DANCING_SCORE, ['theme']);
   const step = 60 / DANCING_SCORE.bpm / 4;
   const firstBar = events.filter((e) => e.voice === 'bass' && e.start < 16 * step - 1e-9);
-  assert.deepEqual(firstBar.map((e) => e.midi), [36, 40, 43, 44], 'one bass note per beat');
+  assert.deepEqual(firstBar.map((e) => Math.round(e.start / step)), [0, 6, 8, 14]);
+  // Cmaj7: C2 = 36 and its fifth G2 = 43.
+  assert.deepEqual(firstBar.map((e) => e.midi), [36, 43, 36, 43]);
+  assert.ok(firstBar[0].duration > firstBar[1].duration, 'the root rings, the fifth is short');
 });
 
 test('the hurry: a faster, busier version of the theme for the stage\'s last seconds', () => {
@@ -125,11 +139,11 @@ test('the hurry: a faster, busier version of the theme for the stage\'s last sec
   assert.ok(events.some((e) => e.voice === 'arp'), 'the arpeggio comes in');
 });
 
-test('jazz feel: swung off-beat eighths and electric-piano chord stabs without the root', () => {
+test('elevator feel: straight eighths and electric-piano chord stabs without the root', () => {
   const events = songEvents(DANCING_SCORE, ['theme']);
   const step = 60 / DANCING_SCORE.bpm / 4;
   const hatAt2 = events.find((e) => e.hit === 'hat' && e.start > 1.5 * step && e.start < 3 * step)!;
-  assert.ok(Math.abs(hatAt2.start - (2 + (DANCING_SCORE.swing ?? 0)) * step) < 1e-9, 'the "and" is late');
+  assert.ok(Math.abs(hatAt2.start - 2 * step) < 1e-9, 'the "and" is on time (bossa is straight)');
   const firstStab = events.filter((e) => e.voice === 'keys' && e.start < 1e-9).map((e) => e.midi);
   // Cmaj7 rootless in octave 4: E4 G4 B4.
   assert.deepEqual(firstStab, [64, 67, 71]);

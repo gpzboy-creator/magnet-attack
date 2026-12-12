@@ -65,9 +65,10 @@ export interface MusicSection {
   arp: boolean;
   /**
    * `octave` = disco octave bounce on 8ths, `root` = root on every beat, `walk` = a walking bass
-   * in quarters (root, third, fifth, then a half step below the next bar's chord).
+   * in quarters (root, third, fifth, then a half step below the next bar's chord), `bossa` = the
+   * bossa-nova bass (a long root on 1 and 3, a short fifth just before each).
    */
-  bass: 'octave' | 'root' | 'walk';
+  bass: 'octave' | 'root' | 'walk' | 'bossa';
   /**
    * Chord stabs on the `keys` voice: one bar of 16 tokens, `x` = play the chord (rootless, octave 4)
    * on that step, `.` = rest. The jazz "comping" under the melody.
@@ -255,6 +256,10 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
           events.push({ voice: 'bass', start: t, duration: step * 1.7, midi, velocity: 1 });
         } else if (section.bass === 'root' && i % 4 === 0) {
           events.push({ voice: 'bass', start: t, duration: step * 3.5, midi: chord.root - 12, velocity: 1 });
+        } else if (section.bass === 'bossa' && (i === 0 || i === 6 || i === 8 || i === 14)) {
+          // Root on 1 and 3 (long), the fifth on the "and" of 2 and 4 (short), leading into it.
+          const long = i === 0 || i === 8;
+          events.push({ voice: 'bass', start: t, duration: step * (long ? 5.5 : 1.6), midi: chord.root - 12 + (long ? 0 : 7), velocity: 1 });
         } else if (section.bass === 'walk' && i % 4 === 0) {
           events.push({ voice: 'bass', start: t, duration: step * 2.6, midi: walk[i / 4], velocity: 1 });
         }
@@ -291,27 +296,31 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /* ------------------------------------------------------------------ */
 
 /**
- * Lounge-jazz sound set (Shahar 12.12: "something in the style of Theme Hospital" — a light, quirky
- * jazz score for a busy management game; original tunes, only the style is the reference):
- * a vibraphone lead (marimba-like tone with a long ring and a gentle wobble), electric-piano chord
- * stabs, a plucked walking bass, and a high vibraphone arpeggio for the hurry.
+ * Elevator-music sound set (Shahar 12.12: "something in the style of Theme Hospital", then "maybe
+ * elevator music?" — calm muzak while the photographer panics; original tunes, only the style is
+ * the reference): a mellow vibraphone lead (marimba-like tone with a long ring and a gentle
+ * wobble), soft electric-piano chords that ring longer, a round bass, and a high vibraphone
+ * arpeggio for the hurry.
  */
-const LOUNGE_VOICES: SongScore['voices'] = {
-  lead: { wave: 'mallet', gain: 0.8, attack: 0.002, decay: 0.7, sustain: 0, release: 0.3,
-    vibrato: { depthCents: 9, rateHz: 5, delay: 0.08 } },
-  echo: { wave: 'mallet', gain: 0.5, attack: 0.002, decay: 0.5, sustain: 0, release: 0.2 },
-  arp: { wave: 'mallet', gain: 0.14, attack: 0.002, decay: 0.14, sustain: 0, release: 0.06 },
-  keys: { wave: 'triangle', maxHarmonics: 5, unisonCents: 5, gain: 0.11, attack: 0.004, decay: 0.35, sustain: 0.25, release: 0.15 },
-  bass: { wave: 'saw', maxHarmonics: 5, gain: 0.5, attack: 0.004, decay: 0.2, sustain: 0.4, release: 0.06 },
+const ELEVATOR_VOICES: SongScore['voices'] = {
+  lead: { wave: 'mallet', gain: 0.7, attack: 0.003, decay: 0.9, sustain: 0, release: 0.4,
+    vibrato: { depthCents: 10, rateHz: 4.5, delay: 0.08 } },
+  echo: { wave: 'mallet', gain: 0.5, attack: 0.003, decay: 0.6, sustain: 0, release: 0.3 },
+  arp: { wave: 'mallet', gain: 0.12, attack: 0.002, decay: 0.16, sustain: 0, release: 0.06 },
+  keys: { wave: 'triangle', maxHarmonics: 4, unisonCents: 6, gain: 0.1, attack: 0.01, decay: 0.6, sustain: 0.45, release: 0.3 },
+  bass: { wave: 'triangle', maxHarmonics: 7, gain: 0.72, attack: 0.006, decay: 0.25, sustain: 0.55, release: 0.08 },
 };
 
-/** Swung jazz groove (kick on 1 and 3, snare on 2 and 4, hats on the beats and the swung "and"s). */
-const SWING_GROOVE = 'k . h . s . h h k . h . s . h .';
-const SWING_FILL = 'k . h . s . h h k s . s s . s s';
+/**
+ * Bossa-nova groove, the sound of an elevator: a soft kick on the bass notes, a rim click on the
+ * clave rhythm (written `s`, played quietly) and soft eighth hats.
+ */
+const BOSSA_GROOVE = 'ksh . h s h . ks h k . s h k s h .';
+const BOSSA_FILL = 'ksh . h s h . ks h k s . s s s s s';
 const HURRY_GROOVE = 'k h h h s h h h k h h k s h k h';
 const HURRY_FILL = 'k h h h s h h h k s s s s s s s';
-/** Charleston comping (beat 1 and the "and" of 2) and its busier hurry form. */
-const COMP = 'x . . . . . x . . . . . . . . .';
+/** Bossa comping (the chord on the off-beats that push the bar) and its busier hurry form. */
+const COMP = 'x . . x . . x . . . x . . x . .';
 const HURRY_COMP = 'x . . x . . x . x . . x . . x .';
 
 /**
@@ -328,7 +337,7 @@ export const FANFARE = {
 
 /**
  * The game's tune (Shahar 12.12: "one theme for every stage"; v9: "a different melody", Theme
- * Hospital style): a cheeky swung vibraphone line over the jazz circle Cmaj7–Am7–Dm7–G7 — the
+ * Hospital style, v10 played as elevator bossa): a cheeky vibraphone line over the jazz circle Cmaj7–Am7–Dm7–G7 — the
  * same rising figure three times, then a fall through a blue note (E♭ over G7). Every stage
  * arranges these bars in its own tempo and sound, so the whole evening is heard as one game.
  */
@@ -343,24 +352,24 @@ export const GAME_THEME = {
 };
 
 /**
- * Dancing (ריקודים), v9: the photographer's music (brief approved 12.12) in the style Shahar named,
- * Theme Hospital: light swung lounge jazz, 120 BPM, C major, with a new theme melody, vibraphone
- * lead, electric-piano comping and a walking bass. Intro = the fanfare sting; loop = the game
- * theme (8 bars) and a lazy call-and-answer B part (8 bars); hurry = the theme 12% faster with
- * 16th hats, busier comping and an arpeggio, for the stage's last seconds.
+ * Dancing (ריקודים), v10: the photographer's music (brief approved 12.12) as elevator music —
+ * Shahar liked v9's Theme Hospital direction and asked for muzak: a soft bossa nova, 108 BPM,
+ * straight eighths, same game theme on a mellow vibraphone over soft electric piano and a bossa
+ * bass. The calm is the joke while the player rushes; the hurry (theme 12% faster, walking bass,
+ * busy drums and comping, an arpeggio) brings the tension back in a stage's last seconds.
+ * Intro = the wedding-march fanfare sting.
  * Earlier versions are in git history: v1 chiptune (b7d5707), v2 soft Mizrahi (24405d8), v3 soft
  * synth pop (caef824), v4 dance-pop with a drop (eded973), v5 catchier v3 (b1c1474), v6 a theme
  * with the march fanfare (e4a3d3f), v7 v6 in a pixel sound (03f64dd), v8 the photographer's music
- * with a square lead at 150 BPM (ea79201).
+ * with a square lead at 150 BPM (ea79201), v9 swung lounge jazz at 120 BPM (9c8f78e).
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
-  bpm: 120,
-  voices: LOUNGE_VOICES,
-  echo: { delaySteps: 3, gain: 0.12 },
-  drumGain: 0.5,
-  swing: 0.6,
-  drumLevels: { kick: 0.75, snare: 0.7, hat: 0.7, openhat: 0.6 },
+  bpm: 108,
+  voices: ELEVATOR_VOICES,
+  echo: { delaySteps: 3, gain: 0.1 },
+  drumGain: 0.45,
+  drumLevels: { kick: 0.55, snare: 0.32, hat: 0.4, openhat: 0.4 },
   sections: {
     intro: {
       chords: FANFARE.chords,
@@ -380,11 +389,11 @@ export const DANCING_SCORE: SongScore = {
         'F5 . A5 . C6 . E6 - . . F6 . E6 . D6 .',
         'B5 . G5 . D6 . B5 C6 - - - . . . . .',
       ],
-      drums: SWING_GROOVE,
-      drumFill: SWING_FILL,
+      drums: BOSSA_GROOVE,
+      drumFill: BOSSA_FILL,
       comp: COMP,
       arp: false,
-      bass: 'walk',
+      bass: 'bossa',
     },
     answer: {
       chords: ['Fmaj7', 'Em7', 'Dm7', 'G7', 'Fmaj7', 'Em7', 'A7', 'Dm7 G7'],
@@ -398,11 +407,11 @@ export const DANCING_SCORE: SongScore = {
         'C#6 - - B5 A5 . G5 . E5 - - - . . . .',
         'F5 . A5 . C6 . D6 . F6 . E6 . D6 . B5 .',
       ],
-      drums: SWING_GROOVE,
-      drumFill: SWING_FILL,
+      drums: BOSSA_GROOVE,
+      drumFill: BOSSA_FILL,
       comp: COMP,
       arp: false,
-      bass: 'walk',
+      bass: 'bossa',
     },
     hurry: {
       chords: [...GAME_THEME.chords],
