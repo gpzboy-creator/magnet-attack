@@ -6,7 +6,7 @@
  *   node --experimental-strip-types tools/render_music.ts dancing /tmp/dancing.wav
  *   ffmpeg -i /tmp/dancing.wav -b:a 160k /tmp/dancing.mp3   # optional, smaller to send
  *
- * Plays intro → loop once → `ending` (if the score has one), so it is a short, complete preview.
+ * Plays intro → loop once → hurry → `ending` (where the score has them), a short, complete preview.
  */
 import { writeFileSync } from 'node:fs';
 import {
@@ -139,7 +139,7 @@ function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number,
 }
 
 function render(score: SongScore): Float32Array {
-  const order = [...score.intro, ...score.loop, ...(score.sections.ending ? ['ending'] : [])];
+  const order = [...score.intro, ...score.loop, ...(score.hurry ?? []), ...(score.sections.ending ? ['ending'] : [])];
   const seconds = orderSeconds(score, order) + 0.6;
   const out = new Float32Array(Math.ceil(seconds * RATE));
   const noise = makeNoise(7);

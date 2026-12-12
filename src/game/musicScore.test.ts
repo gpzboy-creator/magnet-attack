@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DANCING_SCORE,
+  FANFARE,
   GAME_THEME,
   STAGE_SCORES,
   STEPS_PER_BAR,
@@ -11,6 +12,7 @@ import {
   orderSeconds,
   parseChord,
   songEvents,
+  walkingBass,
   type SongScore,
 } from './musicScore.ts';
 
@@ -67,12 +69,16 @@ for (const score of Object.values(STAGE_SCORES)) {
   });
 }
 
-test('dancing: danceable, a (soft) kick on every beat, loop of whole bars', () => {
-  assert.ok(DANCING_SCORE.bpm >= 120);
-  const order = DANCING_SCORE.loop;
-  const kicks = songEvents(DANCING_SCORE, order).filter((e) => e.hit === 'kick');
+test('dancing: snare on 2 and 4, kick on 1, and the loop is whole bars', () => {
+  const order = [...DANCING_SCORE.intro, ...DANCING_SCORE.loop];
+  const events = songEvents(DANCING_SCORE, order);
+  const step = 60 / DANCING_SCORE.bpm / 4;
+  const inBar = (e: { start: number }) => Math.round(e.start / step) % 16;
   const bars = order.reduce((n, s) => n + DANCING_SCORE.sections[s].chords.length, 0);
-  assert.ok(kicks.length >= bars * 4 - 2, 'a kick on (almost) every beat');
+  const snares = events.filter((e) => e.hit === 'snare' && [4, 12].includes(inBar(e)));
+  const kicks = events.filter((e) => e.hit === 'kick' && inBar(e) === 0);
+  assert.ok(snares.length >= bars * 2 - 2, 'a snare on (almost) every 2 and 4');
+  assert.ok(kicks.length >= bars - 1, 'a kick on (almost) every downbeat');
   const barSeconds = (60 / DANCING_SCORE.bpm) * 4;
   assert.ok(Math.abs(orderSeconds(DANCING_SCORE, order) - bars * barSeconds) < 1e-9);
 });
@@ -95,25 +101,42 @@ test('a held lead note (`-`) extends the note and the echo follows it', () => {
   assert.ok(echo.velocity < 1);
 });
 
-test('dancing: the bounce — open hats on the off-beats and an octave-jumping bass', () => {
-  const events = songEvents(DANCING_SCORE, ['verse']);
+test('walking bass: root, third, fifth, then a half step below the next chord', () => {
+  // C3 = 48, the bass plays an octave down; the next chord A7 has its root on A2 = 45.
+  assert.deepEqual(walkingBass('C', 'A7'), [36, 40, 43, 44]);
+  // Two chords in a bar: root and fifth of the first, root of the second, approach to the next.
+  assert.deepEqual(walkingBass('G7 C', 'C'), [43, 50, 36, 35]);
+  const events = songEvents(DANCING_SCORE, ['theme']);
   const step = 60 / DANCING_SCORE.bpm / 4;
-  const firstBar = (e: { start: number }) => e.start < 16 * step - 1e-9;
-  const openHats = events.filter((e) => e.hit === 'openhat' && firstBar(e)).map((e) => Math.round(e.start / step));
-  assert.deepEqual(openHats, [2, 6, 10, 14]);
-  const bass = events.filter((e) => e.voice === 'bass' && firstBar(e)).map((e) => e.midi!);
-  assert.equal(bass[1] - bass[0], 12, 'bass jumps an octave on the off-beat');
+  const firstBar = events.filter((e) => e.voice === 'bass' && e.start < 16 * step - 1e-9);
+  assert.deepEqual(firstBar.map((e) => e.midi), [36, 40, 43, 44], 'one bass note per beat');
 });
 
-test('the game theme: opens with the wedding-march fanfare, and every stage tune carries it', () => {
+test('the hurry: a faster, busier version of the theme for the stage\'s last seconds', () => {
+  const hurry = DANCING_SCORE.sections.hurry;
+  assert.ok((hurry.tempo ?? 1) > 1, 'faster than the loop');
+  const bars = hurry.chords.length;
+  const loopBarSeconds = (60 / DANCING_SCORE.bpm) * 4;
+  assert.ok(orderSeconds(DANCING_SCORE, ['hurry']) < bars * loopBarSeconds);
+  const events = songEvents(DANCING_SCORE, ['hurry']);
+  const hats = events.filter((e) => e.hit === 'hat').length;
+  const loopHats = songEvents(DANCING_SCORE, ['theme']).filter((e) => e.hit === 'hat').length;
+  assert.ok(hats / bars > loopHats / DANCING_SCORE.sections.theme.chords.length, 'busier hats');
+  assert.ok(events.some((e) => e.voice === 'arp'), 'the arpeggio comes in');
+});
+
+test('every stage: opens with the wedding-march fanfare, carries the game theme, has a hurry', () => {
   // Fanfare rhythm: three short notes and a long one, all on one pitch.
-  const first = barTokens(GAME_THEME.lead[0]).slice(0, 8);
+  const first = barTokens(FANFARE.lead[0]).slice(0, 8);
   assert.deepEqual(first.slice(1, 4), [first[0], first[0], first[0]]);
   assert.deepEqual(first.slice(4, 7), ['-', '-', '-']);
   for (const score of Object.values(STAGE_SCORES)) {
+    const intro = score.sections[score.intro[0]];
+    assert.deepEqual(intro.lead, FANFARE.lead, `${score.id}: the intro is the fanfare`);
     const bars = Object.values(score.sections).flatMap((s) => s.lead ?? []);
     for (const themeBar of GAME_THEME.lead) {
       assert.ok(bars.includes(themeBar), `${score.id}: plays the theme bar "${themeBar}"`);
     }
+    assert.ok(score.hurry && score.hurry.length > 0, `${score.id}: has a hurry for the last seconds`);
   }
 });

@@ -59,8 +59,13 @@ export interface MusicSection {
   drumFill?: string;
   /** Fast chord arpeggio (16ths) under the lead. */
   arp: boolean;
-  /** `octave` = disco octave bounce on 8ths, `root` = root on every beat. */
-  bass: 'octave' | 'root';
+  /**
+   * `octave` = disco octave bounce on 8ths, `root` = root on every beat, `walk` = a walking bass
+   * in quarters (root, third, fifth, then a half step below the next bar's chord).
+   */
+  bass: 'octave' | 'root' | 'walk';
+  /** Tempo multiplier for this section (default 1), e.g. 1.12 for the hurry at the end of a stage. */
+  tempo?: number;
 }
 
 export interface SongScore {
@@ -71,6 +76,8 @@ export interface SongScore {
   intro: string[];
   /** Then repeated for as long as the stage lasts. */
   loop: string[];
+  /** Played instead of `loop` in the stage's last seconds (faster, busier: the clock is running out). */
+  hurry?: string[];
   voices: Record<Exclude<VoiceId, 'drums'>, ToneVoice>;
   /** Fake chiptune echo: a quieter copy of the lead, `delaySteps` sixteenths later. */
   echo: { delaySteps: number; gain: number };
@@ -135,10 +142,17 @@ export function sectionBars(section: MusicSection): number {
   return section.chords.length;
 }
 
+/** Seconds per sixteenth-note inside one section (its own tempo multiplier). */
+function sectionStep(score: SongScore, section: MusicSection): number {
+  return stepSeconds(score) / (section.tempo ?? 1);
+}
+
 /** Total length in seconds of a list of section names. */
 export function orderSeconds(score: SongScore, order: string[]): number {
-  const bars = order.reduce((n, name) => n + sectionBars(score.sections[name]), 0);
-  return bars * STEPS_PER_BAR * stepSeconds(score);
+  return order.reduce((t, name) => {
+    const section = score.sections[name];
+    return t + sectionBars(section) * STEPS_PER_BAR * sectionStep(score, section);
+  }, 0);
 }
 
 /** The chord sounding at a given step of a bar (handles `"F G"` half-bar chords). */
@@ -149,13 +163,28 @@ function chordAt(barChords: string, step: number): { root: number; intervals: nu
 }
 
 /**
+ * Four quarter notes of a walking bass for one bar (octave 2): root, third, fifth and a half step
+ * below the next bar's root. A two-chord bar (`"G7 C"`) walks root, fifth of the first chord, then
+ * the second chord's root and the approach note.
+ */
+export function walkingBass(barChords: string, nextBarChords: string): number[] {
+  const parts = barChords.trim().split(/\s+/).map((c) => parseChord(c) ?? { root: 48, intervals: [0, 4, 7] });
+  const next = parseChord(nextBarChords.trim().split(/\s+/)[0]) ?? parts[0];
+  const approach = next.root - 12 - 1;
+  const [a, b] = parts;
+  const notes = b
+    ? [a.root, a.root + 7, b.root, approach]
+    : [a.root, a.root + a.intervals[1], a.root + 7, approach];
+  return notes.map((n, i) => (i === 3 ? n : n - 12));
+}
+
+/**
  * Turns the score, played in `order` (section names), into timed events. Pure and deterministic:
  * the in-game player and the offline renderer both start from this list.
  */
 export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
-  const step = stepSeconds(score);
   const events: NoteEvent[] = [];
-  let barIndex = 0;
+  let barTime = 0;
   let open: NoteEvent | null = null; // the lead note a `-` would extend
   const closeLead = () => {
     if (open) events.push(open);
@@ -164,15 +193,16 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 
   for (const name of order) {
     const section = score.sections[name];
-    for (let b = 0; b < section.chords.length; b++, barIndex++) {
-      const barStart = barIndex * STEPS_PER_BAR;
+    const step = sectionStep(score, section);
+    for (let b = 0; b < section.chords.length; b++, barTime += STEPS_PER_BAR * step) {
+      const at = (i: number) => barTime + i * step;
       const chords = section.chords[b];
 
       // Lead.
       const lead = section.lead?.[b];
       if (lead) {
         barTokens(lead).forEach((tok, i) => {
-          const t = (barStart + i) * step;
+          const t = at(i);
           if (tok === '-') {
             if (open) open.duration += step;
           } else if (tok === '.') {
@@ -195,20 +225,23 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
           const hit = DRUM_CHARS[ch];
           if (hit) {
             const velocity = score.drumLevels?.[hit] ?? 1;
-            events.push({ voice: 'drums', start: (barStart + i) * step, duration: step, hit, velocity });
+            events.push({ voice: 'drums', start: at(i), duration: step, hit, velocity });
           }
         }
       });
 
       // Bass and arpeggio from the chords.
+      const walk = section.bass === 'walk' ? walkingBass(chords, section.chords[b + 1] ?? section.chords[0]) : [];
       for (let i = 0; i < STEPS_PER_BAR; i++) {
         const chord = chordAt(chords, i);
-        const t = (barStart + i) * step;
+        const t = at(i);
         if (section.bass === 'octave' && i % 2 === 0) {
           const midi = chord.root - 12 + (i % 4 === 2 ? 12 : 0);
           events.push({ voice: 'bass', start: t, duration: step * 1.7, midi, velocity: 1 });
         } else if (section.bass === 'root' && i % 4 === 0) {
           events.push({ voice: 'bass', start: t, duration: step * 3.5, midi: chord.root - 12, velocity: 1 });
+        } else if (section.bass === 'walk' && i % 4 === 0) {
+          events.push({ voice: 'bass', start: t, duration: step * 2.6, midi: walk[i / 4], velocity: 1 });
         }
         if (section.arp) {
           const tones = [...chord.intervals, 12];
@@ -222,7 +255,7 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 
   // Echo: a quieter copy of every lead note, a few sixteenths later (cut at the order's end).
   const end = orderSeconds(score, order);
-  const delay = score.echo.delaySteps * step;
+  const delay = score.echo.delaySteps * stepSeconds(score);
   for (const e of events.filter((ev) => ev.voice === 'lead')) {
     if (e.start + delay < end) {
       events.push({ ...e, voice: 'echo', start: e.start + delay, velocity: score.echo.gain });
@@ -237,111 +270,128 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /* ------------------------------------------------------------------ */
 
 /**
- * Pixel-pop sound set (Shahar 12.12, after "softer" and "less chiptune": "a pixel-game sound"):
- * a retro 25% pulse lead like an 8-bit console, but with its top harmonics cut and a slight
- * detune so it is not harsh; a square echo, a thin 12.5% pulse arpeggio, and the v5 saw bass
- * (a few harmonics, so phone speakers carry it).
+ * Playful sound set (12.12, Shahar approved the brief "the photographer racing the clock: playful
+ * and cheeky, tension rising at the end, the wedding as a hint"): a short plucked square lead
+ * (staccato, like a toy clarinet), a plucked walking bass, and a thin pulse arpeggio that only
+ * comes in for the hurry.
  */
-const PIXEL_POP_VOICES: SongScore['voices'] = {
-  lead: { wave: 'pulse', duty: 0.25, maxHarmonics: 24, unisonCents: 3, gain: 0.6, attack: 0.005, decay: 0.12, sustain: 0.65, release: 0.08,
-    vibrato: { depthCents: 14, rateHz: 6, delay: 0.2 } },
-  echo: { wave: 'pulse', duty: 0.5, maxHarmonics: 12, gain: 0.45, attack: 0.005, decay: 0.12, sustain: 0.6, release: 0.08 },
-  arp: { wave: 'pulse', duty: 0.125, maxHarmonics: 20, gain: 0.11, attack: 0.002, decay: 0.07, sustain: 0.2, release: 0.03 },
-  bass: { wave: 'saw', maxHarmonics: 6, gain: 0.3, attack: 0.004, decay: 0.08, sustain: 0.75, release: 0.04 },
+const PLAYFUL_VOICES: SongScore['voices'] = {
+  lead: { wave: 'pulse', duty: 0.5, maxHarmonics: 9, gain: 0.62, attack: 0.003, decay: 0.13, sustain: 0.08, release: 0.06,
+    vibrato: { depthCents: 10, rateHz: 6, delay: 0.3 } },
+  echo: { wave: 'pulse', duty: 0.5, maxHarmonics: 6, gain: 0.5, attack: 0.003, decay: 0.12, sustain: 0.05, release: 0.05 },
+  arp: { wave: 'pulse', duty: 0.25, maxHarmonics: 12, gain: 0.09, attack: 0.002, decay: 0.06, sustain: 0.15, release: 0.03 },
+  bass: { wave: 'saw', maxHarmonics: 6, gain: 0.34, attack: 0.004, decay: 0.16, sustain: 0.45, release: 0.05 },
 };
 
-/** Pop dance groove: kick on every beat, snare on 2 and 4, open hats on the off-beats (the bounce). */
-const POP_BOUNCE = 'k . o . ks . o h k . o . ks . o h';
-const POP_BOUNCE_DRIVE = 'k h o h ks h o h k h o h ks h o k';
+/** Light, bouncy groove (kick on 1 and the "and" of 3, snare on 2 and 4) and its busy hurry form. */
+const SNEAKY_GROOVE = 'k . h . s . h . k . h k s . h .';
+const SNEAKY_FILL = 'k . h . s . h . k s . s s s s s';
+const HURRY_GROOVE = 'k h h h s h h h k h h k s h k h';
+const HURRY_FILL = 'k h h h s h h h k s s s s s s s';
 
 /**
- * The game's tune (Shahar 12.12: "one theme for every stage" + "a hint of the wedding march").
- * It opens with the wedding-march fanfare rhythm — three quick notes and a long one on the same
- * pitch, as in Mendelssohn's Wedding March (1842, public domain) — then answers with an original
- * line. Every stage arranges these bars in its own tempo and sound, so the whole evening is heard
- * as one game. Chords: one per bar, G major.
+ * The wedding hint: the fanfare rhythm of Mendelssohn's Wedding March (1842, public domain) —
+ * three quick notes and a long one on one pitch. Every stage opens with it as a short sting.
  */
-export const GAME_THEME = {
-  chords: ['G', 'C', 'D', 'G'],
+export const FANFARE = {
+  chords: ['C', 'G7'],
   lead: [
-    'D6 D6 D6 D6 - - - . B5 - D6 - G6 - - -',
-    'E6 - - D6 C6 - B5 - C6 - E6 - G6 - - -',
-    'F#6 - - E6 D6 - C6 - B5 - A5 - D6 - - -',
-    'B5 - - A5 G5 - - - . . . . . . . .',
+    'G5 G5 G5 G5 - - - . G5 G5 G5 G5 - - - .',
+    'G5 G5 G5 G5 . G5 G5 G5 G5 . G5 G5 G5 G5 . .',
   ],
 };
 
-/** The fanfare alone (the intro of a stage, and the tag that leads back into the theme). */
-const FANFARE = [
-  'D6 D6 D6 D6 - - - . D6 D6 D6 D6 - - - .',
-  'D6 D6 D6 D6 . D6 D6 D6 D6 . D6 D6 D6 D6 . .',
-];
+/**
+ * The game's tune (Shahar 12.12: "one theme for every stage"): a cheeky staccato line over a
+ * C–A7–Dm–G7 circle, one rhythm in every bar. Every stage arranges these bars in its own tempo
+ * and sound, so the whole evening is heard as one game.
+ */
+export const GAME_THEME = {
+  chords: ['C', 'A7', 'Dm', 'G7'],
+  lead: [
+    'G5 . C6 . E6 . D6 C6 . . G5 . A5 . G5 .',
+    'C#6 . E6 . G6 . F6 E6 . . A5 . C#6 . E6 .',
+    'F6 . E6 . D6 . C6 A5 . . D6 . F6 . A6 .',
+    'G6 . F6 . D6 . B5 G5 . . F5 . D5 . . .',
+  ],
+};
 
 /**
- * Dancing (ריקודים), v7: the game's tune as dance-floor pop in the pixel-pop sound (v6 had the v3
- * soft synth; Shahar asked for a pixel-game sound), v5's stronger bass and drums, 136 BPM. Intro = the fanfare; verse = the fanfare rhythm on chord
- * tones; hook = the game theme, then an answer that ends on the fanfare again.
- * Earlier versions are in git history: v1 C-major chiptune (b7d5707), v2 soft Mizrahi (24405d8),
- * v3 soft-synth pop (caef824), v4 dance-pop with a drop (eded973), v5 catchier v3 (b1c1474),
- * v6 the game theme in the soft-synth sound (e4a3d3f).
+ * Dancing (ריקודים), v8: the photographer's music, not the DJ's (Shahar: v1–v7 "not connected to
+ * the game"; brief approved 12.12). 150 BPM, C major. Intro = the fanfare sting; loop = the game
+ * theme (8 bars) and a call-and-answer B part (8 bars) over a walking bass; hurry = the theme 12%
+ * faster with 16th hats and an arpeggio, for the stage's last seconds.
+ * Earlier versions are in git history: v1 chiptune (b7d5707), v2 soft Mizrahi (24405d8), v3 soft
+ * synth pop (caef824), v4 dance-pop with a drop (eded973), v5 catchier v3 (b1c1474), v6 a theme
+ * with the march fanfare (e4a3d3f), v7 v6 in a pixel sound (03f64dd).
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
-  bpm: 136,
-  voices: PIXEL_POP_VOICES,
-  echo: { delaySteps: 3, gain: 0.22 },
-  drumGain: 0.62,
-  drumLevels: { kick: 1, snare: 0.95, hat: 0.5, openhat: 0.6 },
+  bpm: 150,
+  voices: PLAYFUL_VOICES,
+  echo: { delaySteps: 3, gain: 0.14 },
+  drumGain: 0.55,
+  drumLevels: { kick: 1, snare: 0.85, hat: 0.6, openhat: 0.6 },
   sections: {
     intro: {
-      chords: ['G', 'D'],
-      lead: FANFARE,
-      drums: POP_BOUNCE,
-      drumFill: 'k . o . ks . o . k s . s ks s s s',
-      arp: true,
-      bass: 'octave',
+      chords: FANFARE.chords,
+      lead: FANFARE.lead,
+      drums: 'k . . . s . . . k . . . s . . .',
+      drumFill: 'k . . . s . . . k s . s s s s s',
+      arp: false,
+      bass: 'root',
     },
-    verse: {
-      chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C D'],
-      lead: [
-        'G5 G5 G5 B5 - - - . A5 A5 A5 G5 - - - .',
-        'F#5 F#5 F#5 A5 - - - . D6 - - . A5 - - .',
-        'G5 G5 G5 B5 - - - . E6 - D6 - B5 - - .',
-        'C6 - B5 - A5 - G5 - E5 - - - . . . .',
-        'G5 G5 G5 B5 - - - . A5 A5 A5 G5 - - - .',
-        'F#5 F#5 F#5 A5 - - - . D6 - - . A5 - - .',
-        'G5 G5 G5 B5 - - - . E6 - D6 - B5 - - .',
-        'A5 - . B5 - . C6 - . D6 D6 D6 D6 - - -',
-      ],
-      drums: POP_BOUNCE,
-      drumFill: 'k . o . ks . o . k s . s ks s s s',
-      arp: true,
-      bass: 'octave',
-    },
-    hook: {
-      chords: [...GAME_THEME.chords, 'G', 'Em', 'C D', 'G'],
+    theme: {
+      chords: [...GAME_THEME.chords, 'C', 'A7', 'Dm', 'G7 C'],
       lead: [
         ...GAME_THEME.lead,
         GAME_THEME.lead[0],
-        'E6 - - D6 B5 - G5 - B5 - E6 - G6 - - -',
-        'E6 - - D6 C6 - B5 - A5 - B5 - C6 - D6 -',
-        'G6 - - - - - - . D6 D6 D6 D6 - - - .',
+        GAME_THEME.lead[1],
+        'F6 . E6 . D6 . F6 A6 . . G6 . F6 . E6 .',
+        'D6 . B5 . G5 . B5 C6 . . . . . . . .',
       ],
-      drums: POP_BOUNCE_DRIVE,
-      drumFill: 'k h o h ks h o h k s . s ks s s s',
+      drums: SNEAKY_GROOVE,
+      drumFill: SNEAKY_FILL,
+      arp: false,
+      bass: 'walk',
+    },
+    answer: {
+      chords: ['F', 'C', 'F', 'G7', 'F', 'C', 'D7', 'G7'],
+      lead: [
+        'A5 . . A5 . . C6 . . . F5 . A5 . C6 .',
+        'G5 . . G5 . . E6 . . . C6 . G5 . E5 .',
+        'A5 . . A5 . . C6 . . . F6 . E6 . D6 .',
+        'D6 . . B5 . . G5 . . . F6 . E6 . D6 .',
+        'A5 . . A5 . . C6 . . . F5 . A5 . C6 .',
+        'G5 . . G5 . . E6 . . . C6 . G5 . E5 .',
+        'F#5 . . A5 . . D6 . . . F#6 . A6 . F#6 .',
+        'G6 . F6 . D6 . B5 . G5 . F5 . D5 . B4 .',
+      ],
+      drums: SNEAKY_GROOVE,
+      drumFill: SNEAKY_FILL,
+      arp: false,
+      bass: 'walk',
+    },
+    hurry: {
+      chords: [...GAME_THEME.chords],
+      lead: [...GAME_THEME.lead],
+      drums: HURRY_GROOVE,
+      drumFill: HURRY_FILL,
       arp: true,
-      bass: 'octave',
+      bass: 'walk',
+      tempo: 1.12,
     },
     ending: {
-      chords: ['G'],
-      lead: ['G5 - - - - - - - - - - - - - - -'],
-      drums: 'ko . . . . . . . . . . . . . . .',
+      chords: ['C'],
+      lead: ['G5 . E5 . C5 . . . C6 . . . . . . .'],
+      drums: 'k . . . . . . . ks . . . . . . .',
       arp: false,
       bass: 'root',
     },
   },
   intro: ['intro'],
-  loop: ['verse', 'hook'],
+  loop: ['theme', 'answer'],
+  hurry: ['hurry', 'hurry'],
 };
 
 /** Every stage tune written so far (more stages after Shahar approves the dancing tune). */
