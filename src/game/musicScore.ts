@@ -19,12 +19,16 @@
 
 export const STEPS_PER_BAR = 16;
 
-export type VoiceId = 'lead' | 'echo' | 'arp' | 'bass' | 'drums';
+export type VoiceId = 'lead' | 'echo' | 'arp' | 'keys' | 'bass' | 'drums';
 export type DrumHit = 'kick' | 'snare' | 'hat' | 'openhat';
-export type Waveform = 'pulse' | 'triangle' | 'saw';
+export type Waveform = 'pulse' | 'triangle' | 'saw' | 'mallet';
 
 /** How one melodic voice sounds. Both players build the same tone from these numbers. */
 export interface ToneVoice {
+  /**
+   * `mallet` = a marimba-like tone: the fundamental plus a quieter partial two octaves up (4×) and a
+   * faint 10th — the same few sine coefficients become the in-game PeriodicWave.
+   */
   wave: Waveform;
   /** Pulse width for `pulse` (0.125 thin, 0.25 classic, 0.5 square). */
   duty?: number;
@@ -64,6 +68,11 @@ export interface MusicSection {
    * in quarters (root, third, fifth, then a half step below the next bar's chord).
    */
   bass: 'octave' | 'root' | 'walk';
+  /**
+   * Chord stabs on the `keys` voice: one bar of 16 tokens, `x` = play the chord (rootless, octave 4)
+   * on that step, `.` = rest. The jazz "comping" under the melody.
+   */
+  comp?: string;
   /** Tempo multiplier for this section (default 1), e.g. 1.12 for the hurry at the end of a stage. */
   tempo?: number;
 }
@@ -82,6 +91,11 @@ export interface SongScore {
   /** Fake chiptune echo: a quieter copy of the lead, `delaySteps` sixteenths later. */
   echo: { delaySteps: number; gain: number };
   drumGain: number;
+  /**
+   * Swing: every off-beat eighth (steps 2, 6, 10, 14) is played this many sixteenths late
+   * (0 = straight, ~0.67 = triplet swing, as in jazz).
+   */
+  swing?: number;
   /** Per-drum level (default 1), e.g. a soft kick under the darbuka. */
   drumLevels?: Partial<Record<DrumHit, number>>;
 }
@@ -195,7 +209,8 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
     const section = score.sections[name];
     const step = sectionStep(score, section);
     for (let b = 0; b < section.chords.length; b++, barTime += STEPS_PER_BAR * step) {
-      const at = (i: number) => barTime + i * step;
+      const swing = (score.swing ?? 0) * step;
+      const at = (i: number) => barTime + i * step + (i % 4 === 2 ? swing : 0);
       const chords = section.chords[b];
 
       // Lead.
@@ -243,6 +258,12 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
         } else if (section.bass === 'walk' && i % 4 === 0) {
           events.push({ voice: 'bass', start: t, duration: step * 2.6, midi: walk[i / 4], velocity: 1 });
         }
+        if (section.comp && barTokens(section.comp)[i] === 'x') {
+          const voicing = chord.intervals.length > 3 ? chord.intervals.slice(1) : chord.intervals;
+          for (const interval of voicing) {
+            events.push({ voice: 'keys', start: t, duration: step * 2.5, midi: chord.root + 12 + interval, velocity: 1 });
+          }
+        }
         if (section.arp) {
           const tones = [...chord.intervals, 12];
           const midi = chord.root + 24 + tones[i % tones.length];
@@ -270,24 +291,28 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /* ------------------------------------------------------------------ */
 
 /**
- * Playful sound set (12.12, Shahar approved the brief "the photographer racing the clock: playful
- * and cheeky, tension rising at the end, the wedding as a hint"): a short plucked square lead
- * (staccato, like a toy clarinet), a plucked walking bass, and a thin pulse arpeggio that only
- * comes in for the hurry.
+ * Lounge-jazz sound set (Shahar 12.12: "something in the style of Theme Hospital" — a light, quirky
+ * jazz score for a busy management game; original tunes, only the style is the reference):
+ * a vibraphone lead (marimba-like tone with a long ring and a gentle wobble), electric-piano chord
+ * stabs, a plucked walking bass, and a high vibraphone arpeggio for the hurry.
  */
-const PLAYFUL_VOICES: SongScore['voices'] = {
-  lead: { wave: 'pulse', duty: 0.5, maxHarmonics: 9, gain: 0.62, attack: 0.003, decay: 0.13, sustain: 0.08, release: 0.06,
-    vibrato: { depthCents: 10, rateHz: 6, delay: 0.3 } },
-  echo: { wave: 'pulse', duty: 0.5, maxHarmonics: 6, gain: 0.5, attack: 0.003, decay: 0.12, sustain: 0.05, release: 0.05 },
-  arp: { wave: 'pulse', duty: 0.25, maxHarmonics: 12, gain: 0.09, attack: 0.002, decay: 0.06, sustain: 0.15, release: 0.03 },
-  bass: { wave: 'saw', maxHarmonics: 6, gain: 0.34, attack: 0.004, decay: 0.16, sustain: 0.45, release: 0.05 },
+const LOUNGE_VOICES: SongScore['voices'] = {
+  lead: { wave: 'mallet', gain: 0.8, attack: 0.002, decay: 0.7, sustain: 0, release: 0.3,
+    vibrato: { depthCents: 9, rateHz: 5, delay: 0.08 } },
+  echo: { wave: 'mallet', gain: 0.5, attack: 0.002, decay: 0.5, sustain: 0, release: 0.2 },
+  arp: { wave: 'mallet', gain: 0.14, attack: 0.002, decay: 0.14, sustain: 0, release: 0.06 },
+  keys: { wave: 'triangle', maxHarmonics: 5, unisonCents: 5, gain: 0.11, attack: 0.004, decay: 0.35, sustain: 0.25, release: 0.15 },
+  bass: { wave: 'saw', maxHarmonics: 5, gain: 0.5, attack: 0.004, decay: 0.2, sustain: 0.4, release: 0.06 },
 };
 
-/** Light, bouncy groove (kick on 1 and the "and" of 3, snare on 2 and 4) and its busy hurry form. */
-const SNEAKY_GROOVE = 'k . h . s . h . k . h k s . h .';
-const SNEAKY_FILL = 'k . h . s . h . k s . s s s s s';
+/** Swung jazz groove (kick on 1 and 3, snare on 2 and 4, hats on the beats and the swung "and"s). */
+const SWING_GROOVE = 'k . h . s . h h k . h . s . h .';
+const SWING_FILL = 'k . h . s . h h k s . s s . s s';
 const HURRY_GROOVE = 'k h h h s h h h k h h k s h k h';
 const HURRY_FILL = 'k h h h s h h h k s s s s s s s';
+/** Charleston comping (beat 1 and the "and" of 2) and its busier hurry form. */
+const COMP = 'x . . . . . x . . . . . . . . .';
+const HURRY_COMP = 'x . . x . . x . x . . x . . x .';
 
 /**
  * The wedding hint: the fanfare rhythm of Mendelssohn's Wedding March (1842, public domain) —
@@ -302,73 +327,80 @@ export const FANFARE = {
 };
 
 /**
- * The game's tune (Shahar 12.12: "one theme for every stage"): a cheeky staccato line over a
- * C–A7–Dm–G7 circle, one rhythm in every bar. Every stage arranges these bars in its own tempo
- * and sound, so the whole evening is heard as one game.
+ * The game's tune (Shahar 12.12: "one theme for every stage"; v9: "a different melody", Theme
+ * Hospital style): a cheeky swung vibraphone line over the jazz circle Cmaj7–Am7–Dm7–G7 — the
+ * same rising figure three times, then a fall through a blue note (E♭ over G7). Every stage
+ * arranges these bars in its own tempo and sound, so the whole evening is heard as one game.
  */
 export const GAME_THEME = {
-  chords: ['C', 'A7', 'Dm', 'G7'],
+  chords: ['Cmaj7', 'Am7', 'Dm7', 'G7'],
   lead: [
-    'G5 . C6 . E6 . D6 C6 . . G5 . A5 . G5 .',
-    'C#6 . E6 . G6 . F6 E6 . . A5 . C#6 . E6 .',
-    'F6 . E6 . D6 . C6 A5 . . D6 . F6 . A6 .',
-    'G6 . F6 . D6 . B5 G5 . . F5 . D5 . . .',
+    'G5 . A5 . B5 . D6 - . . B5 . A5 . G5 .',
+    'E5 . G5 . A5 . C6 - . . A5 . G5 . E5 .',
+    'F5 . A5 . C6 . E6 - . . D6 . C6 . A5 .',
+    'B5 . D6 . F6 . Eb6 - D6 . B5 . G5 - - .',
   ],
 };
 
 /**
- * Dancing (ריקודים), v8: the photographer's music, not the DJ's (Shahar: v1–v7 "not connected to
- * the game"; brief approved 12.12). 150 BPM, C major. Intro = the fanfare sting; loop = the game
- * theme (8 bars) and a call-and-answer B part (8 bars) over a walking bass; hurry = the theme 12%
- * faster with 16th hats and an arpeggio, for the stage's last seconds.
+ * Dancing (ריקודים), v9: the photographer's music (brief approved 12.12) in the style Shahar named,
+ * Theme Hospital: light swung lounge jazz, 120 BPM, C major, with a new theme melody, vibraphone
+ * lead, electric-piano comping and a walking bass. Intro = the fanfare sting; loop = the game
+ * theme (8 bars) and a lazy call-and-answer B part (8 bars); hurry = the theme 12% faster with
+ * 16th hats, busier comping and an arpeggio, for the stage's last seconds.
  * Earlier versions are in git history: v1 chiptune (b7d5707), v2 soft Mizrahi (24405d8), v3 soft
  * synth pop (caef824), v4 dance-pop with a drop (eded973), v5 catchier v3 (b1c1474), v6 a theme
- * with the march fanfare (e4a3d3f), v7 v6 in a pixel sound (03f64dd).
+ * with the march fanfare (e4a3d3f), v7 v6 in a pixel sound (03f64dd), v8 the photographer's music
+ * with a square lead at 150 BPM (ea79201).
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
-  bpm: 150,
-  voices: PLAYFUL_VOICES,
-  echo: { delaySteps: 3, gain: 0.14 },
-  drumGain: 0.55,
-  drumLevels: { kick: 1, snare: 0.85, hat: 0.6, openhat: 0.6 },
+  bpm: 120,
+  voices: LOUNGE_VOICES,
+  echo: { delaySteps: 3, gain: 0.12 },
+  drumGain: 0.5,
+  swing: 0.6,
+  drumLevels: { kick: 0.75, snare: 0.7, hat: 0.7, openhat: 0.6 },
   sections: {
     intro: {
       chords: FANFARE.chords,
       lead: FANFARE.lead,
       drums: 'k . . . s . . . k . . . s . . .',
       drumFill: 'k . . . s . . . k s . s s s s s',
+      comp: 'x . . . . . . . x . . . . . . .',
       arp: false,
       bass: 'root',
     },
     theme: {
-      chords: [...GAME_THEME.chords, 'C', 'A7', 'Dm', 'G7 C'],
+      chords: [...GAME_THEME.chords, 'Cmaj7', 'Am7', 'Dm7', 'G7 Cmaj7'],
       lead: [
         ...GAME_THEME.lead,
         GAME_THEME.lead[0],
         GAME_THEME.lead[1],
-        'F6 . E6 . D6 . F6 A6 . . G6 . F6 . E6 .',
-        'D6 . B5 . G5 . B5 C6 . . . . . . . .',
+        'F5 . A5 . C6 . E6 - . . F6 . E6 . D6 .',
+        'B5 . G5 . D6 . B5 C6 - - - . . . . .',
       ],
-      drums: SNEAKY_GROOVE,
-      drumFill: SNEAKY_FILL,
+      drums: SWING_GROOVE,
+      drumFill: SWING_FILL,
+      comp: COMP,
       arp: false,
       bass: 'walk',
     },
     answer: {
-      chords: ['F', 'C', 'F', 'G7', 'F', 'C', 'D7', 'G7'],
+      chords: ['Fmaj7', 'Em7', 'Dm7', 'G7', 'Fmaj7', 'Em7', 'A7', 'Dm7 G7'],
       lead: [
-        'A5 . . A5 . . C6 . . . F5 . A5 . C6 .',
-        'G5 . . G5 . . E6 . . . C6 . G5 . E5 .',
-        'A5 . . A5 . . C6 . . . F6 . E6 . D6 .',
-        'D6 . . B5 . . G5 . . . F6 . E6 . D6 .',
-        'A5 . . A5 . . C6 . . . F5 . A5 . C6 .',
-        'G5 . . G5 . . E6 . . . C6 . G5 . E5 .',
-        'F#5 . . A5 . . D6 . . . F#6 . A6 . F#6 .',
-        'G6 . F6 . D6 . B5 . G5 . F5 . D5 . B4 .',
+        'A5 - - G5 A5 . C6 . E6 - - - . . . .',
+        'G5 - - F#5 G5 . B5 . D6 - - - . . . .',
+        'F5 - - E5 F5 . A5 . C6 - - - B5 . A5 .',
+        'G5 . F5 . D5 . B4 . D5 . F5 . G5 . B5 .',
+        'A5 - - G5 A5 . C6 . E6 - - - . . . .',
+        'G5 - - F#5 G5 . B5 . D6 - - - . . . .',
+        'C#6 - - B5 A5 . G5 . E5 - - - . . . .',
+        'F5 . A5 . C6 . D6 . F6 . E6 . D6 . B5 .',
       ],
-      drums: SNEAKY_GROOVE,
-      drumFill: SNEAKY_FILL,
+      drums: SWING_GROOVE,
+      drumFill: SWING_FILL,
+      comp: COMP,
       arp: false,
       bass: 'walk',
     },
@@ -377,14 +409,16 @@ export const DANCING_SCORE: SongScore = {
       lead: [...GAME_THEME.lead],
       drums: HURRY_GROOVE,
       drumFill: HURRY_FILL,
+      comp: HURRY_COMP,
       arp: true,
       bass: 'walk',
       tempo: 1.12,
     },
     ending: {
-      chords: ['C'],
-      lead: ['G5 . E5 . C5 . . . C6 . . . . . . .'],
+      chords: ['Cmaj7'],
+      lead: ['G5 . E5 . C5 . . . C6 - - - - - - -'],
       drums: 'k . . . . . . . ks . . . . . . .',
+      comp: 'x . . . . . . . x . . . . . . .',
       arp: false,
       bass: 'root',
     },

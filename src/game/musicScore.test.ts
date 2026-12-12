@@ -125,6 +125,16 @@ test('the hurry: a faster, busier version of the theme for the stage\'s last sec
   assert.ok(events.some((e) => e.voice === 'arp'), 'the arpeggio comes in');
 });
 
+test('jazz feel: swung off-beat eighths and electric-piano chord stabs without the root', () => {
+  const events = songEvents(DANCING_SCORE, ['theme']);
+  const step = 60 / DANCING_SCORE.bpm / 4;
+  const hatAt2 = events.find((e) => e.hit === 'hat' && e.start > 1.5 * step && e.start < 3 * step)!;
+  assert.ok(Math.abs(hatAt2.start - (2 + (DANCING_SCORE.swing ?? 0)) * step) < 1e-9, 'the "and" is late');
+  const firstStab = events.filter((e) => e.voice === 'keys' && e.start < 1e-9).map((e) => e.midi);
+  // Cmaj7 rootless in octave 4: E4 G4 B4.
+  assert.deepEqual(firstStab, [64, 67, 71]);
+});
+
 test('every stage: opens with the wedding-march fanfare, carries the game theme, has a hurry', () => {
   // Fanfare rhythm: three short notes and a long one, all on one pitch.
   const first = barTokens(FANFARE.lead[0]).slice(0, 8);
