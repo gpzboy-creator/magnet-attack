@@ -10,6 +10,7 @@ import {
   orderSeconds,
   parseChord,
   songEvents,
+  type SongScore,
 } from './musicScore.ts';
 
 test('note names and frequencies', () => {
@@ -33,7 +34,7 @@ for (const score of Object.values(STAGE_SCORES)) {
       for (const drums of [section.drums, section.drumFill].filter(Boolean) as string[]) {
         const tokens = barTokens(drums);
         assert.equal(tokens.length, STEPS_PER_BAR, `${where}: drum bar must have 16 steps`);
-        for (const t of tokens) assert.match(t, /^(\.|[koshdt]+)$/, `${where}: bad drum token "${t}"`);
+        for (const t of tokens) assert.match(t, /^(\.|[kosh]+)$/, `${where}: bad drum token "${t}"`);
       }
       if (section.lead) {
         assert.equal(section.lead.length, section.chords.length, `${where}: one lead bar per chord bar`);
@@ -76,22 +77,29 @@ test('dancing: danceable, a (soft) kick on every beat, loop of whole bars', () =
 });
 
 test('a held lead note (`-`) extends the note and the echo follows it', () => {
-  const events = songEvents(DANCING_SCORE, ['verse']);
-  const step = 60 / DANCING_SCORE.bpm / 4;
-  const first = events.find((e) => e.voice === 'lead')!;
+  const score: SongScore = {
+    ...DANCING_SCORE,
+    sections: {
+      one: { chords: ['C'], lead: ['E5 - . G5 . . . . . . . . . . . .'], drums: '. . . . . . . . . . . . . . . .', arp: false, bass: 'root' },
+    },
+  };
+  const events = songEvents(score, ['one']);
+  const step = 60 / score.bpm / 4;
+  const [first, second] = events.filter((e) => e.voice === 'lead');
   assert.equal(first.midi, noteNameToMidi('E5'));
   assert.ok(Math.abs(first.duration - 2 * step) < 1e-9, 'E5 - = two sixteenths');
+  assert.ok(Math.abs(second.start - 3 * step) < 1e-9 && Math.abs(second.duration - step) < 1e-9);
   const echo = events.find((e) => e.voice === 'echo')!;
-  assert.ok(Math.abs(echo.start - (first.start + DANCING_SCORE.echo.delaySteps * step)) < 1e-9);
+  assert.ok(Math.abs(echo.start - (first.start + score.echo.delaySteps * step)) < 1e-9);
   assert.ok(echo.velocity < 1);
 });
 
-test('baladi bass follows the dums and drum levels scale the hits', () => {
-  const events = songEvents(DANCING_SCORE, ['intro']);
+test('dancing: the bounce — open hats on the off-beats and an octave-jumping bass', () => {
+  const events = songEvents(DANCING_SCORE, ['verse']);
   const step = 60 / DANCING_SCORE.bpm / 4;
-  const firstBarBass = events.filter((e) => e.voice === 'bass' && e.start < 16 * step - 1e-9);
-  assert.deepEqual(firstBarBass.map((e) => Math.round(e.start / step)), [0, 2, 8, 11, 14]);
-  const kick = events.find((e) => e.hit === 'kick')!;
-  assert.equal(kick.velocity, DANCING_SCORE.drumLevels?.kick);
-  assert.ok(events.some((e) => e.hit === 'dum') && events.some((e) => e.hit === 'tek'));
+  const firstBar = (e: { start: number }) => e.start < 16 * step - 1e-9;
+  const openHats = events.filter((e) => e.hit === 'openhat' && firstBar(e)).map((e) => Math.round(e.start / step));
+  assert.deepEqual(openHats, [2, 6, 10, 14]);
+  const bass = events.filter((e) => e.voice === 'bass' && firstBar(e)).map((e) => e.midi!);
+  assert.equal(bass[1] - bass[0], 12, 'bass jumps an octave on the off-beat');
 });

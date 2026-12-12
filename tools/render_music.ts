@@ -33,7 +33,10 @@ function wavetable(voice: ToneVoice, maxHarmonic: number): Float32Array {
   const duty = voice.duty ?? 0.5;
   for (let n = 1; n <= maxHarmonic; n++) {
     let amp: number;
-    if (voice.wave === 'triangle') {
+    if (voice.wave === 'saw') {
+      amp = ((n % 2 === 1 ? 1 : -1) * 2) / (Math.PI * n);
+      for (let i = 0; i < TABLE; i++) table[i] += amp * Math.sin((2 * Math.PI * n * i) / TABLE);
+    } else if (voice.wave === 'triangle') {
       if (n % 2 === 0) continue;
       amp = (8 / (Math.PI * Math.PI)) * (((n - 1) / 2) % 2 === 0 ? 1 : -1) / (n * n);
       for (let i = 0; i < TABLE; i++) table[i] += amp * Math.sin((2 * Math.PI * n * i) / TABLE);
@@ -60,7 +63,18 @@ function envelope(v: ToneVoice, t: number, dur: number): number {
 }
 
 function renderTone(out: Float32Array, e: NoteEvent, v: ToneVoice) {
-  const freq = midiToFrequency(e.midi ?? 60);
+  if (v.unisonCents) {
+    // Two oscillators, ± detune, half the level each.
+    const half = { ...e, velocity: e.velocity / 2 };
+    renderOsc(out, half, v, Math.pow(2, v.unisonCents / 1200));
+    renderOsc(out, half, v, Math.pow(2, -v.unisonCents / 1200));
+  } else {
+    renderOsc(out, e, v, 1);
+  }
+}
+
+function renderOsc(out: Float32Array, e: NoteEvent, v: ToneVoice, detune: number) {
+  const freq = midiToFrequency(e.midi ?? 60) * detune;
   const nyquistCap = Math.max(1, Math.floor(RATE / 2 / freq) - 1);
   const table = wavetable(v, Math.min(nyquistCap, v.maxHarmonics ?? nyquistCap));
   const start = Math.round(e.start * RATE);
@@ -88,7 +102,7 @@ function makeNoise(seed: number) {
 
 function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number, noise: () => number) {
   const start = Math.round(time * RATE);
-  const seconds = { kick: 0.16, snare: 0.14, openhat: 0.18, hat: 0.04, dum: 0.3, tek: 0.07 }[hit];
+  const seconds = { kick: 0.16, snare: 0.14, openhat: 0.18, hat: 0.04 }[hit];
   const len = Math.round(seconds * RATE);
   let phase = 0;
   let lp = 0;
@@ -101,17 +115,6 @@ function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number,
       const f = 45 + 105 * Math.exp(-t * 35);
       phase += f / RATE;
       s = Math.sin(2 * Math.PI * phase) * Math.exp(-t * 18) * 1.0;
-    } else if (hit === 'dum') {
-      // Darbuka dum: round low tone, small pitch drop, longer ring.
-      const f = 95 + 45 * Math.exp(-t * 25);
-      phase += f / RATE;
-      s = Math.sin(2 * Math.PI * phase) * Math.exp(-t * 11) * 0.9;
-    } else if (hit === 'tek') {
-      // Darbuka tek: short bright tap — a ringing 1.1 kHz partial plus a click of noise.
-      const n = noise();
-      const hp = n - prev;
-      prev = n;
-      s = (Math.sin(2 * Math.PI * 1100 * t) * 0.55 + hp * 0.35) * Math.exp(-t * 55) * 0.7;
     } else if (hit === 'snare') {
       const n = noise();
       lp += 0.5 * (n - lp); // a little body
