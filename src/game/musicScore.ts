@@ -9,8 +9,8 @@
  *
  * Notation (one bar = 16 tokens = 16 sixteenth-notes, separated by spaces):
  *  - lead:  `E5` starts a note, `-` holds the previous note, `.` is silence.
- *  - drums: each token lists hits — `k` kick, `s` snare, `h` closed hat, `o` open hat; `.` is silence
- *           (`ks` = kick + snare on the same step).
+ *  - drums: each token lists hits — `k` kick, `s` snare, `h` closed hat, `o` open hat, `d` darbuka
+ *           dum (low), `t` darbuka tek (high); `.` is silence (`kd` = kick + dum on the same step).
  *  - chords: one per bar (`Am`), or two per bar split in halves (`F G`). The arpeggio and the bass
  *            are generated from the chords, so a new stage only writes chords, a lead line and drums.
  *
@@ -20,7 +20,8 @@
 export const STEPS_PER_BAR = 16;
 
 export type VoiceId = 'lead' | 'echo' | 'arp' | 'bass' | 'drums';
-export type DrumHit = 'kick' | 'snare' | 'hat' | 'openhat';
+/** `dum` / `tek` = darbuka (low / high) for the Mizrahi grooves. */
+export type DrumHit = 'kick' | 'snare' | 'hat' | 'openhat' | 'dum' | 'tek';
 export type Waveform = 'pulse' | 'triangle';
 
 /** How one melodic voice sounds. Both players build the same tone from these numbers. */
@@ -34,6 +35,11 @@ export interface ToneVoice {
   decay: number;
   sustain: number;
   release: number;
+  /**
+   * Highest harmonic used (default: all up to Nyquist). A low cap = a rounder, softer tone; the
+   * in-game player gets the same effect by building its PeriodicWave from that many coefficients.
+   */
+  maxHarmonics?: number;
   /** Delayed vibrato on long notes (cents peak, Hz, seconds before it starts). */
   vibrato?: { depthCents: number; rateHz: number; delay: number };
 }
@@ -49,8 +55,11 @@ export interface MusicSection {
   drumFill?: string;
   /** Fast chord arpeggio (16ths) under the lead. */
   arp: boolean;
-  /** `octave` = disco octave bounce on 8ths, `root` = root on every beat. */
-  bass: 'octave' | 'root';
+  /**
+   * `octave` = disco octave bounce on 8ths, `root` = root on every beat,
+   * `baladi` = follows the darbuka dums (root, root, root, fifth, octave pickup).
+   */
+  bass: 'octave' | 'root' | 'baladi';
 }
 
 export interface SongScore {
@@ -65,6 +74,8 @@ export interface SongScore {
   /** Fake chiptune echo: a quieter copy of the lead, `delaySteps` sixteenths later. */
   echo: { delaySteps: number; gain: number };
   drumGain: number;
+  /** Per-drum level (default 1), e.g. a soft kick under the darbuka. */
+  drumLevels?: Partial<Record<DrumHit, number>>;
 }
 
 export interface NoteEvent {
@@ -112,7 +123,10 @@ export function barTokens(bar: string): string[] {
   return bar.trim().split(/\s+/);
 }
 
-const DRUM_CHARS: Record<string, DrumHit> = { k: 'kick', s: 'snare', h: 'hat', o: 'openhat' };
+const DRUM_CHARS: Record<string, DrumHit> = { k: 'kick', s: 'snare', h: 'hat', o: 'openhat', d: 'dum', t: 'tek' };
+
+/** Bass on the darbuka dums: [step, semitones above the root, length in steps]. */
+const BALADI_BASS: [number, number, number][] = [[0, 0, 2], [2, 0, 3], [8, 0, 3], [11, 7, 2], [14, 12, 2]];
 
 /** Seconds per sixteenth-note. */
 export function stepSeconds(score: SongScore): number {
@@ -181,7 +195,10 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
         if (tok === '.') return;
         for (const ch of tok) {
           const hit = DRUM_CHARS[ch];
-          if (hit) events.push({ voice: 'drums', start: (barStart + i) * step, duration: step, hit, velocity: 1 });
+          if (hit) {
+            const velocity = score.drumLevels?.[hit] ?? 1;
+            events.push({ voice: 'drums', start: (barStart + i) * step, duration: step, hit, velocity });
+          }
         }
       });
 
@@ -194,6 +211,12 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
           events.push({ voice: 'bass', start: t, duration: step * 1.7, midi, velocity: 1 });
         } else if (section.bass === 'root' && i % 4 === 0) {
           events.push({ voice: 'bass', start: t, duration: step * 3.5, midi: chord.root - 12, velocity: 1 });
+        } else if (section.bass === 'baladi') {
+          const hitHere = BALADI_BASS.find(([at]) => at === i);
+          if (hitHere) {
+            const midi = chord.root - 12 + hitHere[1];
+            events.push({ voice: 'bass', start: t, duration: step * hitHere[2] * 0.9, midi, velocity: 1 });
+          }
         }
         if (section.arp) {
           const tones = [...chord.intervals, 12];
@@ -221,70 +244,76 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /* Stage tunes                                                         */
 /* ------------------------------------------------------------------ */
 
-/** Shared chip sound set (each stage can override). */
-const CHIP_VOICES: SongScore['voices'] = {
-  lead: { wave: 'pulse', duty: 0.25, gain: 0.2, attack: 0.005, decay: 0.08, sustain: 0.65, release: 0.05,
-    vibrato: { depthCents: 18, rateHz: 6, delay: 0.18 } },
-  echo: { wave: 'pulse', duty: 0.25, gain: 0.2, attack: 0.005, decay: 0.08, sustain: 0.65, release: 0.05 },
-  arp: { wave: 'pulse', duty: 0.125, gain: 0.07, attack: 0.002, decay: 0.05, sustain: 0.4, release: 0.02 },
-  bass: { wave: 'triangle', gain: 0.32, attack: 0.004, decay: 0.06, sustain: 0.8, release: 0.03 },
+/**
+ * Soft chip sound set (Shahar 12.12: "softer"): square lead with only its first harmonics, slower
+ * attack and a wider, earlier vibrato (the Mizrahi singing feel); round arpeggio; deep triangle bass.
+ */
+const SOFT_VOICES: SongScore['voices'] = {
+  lead: { wave: 'pulse', duty: 0.5, maxHarmonics: 9, gain: 0.24, attack: 0.018, decay: 0.12, sustain: 0.75, release: 0.08,
+    vibrato: { depthCents: 32, rateHz: 5.5, delay: 0.1 } },
+  echo: { wave: 'pulse', duty: 0.5, maxHarmonics: 5, gain: 0.24, attack: 0.02, decay: 0.12, sustain: 0.75, release: 0.08 },
+  arp: { wave: 'pulse', duty: 0.5, maxHarmonics: 5, gain: 0.05, attack: 0.006, decay: 0.06, sustain: 0.45, release: 0.04 },
+  bass: { wave: 'triangle', gain: 0.4, attack: 0.008, decay: 0.08, sustain: 0.85, release: 0.06 },
 };
 
-const FOUR_ON_FLOOR = 'k . h . ks . h . k . h . ks . h .';
-const FOUR_ON_FLOOR_DRIVE = 'k h o h ks h o h k h o h ks h o h';
+/** Baladi darbuka groove (dum dum – tek dum – tek) over a soft kick on every beat. */
+const BALADI = 'kd . d . k . t . kd . h . kt . h .';
+const BALADI_DRIVE = 'kd . d t k . t . kd t h . kt . t t';
 
 /**
- * Dancing (ריקודים): fast, happy, four-on-the-floor. Original melody in C major over C–G–Am–F,
- * then a punchier 16th-note hook over Am–F–C–G.
+ * Dancing (ריקודים), v2 (Shahar 12.12: softer + Israeli party): original melody in E Hijaz
+ * (E F G# A B C D — the "freygish" of Mizrahi weddings) over a baladi groove, with trill-like
+ * turns; then a hook over Am–G–F–E. v1 (C major, four-on-the-floor) is in git history (b7d5707).
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
-  bpm: 132,
-  voices: CHIP_VOICES,
-  echo: { delaySteps: 3, gain: 0.3 },
-  drumGain: 0.5,
+  bpm: 124,
+  voices: SOFT_VOICES,
+  echo: { delaySteps: 3, gain: 0.22 },
+  drumGain: 0.42,
+  drumLevels: { kick: 0.55, hat: 0.5 },
   sections: {
     intro: {
-      chords: ['C', 'G'],
-      drums: FOUR_ON_FLOOR,
-      drumFill: 'k . h . ks . h . k . s . s s s s',
+      chords: ['E', 'E'],
+      drums: BALADI,
+      drumFill: 'kd . d . k . t . kd t t t t t t t',
       arp: false,
-      bass: 'octave',
+      bass: 'baladi',
     },
     verse: {
-      chords: ['C', 'G', 'Am', 'F', 'C', 'G', 'Am', 'F G'],
+      chords: ['E', 'Dm', 'E', 'E', 'Am', 'Dm', 'E', 'E'],
       lead: [
-        'E5 - G5 - C6 - - - B5 - G5 - E5 - - -',
-        'D5 - G5 - B5 - - - A5 - G5 - D5 - . .',
-        'C5 - E5 - A5 - - - G5 - E5 - C5 - E5 -',
-        'F5 - - - A5 - G5 - F5 - E5 - D5 - - -',
-        'E5 - G5 - C6 - - - D6 - C6 - G5 - - -',
-        'B5 - - - D6 - B5 - G5 - A5 - B5 - - -',
-        'C6 - B5 - A5 - - - E5 - A5 - G5 - E5 -',
-        'F5 - A5 - C6 - A5 - B5 - - - D6 - - -',
+        'E5 - F5 - G#5 - A5 - B5 - - - A5 G#5 F5 E5',
+        'F5 - - - A5 - G#5 - F5 - E5 - D5 - - -',
+        'E5 - G#5 - B5 - C6 - B5 - A5 - G#5 - F5 -',
+        'G#5 F5 G#5 F5 E5 - - - - - - - . . . .',
+        'A5 - C6 - E6 - - - D6 C6 B5 C6 A5 - - -',
+        'D6 - C6 - A5 - - - F5 - A5 - D6 - - -',
+        'C6 - B5 - A5 - G#5 - F5 - G#5 - A5 - G#5 -',
+        'F5 E5 F5 E5 E5 - - - . . B4 - E5 - G#5 -',
       ],
-      drums: FOUR_ON_FLOOR,
-      drumFill: 'k . h . ks . h . k . s . s s ks s',
+      drums: BALADI,
+      drumFill: 'kd . d . k . t . kd t t t kt t t t',
       arp: true,
-      bass: 'octave',
+      bass: 'baladi',
     },
     hook: {
-      chords: ['Am', 'F', 'C', 'G'],
+      chords: ['Am', 'G', 'F', 'E'],
       lead: [
-        'A5 . A5 . C6 . A5 . E6 - - . D6 - C6 -',
-        'C6 . C6 . A5 . C6 . F6 - - . E6 - C6 -',
-        'G5 . G5 . C6 . E6 . G6 - - . E6 - D6 -',
-        'D6 - - - B5 - - - G5 - A5 - B5 - D6 -',
+        'A5 . A5 C6 . A5 . E6 - - D6 - C6 - B5 -',
+        'B5 . B5 D6 . B5 . G6 - - F6 - E6 - D6 -',
+        'A5 . A5 C6 . A5 . F6 - - E6 - D6 - C6 -',
+        'B5 - C6 B5 A5 G#5 F5 E5 F5 - G#5 - E5 - - -',
       ],
-      drums: FOUR_ON_FLOOR_DRIVE,
-      drumFill: 'k h o h ks h o h k . s . s s ks s',
+      drums: BALADI_DRIVE,
+      drumFill: 'kd . d t k . t . kd t t t kt t t t',
       arp: true,
-      bass: 'octave',
+      bass: 'baladi',
     },
     ending: {
-      chords: ['C'],
-      lead: ['C6 - - - - - - - - - - - - - - -'],
-      drums: 'ko . . . . . . . . . . . . . . .',
+      chords: ['E'],
+      lead: ['E5 - - - - - - - - - - - - - - -'],
+      drums: 'kd . . . . . . . . . . . . . . .',
       arp: false,
       bass: 'root',
     },

@@ -33,7 +33,7 @@ for (const score of Object.values(STAGE_SCORES)) {
       for (const drums of [section.drums, section.drumFill].filter(Boolean) as string[]) {
         const tokens = barTokens(drums);
         assert.equal(tokens.length, STEPS_PER_BAR, `${where}: drum bar must have 16 steps`);
-        for (const t of tokens) assert.match(t, /^(\.|[kosh]+)$/, `${where}: bad drum token "${t}"`);
+        for (const t of tokens) assert.match(t, /^(\.|[koshdt]+)$/, `${where}: bad drum token "${t}"`);
       }
       if (section.lead) {
         assert.equal(section.lead.length, section.chords.length, `${where}: one lead bar per chord bar`);
@@ -65,7 +65,7 @@ for (const score of Object.values(STAGE_SCORES)) {
   });
 }
 
-test('dancing: fast four-on-the-floor, loop of whole bars', () => {
+test('dancing: danceable, a (soft) kick on every beat, loop of whole bars', () => {
   assert.ok(DANCING_SCORE.bpm >= 120);
   const order = DANCING_SCORE.loop;
   const kicks = songEvents(DANCING_SCORE, order).filter((e) => e.hit === 'kick');
@@ -84,4 +84,14 @@ test('a held lead note (`-`) extends the note and the echo follows it', () => {
   const echo = events.find((e) => e.voice === 'echo')!;
   assert.ok(Math.abs(echo.start - (first.start + DANCING_SCORE.echo.delaySteps * step)) < 1e-9);
   assert.ok(echo.velocity < 1);
+});
+
+test('baladi bass follows the dums and drum levels scale the hits', () => {
+  const events = songEvents(DANCING_SCORE, ['intro']);
+  const step = 60 / DANCING_SCORE.bpm / 4;
+  const firstBarBass = events.filter((e) => e.voice === 'bass' && e.start < 16 * step - 1e-9);
+  assert.deepEqual(firstBarBass.map((e) => Math.round(e.start / step)), [0, 2, 8, 11, 14]);
+  const kick = events.find((e) => e.hit === 'kick')!;
+  assert.equal(kick.velocity, DANCING_SCORE.drumLevels?.kick);
+  assert.ok(events.some((e) => e.hit === 'dum') && events.some((e) => e.hit === 'tek'));
 });

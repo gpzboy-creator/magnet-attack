@@ -61,7 +61,8 @@ function envelope(v: ToneVoice, t: number, dur: number): number {
 
 function renderTone(out: Float32Array, e: NoteEvent, v: ToneVoice) {
   const freq = midiToFrequency(e.midi ?? 60);
-  const table = wavetable(v, Math.max(1, Math.floor(RATE / 2 / freq) - 1));
+  const nyquistCap = Math.max(1, Math.floor(RATE / 2 / freq) - 1);
+  const table = wavetable(v, Math.min(nyquistCap, v.maxHarmonics ?? nyquistCap));
   const start = Math.round(e.start * RATE);
   const total = Math.round((e.duration + v.release) * RATE);
   let phase = 0;
@@ -87,7 +88,8 @@ function makeNoise(seed: number) {
 
 function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number, noise: () => number) {
   const start = Math.round(time * RATE);
-  const len = Math.round((hit === 'kick' ? 0.16 : hit === 'snare' ? 0.14 : hit === 'openhat' ? 0.18 : 0.04) * RATE);
+  const seconds = { kick: 0.16, snare: 0.14, openhat: 0.18, hat: 0.04, dum: 0.3, tek: 0.07 }[hit];
+  const len = Math.round(seconds * RATE);
   let phase = 0;
   let lp = 0;
   let prev = 0;
@@ -99,6 +101,17 @@ function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number,
       const f = 45 + 105 * Math.exp(-t * 35);
       phase += f / RATE;
       s = Math.sin(2 * Math.PI * phase) * Math.exp(-t * 18) * 1.0;
+    } else if (hit === 'dum') {
+      // Darbuka dum: round low tone, small pitch drop, longer ring.
+      const f = 95 + 45 * Math.exp(-t * 25);
+      phase += f / RATE;
+      s = Math.sin(2 * Math.PI * phase) * Math.exp(-t * 11) * 0.9;
+    } else if (hit === 'tek') {
+      // Darbuka tek: short bright tap — a ringing 1.1 kHz partial plus a click of noise.
+      const n = noise();
+      const hp = n - prev;
+      prev = n;
+      s = (Math.sin(2 * Math.PI * 1100 * t) * 0.55 + hp * 0.35) * Math.exp(-t * 55) * 0.7;
     } else if (hit === 'snare') {
       const n = noise();
       lp += 0.5 * (n - lp); // a little body
@@ -120,7 +133,7 @@ function render(score: SongScore): Float32Array {
   const out = new Float32Array(Math.ceil(seconds * RATE));
   const noise = makeNoise(7);
   for (const e of songEvents(score, order)) {
-    if (e.voice === 'drums') renderDrum(out, e.hit!, e.start, score.drumGain, noise);
+    if (e.voice === 'drums') renderDrum(out, e.hit!, e.start, score.drumGain * e.velocity, noise);
     else renderTone(out, e, score.voices[e.voice]);
   }
   // Normalise the preview to -1 dBFS so it is easy to hear (the game mixes music low under effects).
