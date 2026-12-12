@@ -37,7 +37,7 @@ for (const score of Object.values(STAGE_SCORES)) {
       for (const drums of [section.drums, section.drumFill].filter(Boolean) as string[]) {
         const tokens = barTokens(drums);
         assert.equal(tokens.length, STEPS_PER_BAR, `${where}: drum bar must have 16 steps`);
-        for (const t of tokens) assert.match(t, /^(\.|[kosh]+)$/, `${where}: bad drum token "${t}"`);
+        for (const t of tokens) assert.match(t, /^(\.|[koshwz]+)$/, `${where}: bad drum token "${t}"`);
       }
       if (section.lead) {
         assert.equal(section.lead.length, section.chords.length, `${where}: one lead bar per chord bar`);
@@ -69,7 +69,7 @@ for (const score of Object.values(STAGE_SCORES)) {
   });
 }
 
-test('dancing: rim clicks on the bossa clave, kick on 1, and the loop is whole bars', () => {
+test('dancing: woodblock on the bossa clave, kick on 1, and the loop is whole bars', () => {
   const order = [...DANCING_SCORE.intro, ...DANCING_SCORE.loop];
   const events = songEvents(DANCING_SCORE, order);
   const step = 60 / DANCING_SCORE.bpm / 4;
@@ -78,9 +78,9 @@ test('dancing: rim clicks on the bossa clave, kick on 1, and the loop is whole b
   // Bossa clave (3-3-4-3-3): steps 0, 3, 6, 10 and 13 of every loop bar.
   const loopEvents = songEvents(DANCING_SCORE, DANCING_SCORE.loop);
   const loopBars = DANCING_SCORE.loop.reduce((n, s) => n + DANCING_SCORE.sections[s].chords.length, 0);
-  const clave = loopEvents.filter((e) => e.hit === 'snare' && [0, 3, 6, 10, 13].includes(inBar(e)));
+  const clave = loopEvents.filter((e) => e.hit === 'block' && [0, 3, 6, 10, 13].includes(inBar(e)));
   const kicks = events.filter((e) => e.hit === 'kick' && inBar(e) === 0);
-  assert.ok(clave.length >= loopBars * 5 - 4, 'a rim click on (almost) every clave beat');
+  assert.ok(clave.length >= loopBars * 5 - 4, 'a woodblock on (almost) every clave beat');
   assert.ok(kicks.length >= bars - 1, 'a kick on (almost) every downbeat');
   const barSeconds = (60 / DANCING_SCORE.bpm) * 4;
   assert.ok(Math.abs(orderSeconds(DANCING_SCORE, order) - bars * barSeconds) < 1e-9);
@@ -139,10 +139,10 @@ test('the hurry: a faster, busier version of the theme for the stage\'s last sec
   assert.ok(events.some((e) => e.voice === 'arp'), 'the arpeggio comes in');
 });
 
-test('elevator feel: straight eighths and electric-piano chord stabs without the root', () => {
+test('bossa feel: straight shaker eighths and plucked guitar chords without the root', () => {
   const events = songEvents(DANCING_SCORE, ['theme']);
   const step = 60 / DANCING_SCORE.bpm / 4;
-  const hatAt2 = events.find((e) => e.hit === 'hat' && e.start > 1.5 * step && e.start < 3 * step)!;
+  const hatAt2 = events.find((e) => e.hit === 'shaker' && e.start > 1.5 * step && e.start < 3 * step)!;
   assert.ok(Math.abs(hatAt2.start - 2 * step) < 1e-9, 'the "and" is on time (bossa is straight)');
   const firstStab = events.filter((e) => e.voice === 'keys' && e.start < 1e-9).map((e) => e.midi);
   // Cmaj7 rootless in octave 4: E4 G4 B4.

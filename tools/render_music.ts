@@ -102,7 +102,7 @@ function makeNoise(seed: number) {
 
 function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number, noise: () => number) {
   const start = Math.round(time * RATE);
-  const seconds = { kick: 0.24, snare: 0.18, openhat: 0.18, hat: 0.04 }[hit];
+  const seconds = { kick: 0.24, snare: 0.18, openhat: 0.18, hat: 0.04, block: 0.08, shaker: 0.07 }[hit];
   const len = Math.round(seconds * RATE);
   let phase = 0;
   let lp = 0;
@@ -127,6 +127,16 @@ function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number,
       const burst = t < 0.03 ? Math.exp(-((t % 0.01) * 400)) : Math.exp(-(t - 0.03) * 16);
       const clap = band * burst * 0.75;
       s = body + clap;
+    } else if (hit === 'block') {
+      // Woodblock: a short hollow knock (two inharmonic sines that die in a few ms, plus a tick).
+      const knock = Math.sin(2 * Math.PI * 880 * t) + 0.5 * Math.sin(2 * Math.PI * 1530 * t);
+      s = (knock * Math.exp(-t * 70) + noise() * Math.exp(-t * 1200) * 0.3) * 0.45;
+    } else if (hit === 'shaker') {
+      // Shaker: high-passed noise with a soft swell instead of a hard hit.
+      const n = noise();
+      const hp = n - prev;
+      prev = n;
+      s = hp * Math.min(1, t / 0.012) * Math.exp(-t * 55) * 0.3;
     } else {
       // Hats: high-passed noise.
       const n = noise();

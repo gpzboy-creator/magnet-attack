@@ -9,7 +9,8 @@
  *
  * Notation (one bar = 16 tokens = 16 sixteenth-notes, separated by spaces):
  *  - lead:  `E5` starts a note, `-` holds the previous note, `.` is silence.
- *  - drums: each token lists hits — `k` kick, `s` snare, `h` closed hat, `o` open hat; `.` is silence
+ *  - drums: each token lists hits — `k` kick, `s` snare, `h` closed hat, `o` open hat, `w` woodblock,
+ *           `z` shaker; `.` is silence
  *           (`ks` = kick + snare on the same step).
  *  - chords: one per bar (`Am`), or two per bar split in halves (`F G`). The arpeggio and the bass
  *            are generated from the chords, so a new stage only writes chords, a lead line and drums.
@@ -20,7 +21,7 @@
 export const STEPS_PER_BAR = 16;
 
 export type VoiceId = 'lead' | 'echo' | 'arp' | 'keys' | 'bass' | 'drums';
-export type DrumHit = 'kick' | 'snare' | 'hat' | 'openhat';
+export type DrumHit = 'kick' | 'snare' | 'hat' | 'openhat' | 'block' | 'shaker';
 export type Waveform = 'pulse' | 'triangle' | 'saw';
 
 /** How one melodic voice sounds. Both players build the same tone from these numbers. */
@@ -142,7 +143,7 @@ export function barTokens(bar: string): string[] {
   return bar.trim().split(/\s+/);
 }
 
-const DRUM_CHARS: Record<string, DrumHit> = { k: 'kick', s: 'snare', h: 'hat', o: 'openhat' };
+const DRUM_CHARS: Record<string, DrumHit> = { k: 'kick', s: 'snare', h: 'hat', o: 'openhat', w: 'block', z: 'shaker' };
 
 /** Seconds per sixteenth-note. */
 export function stepSeconds(score: SongScore): number {
@@ -294,25 +295,25 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /**
  * Elevator-music sound set (Shahar 12.12: "something in the style of Theme Hospital", then "maybe
  * elevator music?" — calm muzak while the photographer panics; original tunes, only the style is
- * the reference). v11, "no bells": a soft, held flute-like lead (a nearly pure triangle with a
- * slow breath-in and a late vibrato) instead of v10's vibraphone, soft electric-piano chords, a
- * round bass, and a soft high arpeggio for the hurry.
+ * the reference). v11, "no bells": no vibraphone. v12, "add Animal Crossing elements" (style only,
+ * an original tune): a soft whistle-like lead (an almost pure sine with a late vibrato), a light
+ * plucked guitar for the chords, a short bouncy plucked bass, and a plucked arpeggio for the hurry.
  */
 const ELEVATOR_VOICES: SongScore['voices'] = {
-  lead: { wave: 'triangle', maxHarmonics: 3, gain: 0.66, attack: 0.035, decay: 0.25, sustain: 0.75, release: 0.18,
-    vibrato: { depthCents: 14, rateHz: 5, delay: 0.18 } },
-  echo: { wave: 'triangle', maxHarmonics: 3, gain: 0.42, attack: 0.035, decay: 0.25, sustain: 0.6, release: 0.18 },
-  arp: { wave: 'triangle', maxHarmonics: 3, gain: 0.12, attack: 0.01, decay: 0.12, sustain: 0.25, release: 0.06 },
-  keys: { wave: 'triangle', maxHarmonics: 4, unisonCents: 6, gain: 0.1, attack: 0.01, decay: 0.6, sustain: 0.45, release: 0.3 },
-  bass: { wave: 'triangle', maxHarmonics: 7, gain: 0.72, attack: 0.006, decay: 0.25, sustain: 0.55, release: 0.08 },
+  lead: { wave: 'triangle', maxHarmonics: 1, gain: 0.62, attack: 0.03, decay: 0.2, sustain: 0.8, release: 0.12,
+    vibrato: { depthCents: 18, rateHz: 5.5, delay: 0.16 } },
+  echo: { wave: 'triangle', maxHarmonics: 1, gain: 0.38, attack: 0.03, decay: 0.2, sustain: 0.6, release: 0.12 },
+  arp: { wave: 'saw', maxHarmonics: 6, gain: 0.08, attack: 0.002, decay: 0.14, sustain: 0, release: 0.05 },
+  keys: { wave: 'saw', maxHarmonics: 7, gain: 0.11, attack: 0.002, decay: 0.22, sustain: 0.05, release: 0.06 },
+  bass: { wave: 'triangle', maxHarmonics: 7, gain: 1.1, attack: 0.004, decay: 0.16, sustain: 0.18, release: 0.05 },
 };
 
 /**
- * Bossa-nova groove, the sound of an elevator: a soft kick on the bass notes, a rim click on the
- * clave rhythm (written `s`, played quietly) and soft eighth hats.
+ * Bossa-nova groove with a cosy toy-box kit: a soft kick on the bass notes, a woodblock on the
+ * clave rhythm (3-3-4-3-3) and a shaker on the eighths; the fill ends on a woodblock roll.
  */
-const BOSSA_GROOVE = 'ksh . h s h . ks h k . s h k s h .';
-const BOSSA_FILL = 'ksh . h s h . ks h k s . s s s s s';
+const BOSSA_GROOVE = 'kwz . z w z . kwz z k . w z k w z .';
+const BOSSA_FILL = 'kwz . z w z . kwz z k w . w w w w w';
 const HURRY_GROOVE = 'k h h h s h h h k h h k s h k h';
 const HURRY_FILL = 'k h h h s h h h k s s s s s s s';
 /** Bossa comping (the chord on the off-beats that push the bar) and its busier hurry form. */
@@ -365,7 +366,7 @@ export const DANCING_SCORE: SongScore = {
   voices: ELEVATOR_VOICES,
   echo: { delaySteps: 3, gain: 0.1 },
   drumGain: 0.45,
-  drumLevels: { kick: 0.55, snare: 0.32, hat: 0.4, openhat: 0.4 },
+  drumLevels: { kick: 0.55, snare: 0.32, hat: 0.4, openhat: 0.4, block: 0.6, shaker: 1 },
   sections: {
     intro: {
       chords: FANFARE.chords,
