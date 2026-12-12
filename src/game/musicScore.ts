@@ -241,30 +241,34 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
  * only its lower harmonics (warm, not buzzy), a short plucked arpeggio and a round triangle bass.
  */
 const SOFT_SYNTH_VOICES: SongScore['voices'] = {
-  lead: { wave: 'saw', maxHarmonics: 14, unisonCents: 8, gain: 0.5, attack: 0.012, decay: 0.15, sustain: 0.6, release: 0.12,
+  lead: { wave: 'saw', maxHarmonics: 14, unisonCents: 8, gain: 0.66, attack: 0.012, decay: 0.15, sustain: 0.6, release: 0.12,
     vibrato: { depthCents: 12, rateHz: 5.5, delay: 0.25 } },
   echo: { wave: 'saw', maxHarmonics: 8, unisonCents: 8, gain: 0.5, attack: 0.012, decay: 0.15, sustain: 0.6, release: 0.12 },
   arp: { wave: 'saw', maxHarmonics: 6, gain: 0.15, attack: 0.003, decay: 0.09, sustain: 0.15, release: 0.05 },
-  bass: { wave: 'triangle', gain: 0.28, attack: 0.006, decay: 0.07, sustain: 0.8, release: 0.04 },
+  // v5 (Shahar: "stronger bass"): a saw with a few harmonics instead of a pure triangle, so the
+  // bass line is also heard on phone speakers that cannot play the low fundamental.
+  bass: { wave: 'saw', maxHarmonics: 6, gain: 0.3, attack: 0.004, decay: 0.08, sustain: 0.75, release: 0.04 },
 };
 
 /** Pop dance groove: kick on every beat, snare on 2 and 4, open hats on the off-beats (the bounce). */
 const POP_BOUNCE = 'k . o . ks . o h k . o . ks . o h';
-const POP_BOUNCE_DRIVE = 'k h o h ks h o h k h o h ks h o h';
+const POP_BOUNCE_DRIVE = 'k h o h ks h o h k h o h ks h o k';
 
 /**
- * Dancing (ריקודים), v3 (Shahar 12.12: faster and bouncier, more pop, less chiptune): original
- * melody in G major over G–D–Em–C, then a call-and-answer hook over C–D–Em–C/D, 136 BPM.
- * Earlier versions are in git history: v1 C-major chiptune (b7d5707), v2 soft Mizrahi (24405d8).
- * v4 (dance-pop with build-up and drop, eded973) was tried after it; Shahar chose v3 as the closest.
+ * Dancing (ריקודים), v5 = v3 tuned (Shahar 12.12: "catchier melody, stronger bass and drums"):
+ * the same G-major soft-synth pop at 136 BPM, but the melody is now built from short motifs that
+ * repeat with one rhythm (a sung-along chorus over G–D–Em–C), with space between verse phrases for
+ * the echo, a harder kick and clap, and a bass you can hear on a phone.
+ * Earlier versions are in git history: v1 C-major chiptune (b7d5707), v2 soft Mizrahi (24405d8),
+ * v3 (caef824, the base of this one), v4 dance-pop with build-up and drop (eded973).
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
   bpm: 136,
   voices: SOFT_SYNTH_VOICES,
-  echo: { delaySteps: 3, gain: 0.2 },
-  drumGain: 0.48,
-  drumLevels: { kick: 0.7, hat: 0.55, openhat: 0.7 },
+  echo: { delaySteps: 3, gain: 0.22 },
+  drumGain: 0.62,
+  drumLevels: { kick: 1, snare: 0.95, hat: 0.5, openhat: 0.6 },
   sections: {
     intro: {
       chords: ['G', 'D'],
@@ -274,16 +278,17 @@ export const DANCING_SCORE: SongScore = {
       bass: 'octave',
     },
     verse: {
+      // Short call (bars 1, 3, 5, 7) and answer, the same rhythm each time, rests for the echo.
       chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'Em', 'C D'],
       lead: [
-        'D5 . G5 . B5 . G5 . D6 - B5 . G5 - A5 .',
-        'F#5 - . A5 - . D6 - E6 . D6 . A5 - - .',
-        'G5 . B5 . E6 . B5 . G5 - E5 . F#5 - G5 .',
-        'E5 - . G5 - . C6 - D6 . C6 . B5 - A5 .',
-        'D6 . D6 . B5 . D6 . G6 - - . F#6 - D6 .',
-        'A5 . A5 . F#5 . A5 . D6 - - . E6 - F#6 .',
-        'G6 - E6 . B5 - E6 . D6 - B5 . G5 - E5 .',
-        'C6 - . B5 . A5 - . F#5 - . A5 D6 - - .',
+        'G5 . . G5 . . A5 . B5 - . . . . . .',
+        'A5 . . A5 . . G5 . F#5 - . . D5 - . .',
+        'E5 . . E5 . . F#5 . G5 - . . B5 - . .',
+        'C6 . . B5 . . A5 . G5 - - - . . . .',
+        'G5 . . G5 . . A5 . B5 - . . D6 - . .',
+        'A5 . . A5 . . G5 . F#5 - . . D5 - . .',
+        'E5 . . E5 . . F#5 . G5 - . . B5 - . .',
+        'A5 . . G5 . . A5 . B5 . C6 . D6 - - -',
       ],
       drums: POP_BOUNCE,
       drumFill: 'k . o . ks . o . k s . s ks s s s',
@@ -291,12 +296,17 @@ export const DANCING_SCORE: SongScore = {
       bass: 'octave',
     },
     hook: {
-      chords: ['C', 'D', 'Em', 'C D'],
+      // The chorus: one two-bar motif, sung three times a phrase, then an answer; twice.
+      chords: ['G', 'D', 'Em', 'C D', 'G', 'D', 'Em', 'C D'],
       lead: [
-        'E6 . E6 . E6 D6 . C6 . . G5 . C6 - D6 .',
-        'F#6 . F#6 . F#6 E6 . D6 . . A5 . D6 - E6 .',
-        'G6 . G6 . F#6 . E6 . D6 . B5 . E6 - D6 .',
-        'C6 - B5 - A5 - G5 - A5 - B5 - D6 - - -',
+        'B5 . B5 . A5 G5 . A5 - - B5 . D6 - - -',
+        'A5 . A5 . G5 F#5 . G5 - - A5 . F#5 - - -',
+        'G5 . G5 . F#5 E5 . F#5 - - G5 . B5 - - -',
+        'C6 - B5 - A5 - B5 - . . D6 . D6 - - -',
+        'B5 . B5 . A5 G5 . A5 - - B5 . D6 - - -',
+        'A5 . A5 . G5 F#5 . G5 - - A5 . F#5 - - -',
+        'G5 . G5 . F#5 E5 . F#5 - - G5 . B5 - - -',
+        'C6 . B5 . A5 . G5 - A5 - - - G5 - - -',
       ],
       drums: POP_BOUNCE_DRIVE,
       drumFill: 'k h o h ks h o h k s . s ks s s s',

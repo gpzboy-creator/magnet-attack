@@ -102,7 +102,7 @@ function makeNoise(seed: number) {
 
 function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number, noise: () => number) {
   const start = Math.round(time * RATE);
-  const seconds = { kick: 0.16, snare: 0.14, openhat: 0.18, hat: 0.04 }[hit];
+  const seconds = { kick: 0.24, snare: 0.18, openhat: 0.18, hat: 0.04 }[hit];
   const len = Math.round(seconds * RATE);
   let phase = 0;
   let lp = 0;
@@ -111,14 +111,22 @@ function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number,
     const t = i / RATE;
     let s: number;
     if (hit === 'kick') {
-      // Sine whose pitch drops 150 → 45 Hz (the player: exponentialRamp on an oscillator).
-      const f = 45 + 105 * Math.exp(-t * 35);
+      // Sine whose pitch drops 180 → 48 Hz, softly clipped for punch, plus a short click on top
+      // (the player: exponentialRamp on an oscillator into a WaveShaper, and a noise burst).
+      const f = 48 + 132 * Math.exp(-t * 30);
       phase += f / RATE;
-      s = Math.sin(2 * Math.PI * phase) * Math.exp(-t * 18) * 1.0;
+      const body = Math.tanh(2.2 * Math.sin(2 * Math.PI * phase) * Math.exp(-t * 11)) * 0.95;
+      const click = noise() * Math.exp(-t * 900) * 0.5;
+      s = body + click;
     } else if (hit === 'snare') {
+      // Snare body plus a pop clap: three fast noise bursts and a short tail (band-ish noise).
       const n = noise();
-      lp += 0.5 * (n - lp); // a little body
-      s = (0.7 * lp + 0.3 * Math.sin(2 * Math.PI * 190 * t)) * Math.exp(-t * 22) * 0.75;
+      lp += 0.45 * (n - lp);
+      const band = n - lp;
+      const body = (0.6 * lp + 0.4 * Math.sin(2 * Math.PI * 185 * t)) * Math.exp(-t * 24) * 0.7;
+      const burst = t < 0.03 ? Math.exp(-((t % 0.01) * 400)) : Math.exp(-(t - 0.03) * 16);
+      const clap = band * burst * 0.75;
+      s = body + clap;
     } else {
       // Hats: high-passed noise.
       const n = noise();
