@@ -34,7 +34,7 @@ for (const score of Object.values(STAGE_SCORES)) {
       for (const drums of [section.drums, section.drumFill].filter(Boolean) as string[]) {
         const tokens = barTokens(drums);
         assert.equal(tokens.length, STEPS_PER_BAR, `${where}: drum bar must have 16 steps`);
-        for (const t of tokens) assert.match(t, /^(\.|[kosh]+)$/, `${where}: bad drum token "${t}"`);
+        for (const t of tokens) assert.match(t, /^(\.|[koshc]+)$/, `${where}: bad drum token "${t}"`);
       }
       if (section.lead) {
         assert.equal(section.lead.length, section.chords.length, `${where}: one lead bar per chord bar`);
@@ -68,12 +68,13 @@ for (const score of Object.values(STAGE_SCORES)) {
 
 test('dancing: danceable, a (soft) kick on every beat, loop of whole bars', () => {
   assert.ok(DANCING_SCORE.bpm >= 120);
-  const order = DANCING_SCORE.loop;
+  const order = DANCING_SCORE.loop.filter((name) => name !== 'build'); // the build-up drops the kick on purpose
   const kicks = songEvents(DANCING_SCORE, order).filter((e) => e.hit === 'kick');
   const bars = order.reduce((n, s) => n + DANCING_SCORE.sections[s].chords.length, 0);
   assert.ok(kicks.length >= bars * 4 - 2, 'a kick on (almost) every beat');
   const barSeconds = (60 / DANCING_SCORE.bpm) * 4;
-  assert.ok(Math.abs(orderSeconds(DANCING_SCORE, order) - bars * barSeconds) < 1e-9);
+  const loopBars = DANCING_SCORE.loop.reduce((n, s) => n + DANCING_SCORE.sections[s].chords.length, 0);
+  assert.ok(Math.abs(orderSeconds(DANCING_SCORE, DANCING_SCORE.loop) - loopBars * barSeconds) < 1e-9);
 });
 
 test('a held lead note (`-`) extends the note and the echo follows it', () => {
@@ -94,12 +95,16 @@ test('a held lead note (`-`) extends the note and the echo follows it', () => {
   assert.ok(echo.velocity < 1);
 });
 
-test('dancing: the bounce — open hats on the off-beats and an octave-jumping bass', () => {
-  const events = songEvents(DANCING_SCORE, ['verse']);
+test('dancing: build-up has a riser and no kick, the drop has off-beat stabs and bass', () => {
   const step = 60 / DANCING_SCORE.bpm / 4;
+  const build = songEvents(DANCING_SCORE, ['build']);
+  assert.ok(build.some((e) => e.hit === 'riser'), 'riser in the build-up');
+  assert.ok(!build.some((e) => e.hit === 'kick'), 'no kick before the drop');
+  assert.ok(!build.some((e) => e.voice === 'bass'), 'no bass before the drop');
+  const drop = songEvents(DANCING_SCORE, ['drop']);
   const firstBar = (e: { start: number }) => e.start < 16 * step - 1e-9;
-  const openHats = events.filter((e) => e.hit === 'openhat' && firstBar(e)).map((e) => Math.round(e.start / step));
-  assert.deepEqual(openHats, [2, 6, 10, 14]);
-  const bass = events.filter((e) => e.voice === 'bass' && firstBar(e)).map((e) => e.midi!);
-  assert.equal(bass[1] - bass[0], 12, 'bass jumps an octave on the off-beat');
+  const steps = (voice: string) => [...new Set(drop.filter((e) => e.voice === voice && firstBar(e)).map((e) => Math.round(e.start / step)))];
+  assert.deepEqual(steps('stab'), [2, 6, 10, 14]);
+  assert.deepEqual(steps('bass'), [2, 6, 10, 14]);
+  assert.ok(DANCING_SCORE.pump && DANCING_SCORE.pump.depth > 0);
 });

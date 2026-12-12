@@ -100,9 +100,26 @@ function makeNoise(seed: number) {
   };
 }
 
-function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number, noise: () => number) {
+/** Build-up riser: high-passed noise whose level grows to the drop, plus a rising sine whistle. */
+function renderRiser(out: Float32Array, time: number, duration: number, gain: number, noise: () => number) {
   const start = Math.round(time * RATE);
-  const seconds = { kick: 0.16, snare: 0.14, openhat: 0.18, hat: 0.04 }[hit];
+  const len = Math.round(duration * RATE);
+  let prev = 0;
+  let phase = 0;
+  for (let i = 0; i < len && start + i < out.length; i++) {
+    const p = i / len;
+    const n = noise();
+    const hp = n - prev;
+    prev = n;
+    phase += (300 + 1700 * p * p) / RATE;
+    out[start + i] += (hp * 0.35 + Math.sin(2 * Math.PI * phase) * 0.08) * p * p * gain;
+  }
+}
+
+function renderDrum(out: Float32Array, hit: DrumHit, time: number, duration: number, gain: number, noise: () => number) {
+  const start = Math.round(time * RATE);
+  if (hit === 'riser') return renderRiser(out, time, duration, gain, noise);
+  const seconds = { kick: 0.24, snare: 0.14, clap: 0.18, openhat: 0.18, hat: 0.04 }[hit];
   const len = Math.round(seconds * RATE);
   let phase = 0;
   let lp = 0;
@@ -112,9 +129,16 @@ function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number,
     let s: number;
     if (hit === 'kick') {
       // Sine whose pitch drops 150 → 45 Hz (the player: exponentialRamp on an oscillator).
-      const f = 45 + 105 * Math.exp(-t * 35);
+      const f = 48 + 120 * Math.exp(-t * 40);
       phase += f / RATE;
-      s = Math.sin(2 * Math.PI * phase) * Math.exp(-t * 18) * 1.0;
+      s = Math.tanh(Math.sin(2 * Math.PI * phase) * Math.exp(-t * 12) * 1.6);
+    } else if (hit === 'clap') {
+      // Clap: three quick noise bursts, then a short tail.
+      const n = noise();
+      lp += 0.6 * (n - lp);
+      const burst = t < 0.03 ? Math.exp(-(t % 0.01) * 300) : 0;
+      const tail = t >= 0.02 ? Math.exp(-(t - 0.02) * 25) : 0;
+      s = (n - lp) * (burst + tail) * 0.8;
     } else if (hit === 'snare') {
       const n = noise();
       lp += 0.5 * (n - lp); // a little body
@@ -133,12 +157,26 @@ function renderDrum(out: Float32Array, hit: DrumHit, time: number, gain: number,
 function render(score: SongScore): Float32Array {
   const order = [...score.intro, ...score.loop, ...(score.sections.ending ? ['ending'] : [])];
   const seconds = orderSeconds(score, order) + 0.6;
-  const out = new Float32Array(Math.ceil(seconds * RATE));
+  const music = new Float32Array(Math.ceil(seconds * RATE));
+  const drums = new Float32Array(music.length);
   const noise = makeNoise(7);
-  for (const e of songEvents(score, order)) {
-    if (e.voice === 'drums') renderDrum(out, e.hit!, e.start, score.drumGain * e.velocity, noise);
-    else renderTone(out, e, score.voices[e.voice]);
+  const events = songEvents(score, order);
+  for (const e of events) {
+    if (e.voice === 'drums') renderDrum(drums, e.hit!, e.start, e.duration, score.drumGain * e.velocity, noise);
+    else renderTone(music, e, score.voices[e.voice]);
   }
+  // Sidechain pump: the melodic bus ducks on every kick and recovers (the player automates a gain).
+  if (score.pump) {
+    const kicks = events.filter((e) => e.hit === 'kick').map((e) => Math.round(e.start * RATE));
+    for (const k of kicks) {
+      const len = Math.round(score.pump.release * RATE);
+      for (let i = 0; i < len && k + i < music.length; i++) {
+        music[k + i] *= 1 - score.pump.depth * (1 - i / len) ** 2;
+      }
+    }
+  }
+  const out = new Float32Array(music.length);
+  for (let i = 0; i < out.length; i++) out[i] = music[i] + drums[i];
   // Normalise the preview to -1 dBFS so it is easy to hear (the game mixes music low under effects).
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
