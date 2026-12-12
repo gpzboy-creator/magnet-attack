@@ -237,16 +237,16 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /* ------------------------------------------------------------------ */
 
 /**
- * Soft-synth sound set (Shahar 12.12: "softer", then "less chiptune"): a detuned saw lead with
- * only its lower harmonics (warm, not buzzy), a short plucked arpeggio and a round triangle bass.
+ * Pixel-pop sound set (Shahar 12.12, after "softer" and "less chiptune": "a pixel-game sound"):
+ * a retro 25% pulse lead like an 8-bit console, but with its top harmonics cut and a slight
+ * detune so it is not harsh; a square echo, a thin 12.5% pulse arpeggio, and the v5 saw bass
+ * (a few harmonics, so phone speakers carry it).
  */
-const SOFT_SYNTH_VOICES: SongScore['voices'] = {
-  lead: { wave: 'saw', maxHarmonics: 14, unisonCents: 8, gain: 0.66, attack: 0.012, decay: 0.15, sustain: 0.6, release: 0.12,
-    vibrato: { depthCents: 12, rateHz: 5.5, delay: 0.25 } },
-  echo: { wave: 'saw', maxHarmonics: 8, unisonCents: 8, gain: 0.5, attack: 0.012, decay: 0.15, sustain: 0.6, release: 0.12 },
-  arp: { wave: 'saw', maxHarmonics: 6, gain: 0.15, attack: 0.003, decay: 0.09, sustain: 0.15, release: 0.05 },
-  // v5 (Shahar: "stronger bass"): a saw with a few harmonics instead of a pure triangle, so the
-  // bass line is also heard on phone speakers that cannot play the low fundamental.
+const PIXEL_POP_VOICES: SongScore['voices'] = {
+  lead: { wave: 'pulse', duty: 0.25, maxHarmonics: 24, unisonCents: 3, gain: 0.6, attack: 0.005, decay: 0.12, sustain: 0.65, release: 0.08,
+    vibrato: { depthCents: 14, rateHz: 6, delay: 0.2 } },
+  echo: { wave: 'pulse', duty: 0.5, maxHarmonics: 12, gain: 0.45, attack: 0.005, decay: 0.12, sustain: 0.6, release: 0.08 },
+  arp: { wave: 'pulse', duty: 0.125, maxHarmonics: 20, gain: 0.11, attack: 0.002, decay: 0.07, sustain: 0.2, release: 0.03 },
   bass: { wave: 'saw', maxHarmonics: 6, gain: 0.3, attack: 0.004, decay: 0.08, sustain: 0.75, release: 0.04 },
 };
 
@@ -278,16 +278,17 @@ const FANFARE = [
 ];
 
 /**
- * Dancing (ריקודים), v6: the game's tune as dance-floor pop (the v3 sound Shahar chose, with v5's
- * stronger bass and drums), 136 BPM. Intro = the fanfare; verse = the fanfare rhythm on chord
+ * Dancing (ריקודים), v7: the game's tune as dance-floor pop in the pixel-pop sound (v6 had the v3
+ * soft synth; Shahar asked for a pixel-game sound), v5's stronger bass and drums, 136 BPM. Intro = the fanfare; verse = the fanfare rhythm on chord
  * tones; hook = the game theme, then an answer that ends on the fanfare again.
  * Earlier versions are in git history: v1 C-major chiptune (b7d5707), v2 soft Mizrahi (24405d8),
- * v3 soft-synth pop (caef824), v4 dance-pop with a drop (eded973), v5 catchier v3 (b1c1474).
+ * v3 soft-synth pop (caef824), v4 dance-pop with a drop (eded973), v5 catchier v3 (b1c1474),
+ * v6 the game theme in the soft-synth sound (e4a3d3f).
  */
 export const DANCING_SCORE: SongScore = {
   id: 'dancing',
   bpm: 136,
-  voices: SOFT_SYNTH_VOICES,
+  voices: PIXEL_POP_VOICES,
   echo: { delaySteps: 3, gain: 0.22 },
   drumGain: 0.62,
   drumLevels: { kick: 1, snare: 0.95, hat: 0.5, openhat: 0.6 },
