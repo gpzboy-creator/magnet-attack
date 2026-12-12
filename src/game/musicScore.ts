@@ -21,14 +21,10 @@ export const STEPS_PER_BAR = 16;
 
 export type VoiceId = 'lead' | 'echo' | 'arp' | 'keys' | 'bass' | 'drums';
 export type DrumHit = 'kick' | 'snare' | 'hat' | 'openhat';
-export type Waveform = 'pulse' | 'triangle' | 'saw' | 'mallet';
+export type Waveform = 'pulse' | 'triangle' | 'saw';
 
 /** How one melodic voice sounds. Both players build the same tone from these numbers. */
 export interface ToneVoice {
-  /**
-   * `mallet` = a marimba-like tone: the fundamental plus a quieter partial two octaves up (4×) and a
-   * faint 10th — the same few sine coefficients become the in-game PeriodicWave.
-   */
   wave: Waveform;
   /** Pulse width for `pulse` (0.125 thin, 0.25 classic, 0.5 square). */
   duty?: number;
@@ -298,15 +294,15 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
 /**
  * Elevator-music sound set (Shahar 12.12: "something in the style of Theme Hospital", then "maybe
  * elevator music?" — calm muzak while the photographer panics; original tunes, only the style is
- * the reference): a mellow vibraphone lead (marimba-like tone with a long ring and a gentle
- * wobble), soft electric-piano chords that ring longer, a round bass, and a high vibraphone
- * arpeggio for the hurry.
+ * the reference). v11, "no bells": a soft, held flute-like lead (a nearly pure triangle with a
+ * slow breath-in and a late vibrato) instead of v10's vibraphone, soft electric-piano chords, a
+ * round bass, and a soft high arpeggio for the hurry.
  */
 const ELEVATOR_VOICES: SongScore['voices'] = {
-  lead: { wave: 'mallet', gain: 0.7, attack: 0.003, decay: 0.9, sustain: 0, release: 0.4,
-    vibrato: { depthCents: 10, rateHz: 4.5, delay: 0.08 } },
-  echo: { wave: 'mallet', gain: 0.5, attack: 0.003, decay: 0.6, sustain: 0, release: 0.3 },
-  arp: { wave: 'mallet', gain: 0.12, attack: 0.002, decay: 0.16, sustain: 0, release: 0.06 },
+  lead: { wave: 'triangle', maxHarmonics: 3, gain: 0.66, attack: 0.035, decay: 0.25, sustain: 0.75, release: 0.18,
+    vibrato: { depthCents: 14, rateHz: 5, delay: 0.18 } },
+  echo: { wave: 'triangle', maxHarmonics: 3, gain: 0.42, attack: 0.035, decay: 0.25, sustain: 0.6, release: 0.18 },
+  arp: { wave: 'triangle', maxHarmonics: 3, gain: 0.12, attack: 0.01, decay: 0.12, sustain: 0.25, release: 0.06 },
   keys: { wave: 'triangle', maxHarmonics: 4, unisonCents: 6, gain: 0.1, attack: 0.01, decay: 0.6, sustain: 0.45, release: 0.3 },
   bass: { wave: 'triangle', maxHarmonics: 7, gain: 0.72, attack: 0.006, decay: 0.25, sustain: 0.55, release: 0.08 },
 };
@@ -337,7 +333,7 @@ export const FANFARE = {
 
 /**
  * The game's tune (Shahar 12.12: "one theme for every stage"; v9: "a different melody", Theme
- * Hospital style, v10 played as elevator bossa): a cheeky vibraphone line over the jazz circle Cmaj7–Am7–Dm7–G7 — the
+ * Hospital style, v10+ played as elevator bossa): a cheeky line over the jazz circle Cmaj7–Am7–Dm7–G7 — the
  * same rising figure three times, then a fall through a blue note (E♭ over G7). Every stage
  * arranges these bars in its own tempo and sound, so the whole evening is heard as one game.
  */
@@ -354,7 +350,7 @@ export const GAME_THEME = {
 /**
  * Dancing (ריקודים), v10: the photographer's music (brief approved 12.12) as elevator music —
  * Shahar liked v9's Theme Hospital direction and asked for muzak: a soft bossa nova, 108 BPM,
- * straight eighths, same game theme on a mellow vibraphone over soft electric piano and a bossa
+ * straight eighths, same game theme on a soft held flute-like lead (v11; v10 had a vibraphone) over soft electric piano and a bossa
  * bass. The calm is the joke while the player rushes; the hurry (theme 12% faster, walking bass,
  * busy drums and comping, an arpeggio) brings the tension back in a stage's last seconds.
  * Intro = the wedding-march fanfare sting.

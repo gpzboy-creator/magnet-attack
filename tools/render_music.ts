@@ -33,12 +33,7 @@ function wavetable(voice: ToneVoice, maxHarmonic: number): Float32Array {
   const duty = voice.duty ?? 0.5;
   for (let n = 1; n <= maxHarmonic; n++) {
     let amp: number;
-    if (voice.wave === 'mallet') {
-      // Marimba-like: fundamental, a partial two octaves up and a faint 10th.
-      amp = n === 1 ? 1 : n === 4 ? 0.35 : n === 10 ? 0.08 : 0;
-      if (amp === 0) continue;
-      for (let i = 0; i < TABLE; i++) table[i] += amp * Math.sin((2 * Math.PI * n * i) / TABLE);
-    } else if (voice.wave === 'saw') {
+    if (voice.wave === 'saw') {
       amp = ((n % 2 === 1 ? 1 : -1) * 2) / (Math.PI * n);
       for (let i = 0; i < TABLE; i++) table[i] += amp * Math.sin((2 * Math.PI * n * i) / TABLE);
     } else if (voice.wave === 'triangle') {
