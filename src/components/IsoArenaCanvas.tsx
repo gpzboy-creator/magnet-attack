@@ -4250,7 +4250,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
           magnetsPrinted: mood.openMagnets(moodBook).open,
           targetMagnets: mood.openMagnets(moodBook).promised,
           canPromise: mood.canPromise(moodBook, gameClock),
-          trackTimeSec: Math.round(state.evening.phaseTimeLeft),
+          trackTimeSec: Math.round(state.evening.phaseTimeLeft), musicPhase: state.evening.phase,
           stageTitleHe: waveCfg.stageTitleHe,
           photosInCamera: player.photosInCamera,
           photosOnComputer: player.photosOnComputer,

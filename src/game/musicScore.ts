@@ -120,6 +120,30 @@ export function noteNameToMidi(name: string): number {
   return 12 * (Number(m[3]) + 1) + NOTE_OFFSETS[m[1]] + accidental;
 }
 
+/**
+ * The Fourier coefficients of one cycle of a voice's wave, as a PeriodicWave takes them
+ * (`real[n]` cosine, `imag[n]` sine, index 0 = DC = 0), harmonics 1..maxHarmonic. Both the in-game
+ * player (createPeriodicWave) and the offline renderer build the tone from these numbers.
+ */
+export function waveCoefficients(wave: Waveform, duty: number, maxHarmonic: number): { real: number[]; imag: number[] } {
+  const real = new Array<number>(maxHarmonic + 1).fill(0);
+  const imag = new Array<number>(maxHarmonic + 1).fill(0);
+  for (let n = 1; n <= maxHarmonic; n++) {
+    if (wave === 'saw') {
+      imag[n] = ((n % 2 === 1 ? 1 : -1) * 2) / (Math.PI * n);
+    } else if (wave === 'triangle') {
+      if (n % 2 === 0) continue;
+      imag[n] = ((8 / (Math.PI * Math.PI)) * (((n - 1) / 2) % 2 === 0 ? 1 : -1)) / (n * n);
+    } else {
+      // Pulse of width `duty`: a cosine series around the pulse centre, shifted to start at 0.
+      const amp = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
+      real[n] = amp * Math.cos(n * Math.PI * duty);
+      imag[n] = amp * Math.sin(n * Math.PI * duty);
+    }
+  }
+  return { real, imag };
+}
+
 export function midiToFrequency(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
@@ -299,7 +323,7 @@ export function songEvents(score: SongScore, order: string[]): NoteEvent[] {
  * an original tune): a soft whistle-like lead (an almost pure sine with a late vibrato), a light
  * plucked guitar for the chords, a short bouncy plucked bass, and a plucked arpeggio for the hurry.
  */
-const ELEVATOR_VOICES: SongScore['voices'] = {
+export const ELEVATOR_VOICES: SongScore['voices'] = {
   lead: { wave: 'triangle', maxHarmonics: 1, gain: 0.62, attack: 0.03, decay: 0.2, sustain: 0.8, release: 0.12,
     vibrato: { depthCents: 18, rateHz: 5.5, delay: 0.16 } },
   echo: { wave: 'triangle', maxHarmonics: 1, gain: 0.38, attack: 0.03, decay: 0.2, sustain: 0.6, release: 0.12 },
@@ -312,12 +336,12 @@ const ELEVATOR_VOICES: SongScore['voices'] = {
  * Bossa-nova groove with a cosy toy-box kit: a soft kick on the bass notes, a woodblock on the
  * clave rhythm (3-3-4-3-3) and a shaker on the eighths; the fill ends on a woodblock roll.
  */
-const BOSSA_GROOVE = 'kwz . z w z . kwz z k . w z k w z .';
-const BOSSA_FILL = 'kwz . z w z . kwz z k w . w w w w w';
+export const BOSSA_GROOVE = 'kwz . z w z . kwz z k . w z k w z .';
+export const BOSSA_FILL = 'kwz . z w z . kwz z k w . w w w w w';
 const HURRY_GROOVE = 'k h h h s h h h k h h k s h k h';
 const HURRY_FILL = 'k h h h s h h h k s s s s s s s';
 /** Bossa comping (the chord on the off-beats that push the bar) and its busier hurry form. */
-const COMP = 'x . . x . . x . . . x . . x . .';
+export const COMP = 'x . . x . . x . . . x . . x . .';
 const HURRY_COMP = 'x . . x . . x . x . . x . . x .';
 
 /**
@@ -432,9 +456,4 @@ export const DANCING_SCORE: SongScore = {
   intro: ['intro'],
   loop: ['theme', 'answer'],
   hurry: ['hurry', 'hurry'],
-};
-
-/** Every stage tune written so far (more stages after Shahar approves the dancing tune). */
-export const STAGE_SCORES: Record<string, SongScore> = {
-  dancing: DANCING_SCORE,
 };

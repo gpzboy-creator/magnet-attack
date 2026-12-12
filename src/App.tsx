@@ -29,6 +29,7 @@ import { MobileControls, VirtualInputState } from './components/MobileControls';
 import { TitleAndModals } from './components/TitleAndModals';
 import { MagnetBoardModal } from './components/MagnetBoardModal';
 import { MagnetWorkstationModal } from './components/MagnetWorkstationModal';
+import { useStageMusic } from './components/useStageMusic';
 
 /** The old procedurally drawn photographer — only used if the PixelLab sheet cannot be loaded. */
 function buildProceduralPhotographerSheet(): { atlas: SpriteAtlasSchema; canvas: HTMLCanvasElement | null } {
@@ -146,6 +147,14 @@ export default function App() {
   }, [gameState]);
 
   const askToRotate = useAskToRotate();
+  useStageMusic({
+    sound,
+    playing: gameState === 'playing' || gameState === 'paused',
+    paused: gameState === 'paused' || askToRotate,
+    muted,
+    phase: hud.musicPhase,
+    timeLeftSec: hud.trackTimeSec,
+  });
 
   const handleStartGame = useCallback(() => {
     void tryLockLandscape(); // inside the tap: full screen + landscape on Android

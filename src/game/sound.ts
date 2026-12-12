@@ -42,6 +42,11 @@ export class SoundEngine {
 
   private unlocked = false;
 
+  /** The shared AudioContext, for the stage music player (null while muted or unavailable). */
+  audioContext(): AudioContext | null {
+    return this.getContext();
+  }
+
   private pitchJitter(baseFreq: number, variance = 0.08): number {
     return baseFreq * (1 + (Math.random() * 2 - 1) * variance);
   }

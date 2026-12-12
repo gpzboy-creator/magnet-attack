@@ -9,9 +9,10 @@
  * Plays intro → loop once → hurry → `ending` (where the score has them), a short, complete preview.
  */
 import { writeFileSync } from 'node:fs';
+import { STAGE_SCORES } from '../src/game/stageScores.ts';
 import {
-  STAGE_SCORES,
   midiToFrequency,
+  waveCoefficients,
   orderSeconds,
   songEvents,
   type DrumHit,
@@ -30,20 +31,12 @@ function wavetable(voice: ToneVoice, maxHarmonic: number): Float32Array {
   const cached = tables.get(key);
   if (cached) return cached;
   const table = new Float32Array(TABLE);
-  const duty = voice.duty ?? 0.5;
+  const { real, imag } = waveCoefficients(voice.wave, voice.duty ?? 0.5, maxHarmonic);
   for (let n = 1; n <= maxHarmonic; n++) {
-    let amp: number;
-    if (voice.wave === 'saw') {
-      amp = ((n % 2 === 1 ? 1 : -1) * 2) / (Math.PI * n);
-      for (let i = 0; i < TABLE; i++) table[i] += amp * Math.sin((2 * Math.PI * n * i) / TABLE);
-    } else if (voice.wave === 'triangle') {
-      if (n % 2 === 0) continue;
-      amp = (8 / (Math.PI * Math.PI)) * (((n - 1) / 2) % 2 === 0 ? 1 : -1) / (n * n);
-      for (let i = 0; i < TABLE; i++) table[i] += amp * Math.sin((2 * Math.PI * n * i) / TABLE);
-    } else {
-      // Pulse of width `duty`: cosine series around the pulse centre.
-      amp = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
-      for (let i = 0; i < TABLE; i++) table[i] += amp * Math.cos((2 * Math.PI * n * (i / TABLE - duty / 2)));
+    if (real[n] === 0 && imag[n] === 0) continue;
+    for (let i = 0; i < TABLE; i++) {
+      const x = (2 * Math.PI * n * i) / TABLE;
+      table[i] += real[n] * Math.cos(x) + imag[n] * Math.sin(x);
     }
   }
   let peak = 0;
@@ -160,6 +153,7 @@ function render(score: SongScore): Float32Array {
   // Normalise the preview to -1 dBFS so it is easy to hear (the game mixes music low under effects).
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
+  console.log(`raw peak ${peak.toFixed(2)} (the game's music level is set against this)`);
   const g = peak > 0 ? 0.89 / peak : 1;
   for (let i = 0; i < out.length; i++) out[i] *= g;
   return out;

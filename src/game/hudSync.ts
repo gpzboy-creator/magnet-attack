@@ -4,6 +4,7 @@
  */
 
 import type { DancefloorCrowdStats, VipEventState } from './rules.ts';
+import type { EventPhaseId } from './eventPhases.ts';
 
 export interface ComparableHudSnapshot {
   hp: number;
@@ -21,6 +22,7 @@ export interface ComparableHudSnapshot {
   targetMagnets?: number;
   canPromise?: boolean;
   trackTimeSec?: number;
+  musicPhase?: EventPhaseId;
   stageTitleHe?: string;
   photosInCamera?: number;
   photosOnComputer?: number;
@@ -83,6 +85,7 @@ export function hudSnapshotEquals(
     a.targetMagnets !== b.targetMagnets ||
     a.canPromise !== b.canPromise ||
     a.trackTimeSec !== b.trackTimeSec ||
+    a.musicPhase !== b.musicPhase ||
     a.stageTitleHe !== b.stageTitleHe ||
     a.photosInCamera !== b.photosInCamera ||
     a.photosOnComputer !== b.photosOnComputer ||

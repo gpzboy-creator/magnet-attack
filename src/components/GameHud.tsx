@@ -20,6 +20,7 @@ import {
   hasMeaningfulChange,
 } from '../game/hudVisibility';
 import type { MandatoryMissionsState } from '../game/mandatoryMissions';
+import type { EventPhaseId } from '../game/eventPhases';
 import './hud/microHud.css';
 
 export interface HudSnapshot {
@@ -42,6 +43,8 @@ export interface HudSnapshot {
   /** A magnet can be promised to the guests in the last shot right now (Q / 🤝). */
   canPromise?: boolean;
   trackTimeSec?: number;
+  /** The evening stage now, for the stage music (with trackTimeSec it decides the hurry). */
+  musicPhase?: EventPhaseId;
   stageTitleHe?: string;
   photosInCamera?: number;
   /** Photos copied to the laptop, ready to print */

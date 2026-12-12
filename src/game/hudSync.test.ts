@@ -56,6 +56,8 @@ test('hudSnapshotEquals detects changes in top-level and nested HUD fields', () 
   const a = baseHud();
   assert.equal(hudSnapshotEquals(a, { ...baseHud(), canPromise: true }), false);
   assert.equal(hudSnapshotEquals(a, { ...baseHud(), photosInCamera: 1 }), false);
+  // A new stage changes the music even when nothing else on screen changed.
+  assert.equal(hudSnapshotEquals({ ...a, musicPhase: 'dancing' }, { ...baseHud(), musicPhase: 'dinner' }), false);
   assert.equal(
     hudSnapshotEquals(a, { ...baseHud(), supplies: { ...a.supplies!, jammed: true } }),
     false

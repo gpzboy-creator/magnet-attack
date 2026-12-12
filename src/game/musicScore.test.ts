@@ -1,10 +1,10 @@
 import test from 'node:test';
+import { STAGE_SCORES } from './stageScores.ts';
 import assert from 'node:assert/strict';
 import {
   DANCING_SCORE,
   FANFARE,
   GAME_THEME,
-  STAGE_SCORES,
   STEPS_PER_BAR,
   barTokens,
   midiToFrequency,
