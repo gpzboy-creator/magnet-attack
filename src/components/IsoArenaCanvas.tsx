@@ -1,3 +1,4 @@
+import { createParticlePool } from '../game/particlePool';
 import React, { useEffect, useRef } from 'react';
 import { CHUPPAH_SPRITE, groundZ } from '../game/chuppahIsland';
 import { DJ_SET, PROP_SPRITES, djStageZ, type PropName } from '../game/venueProps';
@@ -222,20 +223,6 @@ interface FlashShot {
   color: string;
 }
 
-interface Particle {
-  active: boolean;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  life: number;
-  maxLife: number;
-  size: number;
-  color: string;
-}
-
 export interface BanquetTableData {
   id: number;
   wx: number;
@@ -245,7 +232,6 @@ export interface BanquetTableData {
   wineColor: string;
 }
 
-const MAX_PARTICLES = 240;
 const MAX_PROJECTILES = 60;
 
 const DANCER_SPEECH_BUBBLES = [
@@ -456,69 +442,7 @@ export const IsoArenaCanvas = React.memo<IsoArenaCanvasProps>(({
       viewH * 0.45
     );
 
-    const particles: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({
-      active: false,
-      x: 0,
-      y: 0,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      life: 0,
-      maxLife: 1,
-      size: 3,
-      color: '#fef08a',
-    }));
-    let particleCursor = 0;
-
-    const spawnParticles = (
-      x: number,
-      y: number,
-      count: number,
-      color: string,
-      speed = 100,
-      z = 18
-    ) => {
-      for (let i = 0; i < count; i++) {
-        const p = particles[particleCursor];
-        particleCursor = (particleCursor + 1) % MAX_PARTICLES;
-        const ang = Math.random() * Math.PI * 2;
-        const spd = (0.3 + Math.random() * 0.9) * speed;
-        p.active = true;
-        p.x = x;
-        p.y = y;
-        p.z = z;
-        p.vx = Math.cos(ang) * spd;
-        p.vy = Math.sin(ang) * spd;
-        p.vz = 80 + Math.random() * 120;
-        p.life = 0.5 + Math.random() * 0.55;
-        p.maxLife = p.life;
-        p.size = 2.5 + Math.random() * 3.5;
-        p.color = color;
-      }
-    };
-
-    // Paper scrap flakes from guillotine cutter
-    const spawnPaperScraps = (x: number, y: number, count = 18) => {
-      const colors = ['#ffffff', '#f8fafc', '#fef08a', '#fda4af', '#93c5fd'];
-      for (let i = 0; i < count; i++) {
-        const p = particles[particleCursor];
-        particleCursor = (particleCursor + 1) % MAX_PARTICLES;
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 60 + Math.random() * 90;
-        p.active = true;
-        p.x = x + (Math.random() * 14 - 7);
-        p.y = y + (Math.random() * 14 - 7);
-        p.z = 32;
-        p.vx = Math.cos(ang) * spd;
-        p.vy = Math.sin(ang) * spd;
-        p.vz = 70 + Math.random() * 100;
-        p.life = 0.7 + Math.random() * 0.4;
-        p.maxLife = p.life;
-        p.size = 2 + Math.random() * 3;
-        p.color = colors[i % colors.length];
-      }
-    };
+    const { particles, spawnParticles, spawnPaperScraps } = createParticlePool();
 
     const projectiles: FlashShot[] = Array.from(
       { length: MAX_PROJECTILES },

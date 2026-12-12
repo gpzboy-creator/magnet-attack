@@ -67,7 +67,7 @@
 | 5 | צילום + הבזק + ניקוד | 3334–3581, 6031–6074, 6135–6164 | `src/game/shooting.ts` | דירוג תמונה S/A/B | ⬜ |
 | 6 | קבלת פנים (שלב) | 1838–2035, 6103–6135, 6430–6464 | `src/game/arrivalPhase.ts`, `src/render/phaseOverlay.ts` | כשנוגעים בשלבים | ✅ 18.11: לוגיקה ב-`src/game/arrivalPhase.ts`, ציור (טבעות פוזה, כרטיס שלב, פס קבלת פנים) ב-`src/render/arrivalOverlay.ts` |
 | 7 | שחקן + מצלמה + קלט | 600–700, 2891–3163, 5521–5777 | `src/game/canvasInput.ts`, `src/components/canvasInputListeners.ts`, `src/game/playerMovement.ts`, `src/render/player.ts` | מצב אורך / PWA | 🟡 23.11: הקלט הופרד ללוגיקה טהורה ב-`src/game/canvasInput.ts` ומאזיני דפדפן ב-`src/components/canvasInputListeners.ts`; חלק מתנועת השחקן ב-`src/game/playerMovement.ts`; ציור הצלם עדיין בקובץ הראשי |
-| 8 | אפקטים | 700–1010, 4373–4447, 6164–6430 | `src/render/effects.ts` | כשנוגעים באפקטים | ⬜ |
+| 8 | אפקטים | 700–1010, 4373–4447, 6164–6430 | `src/render/effects.ts` | כשנוגעים באפקטים | 🟡 12.12: מאגר החלקיקים (`spawnParticles`, `spawnPaperScraps`, המונה) ב-`src/game/particlePool.ts` (4,390 → 4,314, `let` 50 → 49); העדכון והציור של החלקיקים עדיין בקובץ הראשי |
 | 9 | טיפוסים וקבועים | 214–460 | `src/game/actors.ts`, `src/game/hallLayout.ts` | עם הפירוק הראשון שצריך אותם | ⬜ |
 
 **19.11 — בר האולם (שלב 3):** אזור "לאונג' ובר האי עם הברמנים" (ציור 2A-1/2A-2 + קופסת ההתנגשות + ביקורי אורחים בבר) פורק ✅: הבר הישן עבר ל-`src/render/hallIslandBar.ts` (commit פירוק), ואז הוחלף בבר PixelLab חדש — `src/game/hallBar.ts` (+בדיקות) ו-`src/render/hallBar.ts`; ביקורי האורחים ב-`src/game/hallBarVisits.ts`; הלאונג' (עץ, ספה, שולחנות גבוהים) ב-`src/render/hallLounge.ts`. נמחקו מ-`hallPixelArt.ts` הבר המרובע, מגדל הבקבוקים ותחנות הברמנים הישנות.
