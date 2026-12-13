@@ -150,7 +150,7 @@ import { createMandatoryMissions, evaluateMandatoryMissions, markCarMissionSkipp
 import { computePhotographerReport } from '../game/photographerReport';
 import { pushEventManager } from '../render/eventManager';
 import { pushDrinkWaiters } from '../render/drinkWaiters';
-import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, hasLineOfSight, insideHallFloor, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
+import { applyMobileSoftAutoAim, computeCameraTarget, constrainToWalkable, hasLineOfSight, insideHallFloor, PLAYER_BODY_RADIUS, resolvePhotographerFacing, settlePosition } from '../game/playerMovement';
 import { HALL_LAYOUT, HALL_TABLES, ROUND_TABLE_SEATS } from '../game/hallLayout';
 import { drawGuestHearts } from '../render/guestHearts';
 import { drawBallroomVignette } from '../render/vignette';
@@ -277,7 +277,6 @@ const CUTTER_STAND_POS = { x: WORKSTATION_POS.x + 36, y: WORKSTATION_POS.y + 36 
 const syncStationPos = (p: { x: number; y: number }) => { WORKSTATION_POS.x = p.x; WORKSTATION_POS.y = p.y; WORKSTATION_CHAIR_POS.x = p.x - 18; WORKSTATION_CHAIR_POS.y = p.y + 34; CUTTER_STAND_POS.x = p.x + 36; CUTTER_STAND_POS.y = p.y + 36; Object.assign(WORKSTATION_DESK_BOX, deskFootprint(WORKSTATION_POS)); };
 
 // Solid floor objects the photographer can't walk through (world coords, matching the drawn footprints)
-const PLAYER_BODY_RADIUS = 9;
 const FLOOR_OBSTACLES: FloorObstacle[] = [
   ...BANQUET_TABLES.map((t) => ({ kind: 'circle' as const, x: t.wx, y: t.wy, r: HALL_LAYOUT.tableRadius })),
   ...LOUNGE_OBSTACLES,

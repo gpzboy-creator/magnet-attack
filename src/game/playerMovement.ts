@@ -18,6 +18,9 @@ import type { IsoDirection } from './spriteExtractor.ts';
 export const HALL_FLOOR_HALF = 428;
 export const insideHallFloor = (x: number, y: number) => Math.abs(x) <= HALL_FLOOR_HALF && Math.abs(y) <= HALL_FLOOR_HALF;
 
+/** The photographer's body radius against solid floor objects (tables, bars, the chuppah stage…). */
+export const PLAYER_BODY_RADIUS = 9;
+
 export interface Pt {
   x: number;
   y: number;
