@@ -11,16 +11,35 @@ test('every stage of the evening has a tune (the couple shoot shares the recepti
   assert.equal(stageTune('couple_shoot'), 'arrival');
 });
 
-test('stage tunes: same melody, own tempo — the ceremony and the slow dance are the slowest, dancing 2 the fastest', () => {
+test('stage tunes: each has its own melody and chords, the ceremony and the slow dance are the slowest, dancing 2 the fastest', () => {
   const bpm = (id: string) => STAGE_SCORES[id].bpm;
   assert.ok(bpm('slow_dance') < bpm('ceremony') && bpm('ceremony') < bpm('dinner'));
   assert.ok(bpm('dinner') < bpm('dancing') && bpm('dancing') < bpm('dancing2'));
-  const lead = (id: string) => STAGE_SCORES[id].sections.theme.lead;
-  for (const id of Object.keys(STAGE_SCORES)) assert.deepEqual(lead(id), lead('dancing'), `${id} plays the theme`);
+  // Shahar 13.12: "the same music at another tempo" — no two stages share a melody bar or a chord row.
+  const seen = new Map<string, string>();
+  for (const score of Object.values(STAGE_SCORES)) {
+    for (const part of ['theme', 'answer']) {
+      const section = score.sections[part];
+      for (const bar of section.lead ?? []) {
+        const owner = seen.get(bar);
+        assert.ok(!owner || owner === score.id, `${score.id} and ${owner} share the melody bar "${bar}"`);
+        seen.set(bar, score.id);
+      }
+      const chords = `chords:${section.chords.join(' ')}`;
+      assert.ok(!seen.has(chords) || seen.get(chords) === score.id, `${score.id} repeats ${seen.get(chords)}'s chords`);
+      seen.set(chords, score.id);
+    }
+  }
   // Every loop is whole bars, so the player can repeat it seamlessly.
   for (const score of Object.values(STAGE_SCORES)) {
     const bars = score.loop.reduce((n, s) => n + score.sections[s].chords.length, 0);
     assert.ok(Math.abs(orderSeconds(score, score.loop) - (bars * 240) / score.bpm) < 1e-9, score.id);
+  }
+});
+
+test('stage tunes share the hurry: the game theme always sounds when the clock runs out', () => {
+  for (const score of Object.values(STAGE_SCORES)) {
+    assert.deepEqual(score.sections.hurry, STAGE_SCORES.dancing.sections.hurry, score.id);
   }
 });
 
