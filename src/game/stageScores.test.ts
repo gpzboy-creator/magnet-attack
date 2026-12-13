@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EVENT_PHASES } from './eventPhases.ts';
-import { orderSeconds, songEvents } from './musicScore.ts';
+import { FANFARE, GAME_THEME, orderSeconds, songEvents } from './musicScore.ts';
 import { HURRY_SECONDS, STAGE_SCORES, musicCue, stageTune } from './stageScores.ts';
 
 test('every stage of the evening has a tune (the couple shoot shares the reception\'s)', () => {
@@ -37,9 +37,27 @@ test('stage tunes: each has its own melody and chords, the ceremony and the slow
   }
 });
 
-test('stage tunes share the hurry: the game theme always sounds when the clock runs out', () => {
-  for (const score of Object.values(STAGE_SCORES)) {
-    assert.deepEqual(score.sections.hurry, STAGE_SCORES.dancing.sections.hurry, score.id);
+test('stage tunes: each has its own band, drums, opening and hurry (Shahar 13.12: "everything repeats")', () => {
+  const scores = Object.values(STAGE_SCORES);
+  for (const [i, a] of scores.entries()) {
+    for (const b of scores.slice(i + 1)) {
+      assert.notDeepEqual(a.voices.lead, b.voices.lead, `${a.id} and ${b.id} share a lead sound`);
+      assert.notDeepEqual(a.voices.bass, b.voices.bass, `${a.id} and ${b.id} share a bass sound`);
+      assert.notEqual(a.sections.theme.drums, b.sections.theme.drums, `${a.id} and ${b.id} share a groove`);
+      assert.notDeepEqual(a.sections.hurry.lead, b.sections.hurry.lead, `${a.id} and ${b.id} share a hurry`);
+    }
+  }
+  // The fanfare opens only the ceremony (the bride walks in) and the dancing (the couple enters).
+  const withFanfare = scores.filter((s) => JSON.stringify(s.sections[s.intro[0]].lead) === JSON.stringify(FANFARE.lead));
+  assert.deepEqual(withFanfare.map((s) => s.id).sort(), ['ceremony', 'dancing']);
+  // Each hurry is its own theme, faster; only the dancing plays the game theme.
+  for (const score of scores) {
+    const hurry = score.sections.hurry;
+    assert.ok((hurry.tempo ?? 1) > 1, `${score.id}: the hurry is faster`);
+    assert.ok(hurry.lead!.every((bar) => score.sections.theme.lead!.includes(bar)), `${score.id}: the hurry is its own theme`);
+    if (score.id === 'dancing') continue;
+    const bars = Object.values(score.sections).flatMap((s) => s.lead ?? []);
+    assert.ok(!GAME_THEME.lead.some((bar) => bars.includes(bar)), `${score.id}: plays the game theme`);
   }
 });
 

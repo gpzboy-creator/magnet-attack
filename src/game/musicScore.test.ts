@@ -149,18 +149,14 @@ test('bossa feel: straight shaker eighths and plucked guitar chords without the 
   assert.deepEqual(firstStab, [64, 67, 71]);
 });
 
-test('every stage: opens with the wedding-march fanfare, carries the game theme, has a hurry', () => {
+test('the dancing tune: opens with the wedding-march fanfare, plays the game theme, has a hurry', () => {
   // Fanfare rhythm: three short notes and a long one, all on one pitch.
   const first = barTokens(FANFARE.lead[0]).slice(0, 8);
   assert.deepEqual(first.slice(1, 4), [first[0], first[0], first[0]]);
   assert.deepEqual(first.slice(4, 7), ['-', '-', '-']);
-  for (const score of Object.values(STAGE_SCORES)) {
-    const intro = score.sections[score.intro[0]];
-    assert.deepEqual(intro.lead, FANFARE.lead, `${score.id}: the intro is the fanfare`);
-    const bars = Object.values(score.sections).flatMap((s) => s.lead ?? []);
-    for (const themeBar of GAME_THEME.lead) {
-      assert.ok(bars.includes(themeBar), `${score.id}: plays the theme bar "${themeBar}"`);
-    }
-    assert.ok(score.hurry && score.hurry.length > 0, `${score.id}: has a hurry for the last seconds`);
-  }
+  const score = DANCING_SCORE;
+  assert.deepEqual(score.sections[score.intro[0]].lead, FANFARE.lead, 'the intro is the fanfare');
+  const bars = Object.values(score.sections).flatMap((s) => s.lead ?? []);
+  for (const themeBar of GAME_THEME.lead) assert.ok(bars.includes(themeBar), `plays the theme bar "${themeBar}"`);
+  assert.ok(score.hurry && score.hurry.length > 0, 'has a hurry for the last seconds');
 });
