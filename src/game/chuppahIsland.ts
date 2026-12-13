@@ -4,7 +4,9 @@
  *
  * The sprite is drawn 1:1 as a ground layer under the actors; its front post is redrawn as a
  * depth-sorted overlay. Water blocks walking (a ring of collision circles with a gap for the bridge),
- * and on the stage / bridge characters are lifted to the floor height (groundZ).
+ * and on the stage / bridge characters are lifted to the floor height (groundZ). The stage itself is
+ * off-limits to the photographer (Shahar, 13.12): he can walk up the bridge but not onto the chuppah;
+ * the couple, the rabbi and the family walk there on their own routes (they don't collide).
  * All world offsets are relative to CHUPPAH_POS (the pool's centre on the ground).
  */
 import { CHUPPAH_POS } from './rules.ts';
@@ -60,6 +62,12 @@ export function groundZ(x: number, y: number): number {
   if (r <= STAGE_RADIUS) return STAGE_STEP_Z;
   return 0;
 }
+
+/** The chuppah stage, blocked for the photographer; he stops on the bridge, short of the stage edge. */
+export const STAGE_OBSTACLE = { kind: 'circle' as const, x: CHUPPAH_POS.x, y: CHUPPAH_POS.y, r: STAGE_RADIUS + 8 };
+
+/** Where the photographer brings the couple for the chuppah corner: the foot of the bridge. */
+export const CHUPPAH_CORNER_MEET = { x: CHUPPAH_POS.x - 140, y: CHUPPAH_POS.y };
 
 /** Water: a ring of circles between the stage and the rim, open where the bridge crosses. */
 export const POOL_OBSTACLES: Array<{ kind: 'circle'; x: number; y: number; r: number }> = (() => {

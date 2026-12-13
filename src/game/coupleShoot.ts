@@ -16,7 +16,7 @@
 import { moveTowardPoint, worldToIso, angleToIsoDirection } from './rules.ts';
 import { FOUNTAIN_POS, PARKING, PHOTO_SPOT, STALLS_ROW_B } from './venueOutside.ts';
 import { BRIDAL_SUITE, SUITE_SPOTS } from './venueRooms.ts';
-import { CHUPPAH_SPOTS } from './chuppahIsland.ts';
+import { CHUPPAH_CORNER_MEET, CHUPPAH_SPOTS } from './chuppahIsland.ts';
 
 export const COUPLE_SHOOT = {
   carShots: 2,
@@ -41,14 +41,26 @@ export const COUPLE_SHOOT = {
 export interface CoupleCorner {
   id: 'garden' | 'flowers' | 'chuppah';
   nameHe: string;
+  /** Where the couple poses (the ring's center, unless `meet` is set). */
   x: number;
   y: number;
+  /** Where the photographer brings the couple, when he can't reach the pose spot (the chuppah stage). */
+  meet?: { x: number; y: number };
 }
+/** The ring the photographer brings the couple into (drawn on the ground). */
+export const cornerRing = (c: CoupleCorner) => c.meet ?? c;
+
 /** The good spots, in the order of the route (sketch approved 22.11). */
 export const COUPLE_CORNERS: CoupleCorner[] = [
   { id: 'garden', nameHe: 'הגן והמזרקה', x: FOUNTAIN_POS.x + 55, y: FOUNTAIN_POS.y + 30 },
   { id: 'flowers', nameHe: 'קיר הפרחים', x: PHOTO_SPOT.x, y: PHOTO_SPOT.y },
-  { id: 'chuppah', nameHe: 'החופה', x: (CHUPPAH_SPOTS.bride.x + CHUPPAH_SPOTS.groom.x) / 2, y: (CHUPPAH_SPOTS.bride.y + CHUPPAH_SPOTS.groom.y) / 2 },
+  {
+    id: 'chuppah',
+    nameHe: 'החופה',
+    x: (CHUPPAH_SPOTS.bride.x + CHUPPAH_SPOTS.groom.x) / 2,
+    y: (CHUPPAH_SPOTS.bride.y + CHUPPAH_SPOTS.groom.y) / 2,
+    meet: CHUPPAH_CORNER_MEET,
+  },
 ];
 
 type Point = { x: number; y: number };
@@ -177,12 +189,13 @@ export function createCoupleShoot(onDone: () => void, onCarSkipped?: () => void)
   function findEnteredCorner(couple: CoupleShootActor[], player: Point): CoupleCorner | null {
     for (const c of COUPLE_CORNERS) {
       if (cornersDone.has(c.id)) continue;
-      const playerDist = Math.hypot(player.x - c.x, player.y - c.y);
+      const ring = cornerRing(c);
+      const playerDist = Math.hypot(player.x - ring.x, player.y - ring.y);
       if (playerDist > COUPLE_SHOOT.cornerReleaseRadius) continue;
-      const coupleInRing = couple.some((m) => Math.hypot(m.x - c.x, m.y - c.y) <= COUPLE_SHOOT.cornerRadius);
+      const coupleInRing = couple.some((m) => Math.hypot(m.x - ring.x, m.y - ring.y) <= COUPLE_SHOOT.cornerRadius);
       const playerBroughtClose =
         playerDist <= COUPLE_SHOOT.cornerRadius &&
-        couple.some((m) => Math.hypot(m.x - c.x, m.y - c.y) <= COUPLE_SHOOT.cornerRadius + 85);
+        couple.some((m) => Math.hypot(m.x - ring.x, m.y - ring.y) <= COUPLE_SHOOT.cornerRadius + 85);
       if (coupleInRing || playerBroughtClose) return c;
     }
     return null;

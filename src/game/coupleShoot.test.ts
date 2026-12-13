@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COUPLE_CORNERS, COUPLE_SHOOT, createCoupleShoot, routeHome, type CoupleShootActor } from './coupleShoot.ts';
 import { SUITE_SPOTS } from './venueRooms.ts';
+import { STAGE_OBSTACLE } from './chuppahIsland.ts';
+import { PLAYER_BODY_RADIUS } from './playerMovement.ts';
 
 const actor = (): CoupleShootActor => ({ x: 0, y: 0, direction: 'S', strideDist: 0, celebrateTimer: 0, speechBubbleText: null, wantsPhotoTimer: 0 });
 const run = (sh: ReturnType<typeof createCoupleShoot>, couple: CoupleShootActor[], player: { x: number; y: number }, sec: number) => {
@@ -108,6 +110,31 @@ test('walking far away from a posing corner releases the couple so they follow a
   // Photographer walks far away → couple stops posing and follows
   run(sh, couple, { x: c.x + COUPLE_SHOOT.cornerReleaseRadius + 50, y: c.y }, 0.2);
   assert.equal(sh.posingCorner, null);
+});
+
+test('chuppah corner: the photographer stays off the stage, brings the couple to the bridge, they pose under the chuppah', () => {
+  const couple = [actor(), actor()];
+  const sh = createCoupleShoot(() => {});
+  sh.start(couple);
+  for (let i = 0; i < COUPLE_SHOOT.carShots; i++) sh.onShot(couple[0], couple, { x: couple[0].x + 40, y: couple[0].y });
+  run(sh, couple, { x: 0, y: 0 }, 60);
+  const inSuite = { x: 640, y: 520 };
+  for (let i = 0; i < COUPLE_SHOOT.brideShots; i++) sh.onShot(couple[0], couple, inSuite);
+  run(sh, couple, inSuite, 10);
+  assert.equal(sh.stage, 'tour');
+
+  const c = COUPLE_CORNERS.find((k) => k.id === 'chuppah')!;
+  // The couple is already behind the photographer on the aisle; he walks up the bridge as far as he can go
+  couple.forEach((m) => {
+    m.x = 1000;
+    m.y = c.y;
+  });
+  const stop = STAGE_OBSTACLE.x - STAGE_OBSTACLE.r - PLAYER_BODY_RADIUS; // the photographer's body stops him here
+  for (let x = 1000; x <= stop; x += 4) run(sh, couple, { x, y: -200 }, 0.05);
+  run(sh, couple, { x: stop, y: -200 }, 3);
+  assert.equal(sh.posingCorner?.id, 'chuppah');
+  assert.ok(Math.hypot(couple[0].x - (c.x - COUPLE_SHOOT.poseHalfGap), couple[0].y - c.y) < 5, 'bride under the chuppah');
+  assert.ok(Math.hypot(couple[1].x - (c.x + COUPLE_SHOOT.poseHalfGap), couple[1].y - c.y) < 5, 'groom under the chuppah');
 });
 
 test('home route from the chuppah goes back along the aisle, not across the pool', () => {

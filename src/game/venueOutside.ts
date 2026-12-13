@@ -14,7 +14,7 @@
  * depth-sorted drawables.
  */
 import { CHUPPAH_POS, worldToIso } from './rules.ts';
-import { BRIDGE_FOOT, POOL_OBSTACLES } from './chuppahIsland.ts';
+import { BRIDGE_FOOT, POOL_OBSTACLES, STAGE_OBSTACLE } from './chuppahIsland.ts';
 import { CEREMONY } from './ceremonyPhase.ts';
 import { PROP_SPRITES, drawPropSprite, propFootprint, type PropName } from './venueProps.ts';
 import { ROOMS_WALKABLE, ROOM_OBSTACLES, drawRoomsGround, getRoomDrawables } from './venueRooms.ts';
@@ -246,8 +246,9 @@ export const OUTSIDE_OBSTACLES: Array<
   ...BENCHES.map((b) => ({ kind: 'box' as const, minX: b.x0, minY: b.y - 3, maxX: b.x1, maxY: b.y + 12 })),
   ...COURTYARD_LAMPS.map(([x, y]) => ({ kind: 'circle' as const, x, y, r: 5 })),
   ...PARKING_MID_LAMPS.map(([x, y]) => ({ kind: 'circle' as const, x, y, r: 5 })),
-  // The chuppah's pool (open where the footbridge crosses)
+  // The chuppah's pool (open where the footbridge crosses) and its stage (the photographer stays off it)
   ...POOL_OBSTACLES,
+  STAGE_OBSTACLE,
   // Ceremony: each row of white chairs is one solid strip (walk between the rows / down the aisle)
   ...CEREMONY_CHAIR_ROWS.map((r) => ({ kind: 'box' as const, minX: r.x - 7, minY: r.y0 - 6, maxX: r.x + 7, maxY: r.y1 + 6 })),
   // Photographer's car

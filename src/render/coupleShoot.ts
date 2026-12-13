@@ -5,7 +5,7 @@
  */
 
 import { worldToIso } from '../game/rules';
-import { COUPLE_CORNERS, COUPLE_SHOOT, type CoupleShootActor, type CoupleShootController } from '../game/coupleShoot';
+import { COUPLE_CORNERS, COUPLE_SHOOT, cornerRing, type CoupleShootActor, type CoupleShootController } from '../game/coupleShoot';
 import { SUITE_SPOTS } from '../game/venueRooms';
 
 import type { Drawable } from './drawable';
@@ -72,7 +72,8 @@ export function pushCoupleShootMarks(
   const live = shoot.activeCorner(couple);
   for (const c of COUPLE_CORNERS) {
     if (shoot.cornersDone.has(c.id)) continue;
-    const p = at(c.x, c.y);
+    const spot = cornerRing(c);
+    const p = at(spot.x, spot.y);
     const isLive = live?.id === c.id;
     const taken = shoot.cornerShotsOf(c.id);
     drawables.push({ sortY: p.sortY - 60, draw: () => ring(ctx, p.x, p.y, COUPLE_SHOOT.cornerRadius, isLive) });

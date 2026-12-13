@@ -85,12 +85,21 @@ test('courtyard is twice the hall floor and holds the chuppah ceremony', () => {
   for (const r of CEREMONY_CHAIR_ROWS) assert.ok(r.y1 + 6 < COURTYARD_PATH.minY && r.y0 > COURTYARD.minY);
 });
 
-test('chuppah island: the bridge leads from the aisle to the stage, the water blocks', async () => {
-  const { BRIDGE_FOOT, STAGE_RADIUS, POOL_RADIUS, groundZ, STAGE_TOP_Z } = await import('./chuppahIsland.ts');
-  // walk along the bridge axis from the aisle to the stage centre
-  for (let x = BRIDGE_FOOT.x - 20; x <= CHUPPAH_POS.x; x += 4) {
-    assert.ok(isWalkableOutside(x, CHUPPAH_POS.y) && !blocked(x, CHUPPAH_POS.y), `bridge/stage blocked at x=${x}`);
+test('chuppah island: the photographer walks up the bridge but not onto the stage, the water blocks', async () => {
+  const { BRIDGE, BRIDGE_FOOT, STAGE_RADIUS, POOL_RADIUS, groundZ, STAGE_TOP_Z } = await import('./chuppahIsland.ts');
+  // walk along the bridge axis from the aisle up most of the bridge
+  const bridgeTop = CHUPPAH_POS.x + BRIDGE.innerX - 30;
+  for (let x = BRIDGE_FOOT.x - 20; x <= bridgeTop; x += 4) {
+    assert.ok(isWalkableOutside(x, CHUPPAH_POS.y) && !blocked(x, CHUPPAH_POS.y), `bridge blocked at x=${x}`);
   }
+  // the stage (where the chuppah stands) is off-limits to the photographer (Shahar, 13.12)
+  for (let deg = 0; deg < 360; deg += 30) {
+    for (const r of [0, STAGE_RADIUS * 0.5, STAGE_RADIUS - 2]) {
+      const a = (deg * Math.PI) / 180;
+      assert.ok(blocked(CHUPPAH_POS.x + Math.cos(a) * r, CHUPPAH_POS.y + Math.sin(a) * r), `stage open at ${deg}°, r=${r}`);
+    }
+  }
+  assert.ok(blocked(CHUPPAH_POS.x + BRIDGE.innerX, CHUPPAH_POS.y), 'the top of the bridge, where it meets the stage, is blocked');
   // the water ring is blocked everywhere except the bridge
   const mid = (STAGE_RADIUS + POOL_RADIUS) / 2;
   for (const deg of [0, 45, 90, 135, 225, 270, 315]) {
